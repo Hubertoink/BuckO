@@ -687,10 +687,48 @@
   border-radius: 4px;
 }
 
-.inspector .editableCity {
+.inspector .bandNameEdit {
   bottom: 51px;
   pointer-events: none;
+  right: var(--edge);
 }
+.bandNameEdit button,
+.bandNameEdit input {
+  pointer-events: auto;
+  max-width: 100%;
+  color: white;
+  text-align: left;
+}
+.bandNameEdit strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.bandNameEdit button:is(:hover, :focus-visible) strong {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--accent);
+}
+.bandNameEdit input {
+  width: 100%;
+  font-size: clamp(24px, 2.15vw, 40px);
+  font-weight: 740;
+  line-height: 1.2;
+  letter-spacing: -0.05em;
+  border: 0;
+  background: #141218b8;
+  border-bottom: 2px solid var(--accent);
+  padding: 2px;
+}
+.bandNameEdit small {
+  display: block;
+  color: #ffcac2;
+  background: #181519;
+}
+
 .cityEdit {
   position: absolute;
   bottom: 15px;
@@ -1035,7 +1073,13 @@
 .researchChoice {
   margin-bottom: 15px;
 }
+.profile .inside > .research:first-child {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
 .research {
+  padding-bottom: 20px;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -1216,16 +1260,24 @@
   margin-bottom: 15px;
   overflow-wrap: anywhere;
 }
-.bandContact > span:first-child {
+.bandContact button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.bandContact > button {
+  display: block;
+  width: 100%;
+}
+.bandContact > button span:first-child {
   font-weight: 700;
   letter-spacing: -0.03em;
   font-size: 18px;
   margin-bottom: 10px;
 }
-.bandContact > span:not(:first-child) {
+.bandContact > button span:last-child {
   display: block;
 }
-.bandContact > span:last-child {
+.bandContact > div {
   color: #ccc8d6;
 }
 .bandContact svg {
@@ -1235,11 +1287,60 @@
   transition: opacity 0.15s;
   color: var(--accent);
 }
-.bandContact:is(:hover, :focus-visible) svg {
+.bandContact:is(:hover, :focus-within) svg {
   opacity: 1;
 }
-.bandContact:is(:hover, :focus-visible) > span:last-child {
+.bandContact a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: #cabeff75;
+  text-underline-offset: 3px;
+  user-select: text;
+}
+.bandContact :is(a, button):is(:hover, :focus-visible),
+.bandContact small {
   color: var(--accent);
+}
+.bandContact small {
+  display: block;
+}
+.research .reviewActions {
+  margin-top: 10px;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+.reviewActions button,
+.undoReview,
+.mainWebsite button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--mute);
+  min-height: 26px;
+}
+.reviewActions button:first-child {
+  color: var(--accent);
+}
+.reviewActions button:hover,
+.undoReview:hover {
+  color: white;
+}
+.reviewActions svg,
+.undoReview svg {
+  width: 14px;
+  height: 14px;
+}
+.mainWebsite button:first-child,
+.mainWebsite button + button {
+  margin-left: 0;
+}
+.websiteEdit input {
+  min-width: 0;
+  flex: 1;
+}
+.research .websiteEdit .icon {
+  margin: 0;
 }
 .contactEdit {
   margin: 0 0 16px;

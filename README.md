@@ -19,7 +19,7 @@ Die Windows-App öffnet denselben HTTPS-Workspace wie der Browser. Ein Konto wir
 7. Beim Überfahren einer Mailzeile erscheint ein Papierkorb. In einer Konversation wählst du die einzelne Mail aus. Über **Posteingang → Papierkorb → Wiederherstellen** lässt sie sich zurückholen. Die Aktion gilt im gemeinsamen Bucko-Workspace. Die Nachricht bleibt im IMAP-Postfach. Das Löschen entfernt keine Bandprofile oder Kalendereinträge.
 8. Eingehende Nachrichten stehen links, eigene rechts. Das Vergrößern-Symbol zeigt den importierten Text mit Zitaten und Anhängen. Bei einem Terminvorschlag öffnet das Briefsymbol den Verlauf mit der Quelle an erster Stelle. Bei einem offenen oder abgesagten KI-Befund bleibt der Vorschlag aus.
 
-9. Ein Klick auf den Ort im Bandprofil öffnet das Eingabefeld. Eingabe oder ein Klick außerhalb speichert den Ort, Escape verwirft die Änderung.
+9. Klicke im Cover auf den Bandnamen oder den Ort, um ihn direkt zu bearbeiten. Enter oder ein Klick außerhalb speichert, Escape verwirft die Änderung.
 10. Der Tag oben in der geöffneten Mail gilt für den Verlauf. **Erledigt** nimmt das Gespräch aus dem Eingang. Unter **Posteingang → Mailregeln** lässt sich für jeden Tag der gewünschte Ordner einstellen. Auch ein manuelles Verschieben über den Tag ist möglich. Eine neue eingehende Antwort startet die Einordnung erneut. **Alle** umfasst nur den gerade geöffneten Ordner. Diese Änderungen gelten für Bucko, das IMAP-Postfach bleibt unverändert.
 11. Bei einer ausdrücklichen Kalenderzusage auf ein eindeutiges Angebot kann Bucko das Datum aus der vorherigen Mail übernehmen. Ein zum Bandprofil und Tag passender Kalendereintrag erscheint direkt im Verlauf. Verfügbarkeit allein reicht nicht aus. Die verbindliche Bestätigung und das Entfernen eines Termins erfolgen in einem eigenen Dialog.
 
@@ -54,11 +54,11 @@ Bandprofile zeigen eine gefilterte Auswahl von Links der zugeordneten Absender. 
 
 Beim manuellen Anlegen einer Band kannst du ihre öffentliche Website eintragen. Mit hinterlegtem OpenAI-Key ist „Im Web recherchieren“ zunächst angehakt. Entferne den Haken, wenn du für diese Band keine kostenpflichtige Suche starten möchtest. Bereits angelegte Bands kannst du einzeln im Bandprofil recherchieren.
 
-„Bandrecherche“ im Profil zeigt passende eingegangene Mails mit einem Link zur Originalnachricht. Die lokale Suche funktioniert ohne OpenAI. Die Websuche erhält nur Bandname, Stadt und die angegebene öffentliche Website. Für die Suche können API-Kosten anfallen. Bei einer exakten Übereinstimmung von Name und angegebener Webadresse kann Bucko leere Felder für Stadt und Genres im manuell angelegten Profil ergänzen. Prüfe die Quellen im Profil. Andere Funde kannst du einzeln übernehmen.
+„Bandrecherche“ im Profil zeigt passende eingegangene Mails mit einem Link zur Originalnachricht. Die lokale Suche funktioniert ohne OpenAI. Die Websuche erhält nur Bandname, Stadt und die angegebene öffentliche Website. Für die Suche können API-Kosten anfallen. Bei einer exakten Übereinstimmung von Name und angegebener Webadresse kann Bucko leere Felder für Stadt und Genres im manuell angelegten Profil ergänzen. Prüfe die Quellen im Profil. Weitere Funde kannst du zuordnen oder verwerfen. Zugeordnete Links erscheinen bei den Bandlinks, die Hauptwebsite bleibt erhalten. Unter „Geprüfte Treffer“ lassen sich Entscheidungen zurücknehmen und einzelne Angaben wie Genres übernehmen.
 
 ## Kontakte und eigene Mailordner
 
-Klicke im Bandprofil auf „Kontakt“, bearbeite Ansprechperson und E-Mail und speichere mit dem Häkchen oder Enter. Escape verwirft die Eingabe. Wenn sich die Adresse geändert hat, startet das Bandprofil eine neue Nachricht. Beim Antworten aus einem bestehenden Mailverlauf bleibt der ursprüngliche Absender maßgeblich.
+Ein Klick auf die E-Mail-Adresse öffnet eine neue Nachricht in Bucko. Ein Rechtsklick kopiert die Adresse. Klicke im Bandprofil auf „Kontakt“, bearbeite Ansprechperson und E-Mail und speichere mit dem Häkchen oder Enter. Escape verwirft die Eingabe. Wenn sich die Adresse geändert hat, startet das Bandprofil eine neue Nachricht. Beim Antworten aus einem bestehenden Mailverlauf bleibt der ursprüngliche Absender maßgeblich.
 
 Im Menü „Posteingang“ findest du „+ Ordner“ direkt über „Mailregeln“. Wähle die Hauptebene oder einen übergeordneten Ordner. Eigene Ordner lassen sich per Drag-and-drop verschieben. Das Stiftsymbol öffnet auch die Optionen zum Umbenennen, Verschieben oder Löschen eines leeren Ordners.
 

@@ -92,9 +92,8 @@ function ResearchChoice({
         Im Web recherchieren
       </label>
       <small>
-        OpenAI sucht mit Bandname, Stadt und öffentlicher Website. Es können
-        API-Kosten entstehen. Bei exakt passender Website kann Bucko leere
-        Felder für Stadt und Genres ergänzen.
+        Bei exakt passender Website kann Bucko leere Felder für Stadt und Genres
+        ergänzen.
       </small>
     </div>
   ) : null
@@ -102,23 +101,20 @@ function ResearchChoice({
 export function BandForm({
   close,
   done,
-  b,
 }: {
   close: () => void
   done?: (id: number) => void
-  b?: Band
 }) {
   const [web, choose] = useState(!!useServer.getState().config?.configured)
-  const [website, url] = useState(b?.website || '')
-  const [name, set] = useState(b?.name || ''),
-    [email, address] = useState(b?.email || ''),
-    [city, town] = useState(b?.city || ''),
-    [genres, tag] = useState(b?.bandTags.join(', ') || '')
-  const { artists, patch } = useDB()
+  const [website, url] = useState('')
+  const [name, set] = useState(''),
+    [email, address] = useState(''),
+    [city, town] = useState(''),
+    [genres, tag] = useState('')
+  const { artists } = useDB()
   const duplicate = artists.some(
     (x) =>
       !x.deleted &&
-      x.group !== b?.group &&
       x.name.toLowerCase() === name.trim().toLowerCase() &&
       x.email.toLowerCase() === email.trim().toLowerCase(),
   )
@@ -128,39 +124,21 @@ export function BandForm({
       onSubmit={(e) => {
         e.preventDefault()
         if (!name.trim() || duplicate) return
-        if (b) {
-          patch(
-            b.id,
-            {
-              name: name.trim(),
-              sender: name.trim(),
-              website: website.trim(),
-              city: city.trim(),
-              email: email.trim().toLowerCase(),
-              bandTags: genres
-                .split(',')
-                .map((g) => g.trim())
-                .filter(Boolean),
-            },
-            'Bandprofil bearbeitet',
-          )
-          close()
-        } else {
-          const id = addArtist(
-            name,
-            email,
-            city,
-            genres,
-            undefined,
-            website.trim(),
-            web,
-          )
-          close()
-          done?.(id)
-        }
+
+        const id = addArtist(
+          name,
+          email,
+          city,
+          genres,
+          undefined,
+          website.trim(),
+          web,
+        )
+        close()
+        done?.(id)
       }}
     >
-      <h2>{b ? 'Band bearbeiten' : 'Band anlegen'}</h2>
+      <h2>Band anlegen</h2>
       <label>
         Bandname
         <input
@@ -207,7 +185,7 @@ export function BandForm({
           placeholder="https://…"
         />
       </label>
-      {!b && <ResearchChoice active={web} change={choose} />}
+      <ResearchChoice active={web} change={choose} />
       {duplicate && (
         <p role="alert">Diese Band mit dieser Adresse ist bereits vorhanden.</p>
       )}
@@ -217,36 +195,20 @@ export function BandForm({
         </button>
         <span className="grow" />
         <button className="btn primary" disabled={!name.trim() || duplicate}>
-          {b ? 'Speichern' : 'Band speichern'}
+          Band speichern
         </button>
       </div>
     </form>
   )
 }
-export function AddBand({
-  b,
-  done,
-}: {
-  b?: Band
-  done?: (id: number) => void
-}) {
+export function AddBand({ done }: { done?: (id: number) => void }) {
   const [open, show] = useState(false)
   if (!live) return null
   return (
     <>
-      <button
-        type="button"
-        className={b ? 'editBand' : 'btn'}
-        onClick={() => show(true)}
-      >
-        {b ? (
-          'Band bearbeiten'
-        ) : (
-          <>
-            <Plus />
-            Band anlegen
-          </>
-        )}
+      <button type="button" className="btn" onClick={() => show(true)}>
+        <Plus />
+        Band anlegen
       </button>
       <Dialog
         className="dialog"
@@ -255,7 +217,7 @@ export function AddBand({
         fullWidth
         maxWidth="xs"
       >
-        {open && <BandForm b={b} close={() => show(false)} done={done} />}
+        {open && <BandForm close={() => show(false)} done={done} />}
       </Dialog>
     </>
   )

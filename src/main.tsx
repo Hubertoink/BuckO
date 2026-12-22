@@ -235,7 +235,7 @@ function App() {
               profile,
             )
           : emptyDraft(mode === 'new' ? -1 : i)
-      if (fresh) d.to = b.email
+      if (fresh || mode === 'contact') d.to = b.email
       if (mode === 'forward') {
         d.subject = 'Fwd: ' + b.subject
         d.body =

@@ -206,6 +206,14 @@ export const bands = info.map(
     history: [] as string[],
   }),
 )
+export type ResearchDecision = {
+  source: string
+  accepted: boolean
+  links: string[]
+  city: string
+  genres: string[]
+}
+
 export type Band = Omit<
   (typeof bands)[number],
   'city' | 'sender' | 'song' | 'body' | 'subject' | 'time'
@@ -223,6 +231,7 @@ export type Band = Omit<
   website?: string
   webResearch?: boolean
   researchApplied?: boolean
+  researchDecisions?: ResearchDecision[]
   manual?: boolean
   sourceThread?: number
   receivedId?: number
@@ -325,6 +334,7 @@ export const useDB = create<DB>()(
                           'note',
                           'name',
                           'website',
+                          'researchDecisions',
                           'email',
                           'contactName',
                           'city',

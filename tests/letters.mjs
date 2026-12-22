@@ -519,7 +519,23 @@ try {
       await p.locator('.research').innerText(),
       /Falsch|Fremd/,
     )
+    assert.doesNotMatch(
+      await p.locator('.research').innerText(),
+      /API-Kosten|Zuordnung prüfen/,
+    )
     await shot('research')
+    const resultFor = (url) =>
+      p.locator('.finding').filter({ has: p.locator('a[href="' + url + '"]') })
+    const link = 'https://nova.bandcamp.com/'
+    const unknown = 'https://unknown.example/'
+    await resultFor(link).getByText('Zuordnen', { exact: true }).click()
+    await p.locator('.bandLinks a[href="' + link + '"]').waitFor()
+    await resultFor(unknown).getByText('Verwerfen', { exact: true }).click()
+    await p.locator('.reviewedSources summary').click()
+    await resultFor(unknown).getByText('Rückgängig').click()
+    await resultFor(unknown).getByText('Verwerfen').click()
+    await p.locator('.mainWebsite a[href="https://nova.example/"]').waitFor()
+    await shot('reviews')
   }
   await p.getByLabel('Booking-Status').first().selectOption('6')
   await click('Abbrechen')
@@ -540,6 +556,20 @@ try {
     .locator('.profile .cityEdit button')
     .filter({ hasText: 'Dresden' })
     .waitFor()
+  const title = p.locator('.profile .bandNameEdit button')
+  const nameInput = p.getByLabel('Bandname', { exact: true })
+  await title.click()
+  await nameInput.fill('Discard')
+  await nameInput.press('Escape')
+  assert.equal(await title.innerText(), 'Nova')
+  await title.click()
+  await nameInput.fill('Nova Live')
+  await nameInput.press('Enter')
+  assert.equal(await title.innerText(), 'Nova Live')
+  await title.click()
+  await nameInput.fill('Nova')
+  await p.locator('.profile .kit').click({ position: { x: 4, y: 4 } })
+  assert.equal(await title.innerText(), 'Nova')
   await shot('profile')
   const modal = p.locator('.modal-artist')
   const frame = await modal.locator('.MuiDialog-paper').boundingBox()
@@ -591,6 +621,26 @@ try {
   await click('Abbrechen')
   await click('Artists')
   await portrait.locator('.portrait').click()
+  const addressLink = p.locator('.bandContact a[href="mailto:sam@example.org"]')
+  await p.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text) => {
+          window.copied = text
+        },
+      },
+    }),
+  )
+  await addressLink.click({ button: 'right' })
+  assert.equal(await p.evaluate(() => window.copied), 'sam@example.org')
+  await addressLink.click()
+  assert.equal(await p.locator('#to').inputValue(), 'sam@example.org')
+  await click('Schließen')
+  await portrait.locator('.portrait').click()
+  if (process.env.BUCKO_MOCK_WEB) {
+    assert.equal(state.artists[slot.band].researchDecisions.length, 2)
+    await p.locator('.bandLinks a[href="https://nova.bandcamp.com/"]').waitFor()
+  }
   await click('Kontakt bearbeiten')
   await p.locator('.contactEdit input[type=email]').fill('changed@example.org')
   await p.getByLabel('Ansprechperson').fill('Jules')

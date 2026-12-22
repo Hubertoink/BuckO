@@ -170,12 +170,6 @@
   color: var(--mute);
   font-size: 13px;
 }
-.editBand {
-  font-size: 12px;
-  color: var(--mute);
-  margin-bottom: 14px;
-  display: block;
-}
 .onboard {
   margin: 12vh auto 0;
   max-width: 390px;

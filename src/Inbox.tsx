@@ -9,7 +9,7 @@ import {
   type FolderEdit,
   type RowActions,
 } from './Folders'
-import { BandContact } from './BandContact'
+import { BandContact, BandName } from './BandContact'
 import { Research } from './Research'
 import { RemoveBand, RestoreBand } from './BandRemoval'
 import { Genres } from './Genres'
@@ -51,7 +51,7 @@ import {
   states,
 } from './data'
 import { Icon, Rating, Status, Tag, Menu, type Actions } from './shared'
-import { AddBand, matchArtist } from './Bands'
+import { matchArtist } from './Bands'
 import {
   Conversation,
   replyDraft,
@@ -107,18 +107,19 @@ export function Inspector({
           <span className="expand">
             <ArrowUpRight />
           </span>
-          <span className={'caption' + (live ? ' editableCity' : '')}>
-            <strong>{b.name}</strong>
-            {!live && (
+          {!live && (
+            <span className="caption">
+              <strong>{b.name}</strong>
               <span>
                 <MapPin />
                 {b.city}
               </span>
-            )}
-          </span>
+            </span>
+          )}
         </button>
         {live && (
           <>
+            <BandName key={'name' + b.id} band={b} />
             <City key={b.id} band={b} />
             <CoverPicker b={b} />
           </>
@@ -127,7 +128,11 @@ export function Inspector({
       {profile && (
         <div className="kit">
           {live ? (
-            <BandContact key={b.id} band={b} />
+            <BandContact
+              key={b.id}
+              band={b}
+              compose={() => a.compose('contact', b.id)}
+            />
           ) : (
             <>
               <h3>Electronic Press Kit</h3>
@@ -169,22 +174,6 @@ export function Inspector({
           >
             KI-Zuordnung bestätigen
           </button>
-        )}
-        {b.manual ? (
-          <AddBand b={b} />
-        ) : (
-          live && (
-            <button
-              className="editBand"
-              onClick={() => {
-                const name = prompt('Bandname', b.name)?.trim()
-                if (name)
-                  patch(b.id, { name, automatic: false }, 'Bandname bearbeitet')
-              }}
-            >
-              Bandname bearbeiten
-            </button>
-          )
         )}
         {!profile && live && <BandLinks b={b} />}
         {live && profile && <Research key={b.group} band={b} />}

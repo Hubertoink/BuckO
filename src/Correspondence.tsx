@@ -239,9 +239,17 @@ function bandLetters(b: Band, artists: Band[], catalogue: Catalogue) {
       )
     )
       threads.add(t)
-  return [...threads]
-    .flatMap((t) => t.messages)
-    .filter((m) => !m.sent)
+  const reviews = new Map(
+    b.researchDecisions?.map((f) => [f.source, f.accepted]),
+  )
+  const selected = new Set([...threads].flatMap((t) => t.messages))
+  if (reviews.size) {
+    for (const thread of catalogue.threads)
+      for (const m of thread.messages)
+        if (reviews.get('mail:' + m.id)) selected.add(m)
+  }
+  return [...selected]
+    .filter((m) => !m.sent && reviews.get('mail:' + m.id) !== false)
     .sort((a, c) => c.stamp.localeCompare(a.stamp) || c.id - a.id)
 }
 // Pin the incoming message when composing. A later reply must not silently
@@ -362,6 +370,17 @@ export function BandLinks({ b }: { b: Band }) {
   const artists = useDB((s) => s.artists)
   const cat = useLetters()
   const links = new Map<string, Run>()
+  const blocked = new Set<string>()
+  for (const decision of b.researchDecisions || []) {
+    if (!decision.accepted) {
+      if (decision.source.startsWith('web:'))
+        blocked.add(decision.source.slice(4))
+      continue
+    }
+    for (const url of decision.links)
+      if (site(url)) links.set(url, { text: url, url })
+  }
+  const researched = links.size > 0
   const correspondents = new Set(
     artists
       .filter((x) => x.group === b.group)
@@ -408,13 +427,14 @@ export function BandLinks({ b }: { b: Band }) {
         continue
       for (const k of [...dest.searchParams.keys()])
         if (/^utm_|^si$|^fbclid$|^igsh/i.test(k)) dest.searchParams.delete(k)
-      if (!links.has(dest.href)) links.set(dest.href, item)
+      if (!blocked.has(dest.href) && !links.has(dest.href))
+        links.set(dest.href, item)
     }
   }
   if (!links.size) return null
   return (
     <section className="bandLinks">
-      <h3>Links aus Mails</h3>
+      <h3>{researched ? 'Bandlinks' : 'Links aus Mails'}</h3>
       {[...links.values()].map((item) => (
         <SmartLink key={item.url} item={item} compact />
       ))}

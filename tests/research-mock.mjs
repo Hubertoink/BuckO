@@ -44,6 +44,13 @@ globalThis.fetch = async (url, opts) => {
   const source = 'https://nova.example/'
   const results = [
     { name: 'Nova', url: source, city: 'Berlin', genres: ['Rock'] },
+    {
+      name: 'Nova',
+      url: 'https://nova.bandcamp.com/',
+      city: 'Berlin',
+      genres: ['Ambient'],
+    },
+    { name: 'Nova', url: 'https://unknown.example/', city: '', genres: [] },
     { name: 'Nova', url: 'https://invented.example/', genres: ['Falsch'] },
     { name: 'Other', url: 'https://other.example/', genres: ['Fremd'] },
   ]
@@ -53,7 +60,12 @@ globalThis.fetch = async (url, opts) => {
       {
         type: 'web_search_call',
         action: {
-          sources: [{ url: source }, { url: 'https://other.example/' }],
+          sources: [
+            { url: source },
+            { url: 'https://other.example/' },
+            { url: 'https://nova.bandcamp.com/' },
+            { url: 'https://unknown.example/' },
+          ],
         },
       },
       {
