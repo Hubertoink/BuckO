@@ -56,14 +56,14 @@ try {
     .getByLabel('Passwort', { exact: true })
     .fill(process.env.BUCKO_PASSWORD)
   await click('Anmelden')
-  await p.locator('.reviewLink').waitFor()
+  await p.locator('.listtitle').waitFor()
   const auth = (await p.context().cookies())[0]
   assert.ok(auth.httpOnly && auth.expires > Date.now() / 1000 + 170 * 86400)
   const second = await browser.newPage({
     storageState: await p.context().storageState(),
   })
   await second.goto(root)
-  await second.locator('.reviewLink').waitFor()
+  await second.locator('.listtitle').waitFor()
   await second.close()
   const mail =
     'From: Emilia <emilia@example.org>\r\nSubject: Booking: Komet\r\nMessage-ID: <' +

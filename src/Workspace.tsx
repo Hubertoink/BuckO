@@ -670,6 +670,7 @@ export const categories: Record<string, string> = {
   cancellation: 'Absage',
   spam: 'Spamverdacht',
   other: 'Sonstiges',
+  done: 'Erledigt',
 }
 export type Entry = {
   historical?: boolean

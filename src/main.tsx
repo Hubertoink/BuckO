@@ -53,6 +53,9 @@ type Modal =
 function App() {
   useLibrary()
   const deleted = useLetters((s) => s.deleted)
+  const inbox = useLetters((s) => s.inbox)
+  const locationOf = (b: (typeof artists)[number]) =>
+    inbox.get(b.receivedId || 0)?.folder ?? b.folder
   const { artists, events, reset } = useDB()
   const count = useCount()
   const { online, demo: chatDemo, enableDemo } = useAI()
@@ -99,7 +102,7 @@ function App() {
   const unread =
     useServer((s) => s.config?.unread ?? 0) +
     artists.filter(
-      (b) => !b.folder && b.unread && !deleted.has(b.receivedId || 0),
+      (b) => !locationOf(b) && b.unread && !deleted.has(b.receivedId || 0),
     ).length
   const close = () => show(null)
   function change(f: number) {
@@ -146,7 +149,7 @@ function App() {
       if (modal || page !== 0) reload((n) => n + 1)
       close()
       setId(i)
-      move(artists[i].folder)
+      move(locationOf(artists[i]))
       go(0)
       open(true)
     },
@@ -458,6 +461,7 @@ function App() {
                 onClick={() => {
                   close()
                   navigate(0)
+                  move(inbox.get(r.id)?.folder ?? 0)
                   setId(-r.id)
                   open(true)
                 }}

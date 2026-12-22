@@ -1,5 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import { Dialog } from '@mui/material'
+import {
+  City,
+  MailTag,
+  tagName,
+  organize,
+  MailRules,
+  mailFolders,
+} from './MailOrganization'
 import { Genres } from './Genres'
 import { live } from './mode'
 import {
@@ -81,15 +89,22 @@ export function Inspector({
           <span className="expand">
             <ArrowUpRight />
           </span>
-          <span className="caption">
+          <span className={'caption' + (live ? ' editableCity' : '')}>
             <strong>{b.name}</strong>
-            <span>
-              <MapPin />
-              {b.city}
-            </span>
+            {!live && (
+              <span>
+                <MapPin />
+                {b.city}
+              </span>
+            )}
           </span>
         </button>
-        {live && <CoverPicker b={b} />}
+        {live && (
+          <>
+            <City key={b.id} band={b} />
+            <CoverPicker b={b} />
+          </>
+        )}
       </div>
       {profile && (
         <div className="kit">
@@ -341,7 +356,7 @@ export function Inbox({
     [reverse, sort] = useState(false),
     [filter, setFilter] = useState(-1)
   const config = useServer((s) => s.config)
-  const activity = useServer((s) => s.activity)
+  const [rulesOpen, editRules] = useState(false)
   const [rows, setRows] = useState<Entry[]>([]),
     [loadError, fail] = useState(false),
     [limit, more] = useState(100),
@@ -374,6 +389,7 @@ export function Inbox({
           'review?' +
             new URLSearchParams({
               category,
+              folder: String(folder),
               period,
               tab: String(tab),
               asc: reverse ? '1' : '0',
@@ -412,6 +428,7 @@ export function Inbox({
     tab,
     reverse,
     selectedId,
+    folder,
   ])
   async function flags(
     row: Entry,
@@ -500,11 +517,13 @@ export function Inbox({
     })
     .sort((a, b) => b.latest.stamp.localeCompare(a.latest.stamp))
   const outgoing = sent.find((x) => x.thread.id === sentId) ?? sent[0]
+  const threadOf = (x: (typeof queued)[number] | Band) =>
+    catalog.inbox.get(x.receivedId || 0)
   const candidates = [...artists, ...queued].filter(
     (x) =>
-      x.folder === folder &&
+      (threadOf(x)?.folder ?? x.folder) === folder &&
       !catalog.deleted.has(x.receivedId || 0) &&
-      (!category || x.category === category) &&
+      (!category || (threadOf(x)?.tag ?? x.category) === category) &&
       (!period || older(x) === (period === 'older')) &&
       (!tab || (tab === 1 ? x.unread : x.star)) &&
       (filter < 0 || filter === x.status),
@@ -519,8 +538,6 @@ export function Inbox({
             (b.receivedId || 0) - (a.receivedId || 0)),
     )
   else if (reverse) candidates.reverse()
-  const threadOf = (x: (typeof candidates)[number]) =>
-    catalog.inbox.get(x.receivedId || 0)
   const seen = new Set<number>()
   const focused = candidates.find((x) => x.id === id)
   const items = candidates.filter((x) => {
@@ -560,6 +577,11 @@ export function Inbox({
     a.select(x.id)
   }
   const move = (f: number) => {
+    const thread = b && threadOf(b)
+    if (thread?.owner && [0, 3].includes(f)) {
+      void organize(thread, { folder: f }, a.toast)
+      return
+    }
     patch(id, { folder: f })
     const next = items[index + 1] ?? items[index - 1]
     if (next) read(next)
@@ -578,19 +600,6 @@ export function Inbox({
     setFilter(-1)
     back()
   }
-  const assigned = artists.filter(
-    (b) => !b.folder && b.category && !catalog.deleted.has(b.receivedId || 0),
-  ).length
-  const total = count + assigned
-  const analyzed =
-    (config?.classified || 0) +
-    artists.filter(
-      (b) =>
-        !b.folder &&
-        b.category &&
-        b.source === 'KI' &&
-        !catalog.deleted.has(b.receivedId || 0),
-    ).length
   return (
     <div
       className={
@@ -649,11 +658,23 @@ export function Inbox({
           <Menu
             title={
               <>
-                {folders[folder]}
+                {mailFolders[folder]}
                 <ChevronDown />
               </>
             }
-            items={folders.map((f, i) => [f, () => pick(i), folder === i])}
+            items={[
+              ...mailFolders.map((f, i): [string, () => void, boolean] => [
+                f,
+                () => pick(i),
+                folder === i,
+              ]),
+              ...(live
+                ? ([
+                    ['Mailregeln', () => editRules(true), false],
+                    ['Import & Zuordnung', () => review(), false],
+                  ] as [string, () => void, boolean][])
+                : []),
+            ]}
           />
           <div className="flex bookTools">
             {live && (
@@ -666,28 +687,7 @@ export function Inbox({
             </Icon>
           </div>
         </div>
-        {live && (
-          <button onClick={() => review()} className="reviewLink flex between">
-            {activity?.busy ? 'Postfach abrufen …' : 'Mail-Sichtung'}
-            <strong>
-              {config?.scan?.remaining && activity?.busy
-                ? config.scan.total -
-                  config.scan.remaining +
-                  ' / ' +
-                  config.scan.total
-                : config?.pending
-                  ? 'KI analysiert · ' + config.pending
-                  : config?.failed
-                    ? config.failed + ' KI-Fehler'
-                    : total
-                      ? analyzed
-                        ? 'KI fertig · ' + analyzed
-                        : total + ' im Eingang'
-                      : 'Import'}{' '}
-              <ChevronRight />
-            </strong>
-          </button>
-        )}
+        {rulesOpen && <MailRules close={() => editRules(false)} />}
         {!mail && (
           <div className="tabs flex">
             {['Alle', 'Ungelesen', 'Markiert'].map((t, i) => (
@@ -702,7 +702,7 @@ export function Inbox({
                       (!i || (i === 1 ? x.unread : x.star)) &&
                       (filter < 0 || filter === x.status),
                   )
-                  if (first) a.select(first.id)
+                  if (first && !live) a.select(first.id)
                   back()
                 }}
               >
@@ -732,7 +732,7 @@ export function Inbox({
                   },
                   filter === -1 && !category && !period,
                 ],
-                ...(live && folder === 0
+                ...(live && !mail
                   ? Object.entries({
                       ...categories,
                       current: 'Aktuell',
@@ -784,7 +784,7 @@ export function Inbox({
           onScroll={(e) => {
             const el = e.currentTarget
             if (
-              folder === 0 &&
+              !mail &&
               hasMore &&
               el.scrollHeight - el.scrollTop - el.clientHeight < 240
             ) {
@@ -911,13 +911,11 @@ export function Inbox({
                             {x.category ? (
                               <span
                                 className="kindBadge"
-                                data-kind={x.category}
+                                data-kind={t?.tag || x.category}
                               >
                                 {'row' in x && x.row.queued
                                   ? 'Analyse läuft …'
-                                  : statusOf(t) ||
-                                    categories[x.category] ||
-                                    'Sonstiges'}
+                                  : tagName(t, x.category)}
                               </span>
                             ) : (
                               <Tag value={x.status} />
@@ -930,7 +928,7 @@ export function Inbox({
                     </div>
                   )
                 })}
-          {folder === 0 && hasMore && (
+          {!mail && hasMore && (
             <button className="btn full" onClick={() => more(limit + 100)}>
               Weitere Nachrichten
             </button>
@@ -982,10 +980,12 @@ export function Inbox({
               'Keine passenden Nachrichten'
             ) : loadError ? (
               'Abruf fehlgeschlagen'
+            ) : rows.length || catalog.threads.length ? (
+              'Keine Nachrichten in dieser Ansicht'
             ) : (
               'Nachrichten werden geladen …'
             )
-          ) : live && !artists.length && !mail ? (
+          ) : live && !artists.length && !mail && folder === 0 ? (
             <div className="onboard">
               <h1>Die erste Anfrage</h1>
               <p>
@@ -1009,6 +1009,8 @@ export function Inbox({
           back={back}
           review={() => review(entry)}
           flags={flags}
+          notify={a.toast}
+          folder={folder}
           reply={() =>
             edit({
               ...emptyDraft(),
@@ -1032,6 +1034,13 @@ export function Inbox({
               >
                 <ArrowLeft />
               </button>
+              {live && (
+                <MailTag
+                  thread={threadOf(b)}
+                  fallback={b.category}
+                  notify={a.toast}
+                />
+              )}
               <Genres key={id} b={b} mail />
               <span className="grow" />
               <div className="mailTools flex">
@@ -1123,6 +1132,8 @@ export function Inbox({
 }
 
 function Incoming({
+  notify,
+  folder,
   entry,
   back,
   review,
@@ -1131,6 +1142,8 @@ function Incoming({
   next,
   flags,
 }: {
+  notify: (s: string) => void
+  folder: number
   entry: Entry
   back: () => void
   review: () => void
@@ -1154,7 +1167,7 @@ function Incoming({
   const matches = events.filter(
     (e) =>
       e.kind > 0 &&
-      a.dates.includes(e.date) &&
+      (a.dates.includes(e.date) || e.date === thread?.hint?.date) &&
       candidates.some((x) => x.id === e.band) &&
       (!a.band || artists[e.band].name.toLowerCase() === a.band.toLowerCase()),
   )
@@ -1171,9 +1184,7 @@ function Incoming({
           <button className="icon mobile" aria-label="Zurück" onClick={back}>
             <ArrowLeft />
           </button>
-          <span className="kindBadge" data-kind={a.type}>
-            {statusOf(thread) || categories[a.type]}
-          </span>
+          <MailTag thread={thread} fallback={a.type} notify={notify} />
           <span className="grow" />
           <div className="mailTools flex">
             <Icon
@@ -1182,8 +1193,15 @@ function Incoming({
             >
               <Star fill={entry.starred ? 'currentColor' : 'none'} />
             </Icon>
-            <Icon label="Ablegen" run={() => flags(entry, {}, 'archived')}>
-              <Archive />
+            <Icon
+              label={folder ? 'Zurück in den Posteingang' : 'Archivieren'}
+              run={() =>
+                thread?.owner
+                  ? organize(thread, { folder: folder ? 0 : 3 }, notify)
+                  : flags(entry, {}, 'archived')
+              }
+            >
+              {folder ? <Undo2 /> : <Archive />}
             </Icon>
             <Icon
               label={
@@ -1260,7 +1278,10 @@ function Incoming({
           <div className="flex">
             <Sparkles /> {reason}
           </div>
-          <h3>{statusOf(thread) || categories[a.type]}</h3>
+          <h3>{tagName(thread, a.type)}</h3>
+          {thread?.manual && (
+            <p>Manuell geändert · Ursprünglich {categories[a.type]}</p>
+          )}
           {known && <p>Bandprofil · {known.name}</p>}
           {entry.historical && <p>Früher · Nach Datum zurückgestellt</p>}
           {a.band && <b>{a.band}</b>}
@@ -1269,7 +1290,7 @@ function Incoming({
               .filter(Boolean)
               .join(' · ')}
           </p>
-          {a.type === 'reply' && (
+          {a.type === 'reply' && !thread?.manual && !statusOf(thread) && (
             <p>Antwort oder Rückfrage zu einem laufenden Gespräch.</p>
           )}
           {a.evidence && (
@@ -1296,7 +1317,12 @@ function Incoming({
               KI zum Verlauf · Keine eindeutige Zusage.
             </p>
           )}
-          {a.dates.map((date) => (
+          {[
+            ...new Set([
+              ...(thread?.hint ? [thread.hint.date] : []),
+              ...a.dates,
+            ]),
+          ].map((date) => (
             <div key={date} className="matchedDate">
               <CalendarDays />
               {pretty(date)}

@@ -19,7 +19,7 @@ const login = async (page) => {
     .getByLabel('Passwort', { exact: true })
     .fill(process.env.BUCKO_PASSWORD)
   await page.getByRole('button', { name: 'Anmelden' }).click()
-  await page.locator('.reviewLink').waitFor()
+  await page.locator('.listtitle').waitFor()
 }
 try {
   await p.setViewportSize({ width: 1360, height: 860 })
@@ -73,7 +73,8 @@ try {
   await click('API-Key entfernen')
   await p.getByText('Einstellungen gespeichert.').waitFor()
   await click('Schließen')
-  await p.locator('.reviewLink').click()
+  await p.locator('.listtitle .menu > button').click()
+  await click('Import & Zuordnung')
   const id = randomUUID()
   const mail =
     'From: Emilia <emilia@example.org>\r\nTo: venue@example.org\r\nSubject: Booking: Aster\r\nMessage-ID: <' +

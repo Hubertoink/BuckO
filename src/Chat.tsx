@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Minus, Sparkles, Trash2, Plus } from 'lucide-react'
 import { ask, type Turn, useAI } from './assistant'
-import { useDB, pretty } from './data'
+import { matchArtist } from './Bands'
+import { useDB, pretty, kinds } from './data'
 import { useLetters, statusOf } from './Correspondence'
 import { useServer, categories } from './Workspace'
 import { live } from './mode'
@@ -53,6 +54,18 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
       const t = useLetters
         .getState()
         .inbox.get(incoming?.id ?? b?.receivedId ?? 0)
+      const linked = t?.hint && matchArtist(artists, t.hint.email, t.hint.band)
+      const scheduled =
+        t &&
+        useDB
+          .getState()
+          .events.find(
+            (e) =>
+              (e.sourceMail && t.messages.some((m) => m.id === e.sourceMail)) ||
+              (linked &&
+                e.date === t.hint?.date &&
+                artists[e.band]?.group === linked.group),
+          )
       const askStatus =
         t &&
         (t.verdict || t.hint) &&
@@ -85,11 +98,18 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                   t.verdict?.status !== 'open' &&
                     t.verdict?.external &&
                     'Gegenseite · „' + t.verdict.external.quote + '“',
-                  t.hint
-                    ? 'Vorschlag · ' +
-                      pretty(t.hint.date) +
-                      (t.hint.inferred ? ' (Jahr ergänzt, bitte prüfen)' : '')
-                    : t.verdict?.date && pretty(t.verdict.date),
+                  scheduled
+                    ? 'Kalender · ' +
+                      kinds[scheduled.kind] +
+                      ' · ' +
+                      pretty(scheduled.date) +
+                      ' · ' +
+                      scheduled.role
+                    : t.hint
+                      ? 'Vorschlag · ' +
+                        pretty(t.hint.date) +
+                        (t.hint.inferred ? ' (Jahr ergänzt, bitte prüfen)' : '')
+                      : t.verdict?.date && pretty(t.verdict.date),
                 ]
                   .filter(Boolean)
                   .join('\n'),

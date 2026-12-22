@@ -63,11 +63,16 @@ type Letter = {
 }
 type Evidence = { id: number; quote: string }
 export type Thread = {
+  folder?: number
+  owner?: number
+  manual?: boolean
+  tag?: string
   trashed?: boolean
   id: number
   hint?: Hint
   messages: Letter[]
   verdict?: {
+    local?: boolean
     status: string
     date?: string
     venue?: Evidence
@@ -75,6 +80,7 @@ export type Thread = {
   }
 }
 type Catalogue = {
+  rules: Record<string, number>
   trash: Thread[]
   deleted: Set<number>
   threads: Thread[]
@@ -82,6 +88,7 @@ type Catalogue = {
   inbox: Map<number, Thread>
 }
 export const useLetters = create<Catalogue>(() => ({
+  rules: { done: 5 },
   threads: [],
   trash: [],
   deleted: new Set(),
@@ -581,6 +588,7 @@ export function Conversation({
   const [rows, set] = useState<Record<number, Run[]>>({})
   const [failed, fail] = useState(false)
   const events = useDB((s) => s.events)
+  const artists = useDB((s) => s.artists)
   const id = thread?.id
   const length = thread?.messages.length
   useEffect(() => {
@@ -606,6 +614,8 @@ export function Conversation({
   if (mode === 'history')
     all.sort((a, b) => Number(b.id === focus) - Number(a.id === focus))
   const label = statusOf(thread)
+  const hint = thread.hint
+  const matched = hint && matchArtist(artists, hint.email, hint.band)
   const v = thread.verdict
   return (
     <div className="conversation">
@@ -613,13 +623,26 @@ export function Conversation({
       {normal && <Proposal thread={thread} />}
       {normal &&
         events
-          .filter((e) => e.sourceMail && all.some((m) => m.id === e.sourceMail))
+          .filter(
+            (e) =>
+              (e.sourceMail && all.some((m) => m.id === e.sourceMail)) ||
+              (matched &&
+                hint &&
+                e.date === hint.date &&
+                artists[e.band]?.group === matched.group),
+          )
           .map((e) => (
             <div key={e.id} className="calendarRecord flex">
               <span className="grow">
-                Kalender · {kinds[e.kind]} · {pretty(e.date)}
+                Kalender · {kinds[e.kind]} · {pretty(e.date)} · {e.role}
               </span>
-              <SourceMail thread={thread} source={e.sourceMail!} history />
+              <SourceMail
+                thread={thread}
+                source={
+                  all.find((m) => m.id === e.sourceMail)?.id ?? hint!.source
+                }
+                history
+              />
             </div>
           ))}
       {all.length > 1 && (
@@ -648,7 +671,12 @@ export function Conversation({
               <b>Gegenseite</b> „{v.external.quote}“
             </p>
           )}
-          <small>KI-Einschätzung · Kalender unverändert</small>
+          <small>
+            {v.local
+              ? 'Angebot und Antwort im Verlauf erkannt'
+              : 'KI-Einschätzung'}{' '}
+            · Keine automatische Buchung
+          </small>
         </details>
       )}
       {all.map((m, i) => (

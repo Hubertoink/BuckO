@@ -116,23 +116,6 @@
     );
   background-size: auto;
 }
-.reviewLink {
-  background: #ffffff07;
-  margin: 6px var(--edge);
-  padding: 12px;
-  font-size: 13px;
-  border-radius: 4px;
-}
-.reviewLink:hover {
-  background: #ffffff12;
-}
-.reviewLink strong {
-  font-weight: 550;
-  color: var(--accent);
-}
-.reviewLink svg {
-  width: 15px;
-}
 .review .import {
   position: relative;
   display: flex;

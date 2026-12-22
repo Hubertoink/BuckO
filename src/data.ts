@@ -211,6 +211,7 @@ export type Band = Omit<
   'city' | 'sender' | 'song' | 'body' | 'subject' | 'time'
 > & {
   city: string
+  cityEdited?: boolean
   sender: string
   song: string
   body: string
@@ -301,9 +302,14 @@ export const useDB = create<DB>()(
                     ...b,
                     ...Object.fromEntries(
                       Object.entries(v).filter(([k]) =>
-                        ['rating', 'bandTags', 'note', 'name', 'city'].includes(
-                          k,
-                        ),
+                        [
+                          'rating',
+                          'bandTags',
+                          'note',
+                          'name',
+                          'city',
+                          'cityEdited',
+                        ].includes(k),
                       ),
                     ),
                   }

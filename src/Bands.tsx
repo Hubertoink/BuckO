@@ -7,6 +7,7 @@ import { SourceMail, type Thread } from './Correspondence'
 
 export type Hint = {
   date: string
+  role?: string
   inferred: boolean
   excerpt: string
   email: string
@@ -303,7 +304,7 @@ function ProposalForm({
           time,
           kind: 1,
           band,
-          role: 'Headliner',
+          role: h.role || 'Headliner',
           sourceThread: t.id,
           sourceMail: h.source,
         })

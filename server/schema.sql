@@ -42,3 +42,7 @@ CREATE TABLE IF NOT EXISTS conversation_results (
 ALTER TABLE bucko_settings ADD COLUMN IF NOT EXISTS outbox_state jsonb;
 
 ALTER TABLE letters ADD COLUMN IF NOT EXISTS trash_origin text;
+
+ALTER TABLE letters ADD COLUMN IF NOT EXISTS manual_tag text;
+ALTER TABLE letters ADD COLUMN IF NOT EXISTS manual_folder smallint;
+ALTER TABLE bucko_settings ADD COLUMN IF NOT EXISTS mail_rules jsonb NOT NULL DEFAULT '{"done":5}'::jsonb;

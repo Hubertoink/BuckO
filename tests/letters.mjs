@@ -8,6 +8,7 @@ import {
   assignSides,
   conversationInput,
   artistFor,
+  replyAcceptance,
 } from '../server/conversations.mjs'
 import { readText } from '../server/media.mjs'
 import { decode } from '../server/organize.mjs'
@@ -41,6 +42,49 @@ const testPair = [
     ],
   },
 ]
+const invite = {
+  ...testPair[1],
+  sent: true,
+  stamp: '2026-12-10',
+  runs: [
+    {
+      text: 'Wir suchen noch eine Opening Band für den 16. Mai (sic!) 2027. Würde das passen?',
+    },
+  ],
+}
+const answer = {
+  ...testPair[0],
+  runs: [
+    {
+      text: 'Wir haben noch nichts geplant. Ich trage das in den Kalender ein. Danke!',
+    },
+  ],
+}
+const acceptance = replyAcceptance([invite, answer], { status: 'open' })
+assert.equal(acceptance?.date, '2027-05-16')
+assert.equal(acceptance?.role, 'Support')
+assert.equal(acceptance?.status, 'external')
+assert.equal(
+  replyAcceptance([
+    invite,
+    { ...answer, runs: [{ text: 'Noch nichts geplant. Danke!' }] },
+  ]),
+  undefined,
+)
+assert.equal(
+  replyAcceptance([
+    invite,
+    {
+      ...answer,
+      runs: [{ text: 'Ich trage es vorerst in den Kalender ein.' }],
+    },
+  ]),
+  undefined,
+)
+assert.equal(
+  replyAcceptance([invite, answer], { status: 'cancelled' }),
+  undefined,
+)
 const pair = assignSides(testPair, 'venue@example.org')
 assert.equal(groupLetters(pair).length, 1)
 assert.equal(conversationInput(pair)[1].from, 'venue')
@@ -163,7 +207,7 @@ try {
     .getByLabel('Passwort', { exact: true })
     .fill(process.env.BUCKO_PASSWORD)
   await click('Anmelden')
-  await p.locator('.reviewLink').waitFor()
+  await p.locator('.listtitle').waitFor()
   const result = await p.evaluate(
     async (source) =>
       (
@@ -220,6 +264,42 @@ try {
   await folders.click()
   await p.locator('.listtitle .options').getByText('Posteingang').click()
   await mail.waitFor()
+  await mail.locator('.row').click()
+  const tag = p.locator('.mailTag .menu>button')
+  await tag.click()
+  await p
+    .locator('.mailTag .options')
+    .getByText('Erledigt', { exact: true })
+    .click()
+  await mail.waitFor({ state: 'detached' })
+  const pickFolder = async (name) => {
+    await folders.click()
+    await p
+      .locator('.listtitle .options')
+      .getByText(name, { exact: true })
+      .click()
+  }
+  await pickFolder('Erledigt')
+  await mail.waitFor()
+  await mail.locator('.row').click()
+  assert.match(await tag.innerText(), /Erledigt/)
+  await pickFolder('Mailregeln')
+  await p.locator('.mailRules select').last().selectOption('3')
+  await click('Regeln speichern')
+  await mail.waitFor({ state: 'detached' })
+  await pickFolder('Archiv')
+  await mail.waitFor()
+  await mail.locator('.row').click()
+  await tag.click()
+  await p
+    .locator('.mailTag .options')
+    .getByText('Rückmeldung', { exact: true })
+    .click()
+  await mail.waitFor({ state: 'detached' })
+  await pickFolder('Posteingang')
+  await mail.waitFor()
+  await mail.locator('.row').click()
+  assert.match(await tag.innerText(), /Rückmeldung/)
   await click('Einstellungen')
   const memory = p.locator('.memory textarea')
   await memory.fill('Kleine Bühne im Testclub')
@@ -243,6 +323,21 @@ try {
   await portrait.locator('img[src*="/covers/"]').waitFor()
   await portrait.locator('.portrait').click()
   await p.locator('.bandLinks').waitFor()
+  await p.locator('.profile .cityEdit button').click()
+  const city = p.getByLabel('Herkunftsort')
+  await city.fill('Dresden')
+  await city.press('Enter')
+  await p
+    .locator('.profile .cityEdit button')
+    .filter({ hasText: 'Dresden' })
+    .waitFor()
+  await p.locator('.profile .cityEdit button').click()
+  await city.fill('Leipzig')
+  await city.press('Escape')
+  await p
+    .locator('.profile .cityEdit button')
+    .filter({ hasText: 'Dresden' })
+    .waitFor()
   await shot('profile')
   await click('Schließen')
   await click('Kalender')
@@ -271,6 +366,7 @@ try {
   assert.equal(slot.date, revised)
   assert.equal(slot.kind, 1)
   assert.equal(state.artists[slot.band].name, 'Nova')
+  assert.equal(state.artists[slot.band].city, 'Dresden')
   assert.equal(await p.locator('.proposalMenu').count(), 0)
   await p
     .locator('.calendar .event')

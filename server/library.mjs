@@ -3,6 +3,7 @@ import {
   signature,
   judge,
   calendarHint,
+  replyAcceptance,
   assignSides,
 } from './conversations.mjs'
 import { choosePhoto, imageInfo } from './media.mjs'
@@ -14,6 +15,16 @@ const filename = (s) =>
     /['()*]/g,
     (x) => '%' + x.charCodeAt(0).toString(16),
   )
+const types = [
+  'booking',
+  'reply',
+  'confirmation',
+  'cancellation',
+  'spam',
+  'other',
+  'done',
+]
+const destinations = [0, 3, 5]
 export function library({ db, config, changed, runInteractive, check }) {
   const query = (text, values) => db.query(text, values)
   let edition = Date.now(),
@@ -109,10 +120,24 @@ export function library({ db, config, changed, runInteractive, check }) {
     if (cache) return cache
     const start = edition
     const { rows } = await query(
-      "select l.id,l.inbound_id,l.sent,l.stamp,l.data,l.trash_origin, json_build_object('band',i.analysis->>'band','type',i.analysis->>'type') as analysis from letters l left join inbound i on i.id=l.inbound_id",
+      "select l.id,l.inbound_id,l.sent,l.stamp,l.data,l.trash_origin,l.manual_tag,l.manual_folder,i.unread, json_build_object('band',i.analysis->>'band','type',i.analysis->>'type') as analysis from letters l left join inbound i on i.id=l.inbound_id",
     )
     const messages = rows.map(
-      ({ id, inbound_id, sent, stamp, data, analysis, trash_origin }) => ({
+      ({
+        id,
+        inbound_id,
+        sent,
+        stamp,
+        data,
+        analysis,
+        trash_origin,
+        manual_tag,
+        manual_folder,
+        unread,
+      }) => ({
+        manualTag: manual_tag,
+        manualFolder: manual_folder,
+        unread,
         trashed: !!trash_origin,
         id,
         analysis,
@@ -122,7 +147,7 @@ export function library({ db, config, changed, runInteractive, check }) {
         ...data,
       }),
     )
-    const { model, mail } = await config()
+    const { model, mail, rules } = await config()
     const visible = assignSides(messages, mail?.user)
     const groups = groupLetters(visible.filter((m) => !m.trashed))
     const trash = visible
@@ -138,17 +163,39 @@ export function library({ db, config, changed, runInteractive, check }) {
     const threads = groups.map((group) => {
       const recent = eligible(group)
       const sig = signature(recent, model)
+      const verdict =
+        replyAcceptance(group, verdicts.get(sig)) || verdicts.get(sig)
+      // A new incoming message should reopen a completed conversation.
+      const owner =
+        group.filter((m) => m.inbound && !m.sent).at(-1) ||
+        group.filter((m) => m.inbound).at(-1)
+      const tag =
+        owner?.manualTag ||
+        {
+          venue: 'confirmation',
+          external: 'confirmation',
+          both: 'confirmation',
+          cancelled: 'cancellation',
+        }[verdict?.status] ||
+        owner?.analysis?.type ||
+        'other'
+      const folder = owner?.manualFolder ?? rules[tag] ?? 0
       return {
         id: Math.min(...group.map((x) => x.id)),
         group,
         recent,
         sig,
-        verdict: verdicts.get(sig),
+        verdict,
+        tag,
+        folder,
+        owner: owner?.id,
+        manual: !!owner?.manualTag,
       }
     })
     const result = {
       threads,
       trash,
+      rules,
       covers: Object.fromEntries(covers.map((c) => [c.band, +c.updated])),
     }
     if (start === edition) cache = result
@@ -191,7 +238,54 @@ export function library({ db, config, changed, runInteractive, check }) {
       running = false
     }
   }
+  async function routing() {
+    const { threads } = await catalogue()
+    const result = new Map()
+    for (const t of threads)
+      for (const m of t.group)
+        if (m.inbound)
+          result.set(m.inbound, {
+            folder: t.folder,
+            tag: t.tag,
+            unread: m.unread,
+          })
+    return result
+  }
   async function route(path, get, body, res, reply) {
+    if (!get && path === '/api/letters/rules') {
+      const { rules } = body
+      check(
+        rules &&
+          typeof rules === 'object' &&
+          !Array.isArray(rules) &&
+          Object.entries(rules).every(
+            ([k, v]) => types.includes(k) && destinations.includes(v),
+          ),
+      )
+      await query('update bucko_settings set mail_rules=$1 where id=1', [rules])
+      invalidate()
+      return reply(200, { ok: true })
+    }
+    if (!get && path === '/api/letters/organize') {
+      const { threads } = await catalogue()
+      const thread = threads.find((t) => t.id === body.id)
+      check(thread?.owner && thread.owner === body.owner, 409)
+      if (body.folder !== undefined) {
+        check(destinations.includes(body.folder))
+        await query('update letters set manual_folder=$1 where id=$2', [
+          body.folder,
+          thread.owner,
+        ])
+      } else {
+        check(body.tag === null || types.includes(body.tag))
+        await query(
+          'update letters set manual_tag=$1,manual_folder=null where id=$2',
+          [body.tag, thread.owner],
+        )
+      }
+      invalidate()
+      return reply(200, { ok: true })
+    }
     if (!get && path === '/api/letters/trash') {
       check(typeof body.restore === 'boolean' && Number.isSafeInteger(body.id))
       // Keep the original IMAP message, profile and booking. Move only this
@@ -239,15 +333,23 @@ export function library({ db, config, changed, runInteractive, check }) {
       return reply(200, { ok: true })
     }
     if (get && path === '/api/letters') {
-      const { threads, trash, covers } = await catalogue()
+      const { threads, trash, covers, rules } = await catalogue()
       return reply(200, {
         covers,
+        rules,
         threads: [...threads, ...trash].map(
-          ({ id, verdict, group, trashed }) => ({
+          ({ id, verdict, group, trashed, tag, folder, owner, manual }) => ({
+            tag,
+            folder,
+            owner,
+            manual,
             trashed,
             id,
             verdict,
-            hint: trashed ? undefined : calendarHint(group, verdict),
+            hint:
+              trashed || ['done', 'cancellation', 'spam'].includes(tag)
+                ? undefined
+                : calendarHint(group, verdict),
             messages: group.map(
               ({
                 id,
@@ -355,6 +457,7 @@ export function library({ db, config, changed, runInteractive, check }) {
     save,
     repair,
     route,
+    routing,
     processThreads,
     invalidate,
     get edition() {

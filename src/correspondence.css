@@ -686,3 +686,162 @@
   color: #dfd7f0;
   border-radius: 4px;
 }
+
+.inspector .editableCity {
+  bottom: 51px;
+  pointer-events: none;
+}
+.cityEdit {
+  position: absolute;
+  bottom: 15px;
+  left: var(--edge);
+  max-width: calc(100% - 2 * var(--edge));
+  gap: 7px;
+  min-height: 28px;
+  font-size: 13px;
+  color: #f0edf5;
+}
+.cityEdit svg {
+  width: 14px;
+  height: 14px;
+}
+.cityEdit button {
+  min-width: 0;
+  gap: 8px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cityEdit button svg {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.cityEdit button:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+.cityEdit input {
+  min-width: 0;
+  max-width: 100%;
+  width: 210px;
+  height: 29px;
+  padding: 3px 7px;
+  background: #141218e0;
+  border-radius: 3px;
+  border: 1px solid var(--accent);
+}
+.mailRow .trashRow {
+  background: none;
+  border: none;
+  min-width: 24px;
+  width: 24px;
+  height: 24px;
+  top: calc(clamp(17px, 2.1vh, 28px) - 3px);
+  right: var(--edge);
+  color: #bfbbcb;
+}
+.mailRow .trashRow svg {
+  width: 15px;
+  height: 15px;
+}
+.mailRow .icon.trashRow:hover {
+  background: #ffffff0b;
+  color: white;
+}
+.mailRow .summary > .flex:first-child small {
+  transition: opacity 0.16s;
+}
+@media (hover: hover) {
+  .mailRow:has(.trashRow):is(:hover, :focus-within)
+    .summary
+    > .flex:first-child
+    small {
+    opacity: 0;
+  }
+}
+@media (hover: none) {
+  .mailRow .trashRow {
+    right: 12px;
+  }
+  .cityEdit button svg {
+    opacity: 0.65;
+  }
+}
+.mailRules.form label.flex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  gap: 6px;
+}
+.mailRules.form label.flex select {
+  margin: 0;
+  width: 48%;
+  font-size: 13px;
+  height: 35px;
+}
+.kindBadge[data-kind='done'] {
+  color: #8edbc3;
+}
+.mailTag .menu > button {
+  padding: 0 6px;
+}
+.mailTag .kindBadge {
+  white-space: nowrap;
+  gap: 6px;
+}
+.mailTag .kindBadge svg {
+  width: 13px;
+  color: #bbb5c9;
+}
+.mailTag .menu .options {
+  left: 0;
+  right: auto;
+  max-height: min(65vh, 420px);
+}
+.mailTag .menu .options button:nth-child(8) {
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+}
+.listtitle .menu .options button:nth-child(7) {
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+}
+
+.reader:has(.mailTag) {
+  container-type: inline-size;
+}
+@container (max-width:620px) {
+  .toolbar:has(.mailTag) {
+    padding-inline: 9px;
+    gap: 3px;
+  }
+  .toolbar .mailTag .kindBadge {
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .toolbar:has(.mailTag) .mailTags span,
+  .toolbar:has(.mailTag) .mailTags svg:last-child {
+    display: none;
+  }
+  .toolbar:has(.mailTag) .mailTags {
+    min-width: 24px;
+    width: 24px;
+  }
+}
+@container (max-width:445px) {
+  .toolbar:has(.mailTag) {
+    flex-wrap: wrap;
+    padding-block: 6px;
+    min-height: auto;
+  }
+  .toolbar:has(.mailTag) .mailTools {
+    order: 6;
+    justify-content: flex-end;
+    width: 100%;
+  }
+  .toolbar .mailTag .menu .options {
+    left: 0;
+    right: auto;
+  }
+}

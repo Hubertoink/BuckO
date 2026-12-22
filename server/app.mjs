@@ -76,6 +76,7 @@ async function config() {
   return {
     model: defaultModel,
     ...unseal(row.vault),
+    rules: row.mail_rules,
     sent: row.sent_state,
     outbox: row.outbox_state,
     cursor: row.cursor_state,
@@ -85,10 +86,14 @@ async function config() {
 }
 async function publicConfig() {
   const c = await config()
+  const moved = [...(await letters.routing())]
+    .filter(([, r]) => r.folder !== 0)
+    .map(([id]) => id)
   const {
     rows: [{ count, unread, pending, failed, classified }],
   } = await query(
-    "SELECT count(*)::int AS count, count(*) filter(where unread)::int AS unread,count(*) filter(where queued)::int AS pending, count(*) filter(where analysis->>'failed'='true' and not queued)::int AS failed,count(*) filter(where analysis->>'source'='KI' and analysis->>'failed' is null and not queued)::int AS classified FROM inbound WHERE decision='review'",
+    "SELECT count(*)::int AS count, count(*) filter(where unread and id<>all($1::int[]))::int AS unread,count(*) filter(where queued)::int AS pending, count(*) filter(where analysis->>'failed'='true' and not queued)::int AS failed,count(*) filter(where analysis->>'source'='KI' and analysis->>'failed' is null and not queued)::int AS classified FROM inbound WHERE decision='review'",
+    [moved],
   )
   return {
     memory: c.memory || '',
@@ -266,21 +271,23 @@ async function classify(row, c, automatic) {
     {
       ...m,
       memory: c.memory,
-      known: known?.manual ? { name: known.name, city: known.city } : undefined,
+      known:
+        known?.manual || known?.cityEdited
+          ? { name: known.name, city: known.city }
+          : undefined,
     },
     '',
     fetch,
     c.model,
   )
   if (known?.manual && !a.band && a.type === 'booking') a.band = known.name
-  letters.invalidate()
   if (local(m).type === 'spam') a.type = 'spam'
   const rel = relevance(m, a)
   const { rowCount } = await query(
     "UPDATE inbound SET analysis=$1,queued=false,historical=$3,eligible=$4 WHERE id=$2 AND decision='review'",
     [a, row.id, rel.history, rel.analyze],
   )
-  version++
+  letters.invalidate()
   if (
     rowCount &&
     automatic &&
@@ -722,20 +729,34 @@ const app = createServer(async (req, res) => {
     }
     if (path === '/api/review' && get) {
       const p = url.searchParams
+      const routes = p.has('folder') ? await letters.routing() : null
+      const folder = Number(p.get('folder') || 0)
+      const category = p.get('category')
+      const matches = routes
+        ? [...routes]
+            .filter(
+              ([, r]) =>
+                r.folder === folder && (!category || r.tag === category),
+            )
+            .map(([id]) => id)
+        : null
       const { rows } = await query(
         `SELECT id,message,analysis,decision,unread,starred,queued,received_at,historical FROM inbound
        WHERE decision=$1 AND ($2='' OR analysis->>'type'=$2) AND ($3<>1 OR unread) AND ($3<>2 OR starred)
        AND ($4='' OR historical=($4='older')) AND ($5=0 OR id=$5)
+       AND ($8::int[] IS NULL OR id=any($8) OR ($9 AND NOT EXISTS(SELECT 1 FROM letters l WHERE l.inbound_id=inbound.id)))
        ORDER BY historical ASC,
        CASE WHEN $6 THEN received_at END ASC, received_at DESC,id DESC LIMIT 100 OFFSET $7`,
         [
           p.get('archived') === '1' ? 'archived' : 'review',
-          p.get('category') || '',
+          routes ? '' : category || '',
           Number(p.get('tab') || 0),
           p.get('period') || '',
           Number(p.get('one') || 0),
           p.get('asc') === '1',
           Math.max(0, Number(p.get('offset')) || 0),
+          matches,
+          !folder && !category,
         ],
       )
       return reply(200, rows)
@@ -820,6 +841,7 @@ setInterval(async () => {
   if (lastDay !== day())
     try {
       await updateDates(false)
+      letters.invalidate()
       lastDay = day()
     } catch {}
 }, 60000).unref()
@@ -832,5 +854,7 @@ process.on('SIGTERM', () => {
 })
 setInterval(work, 15000).unref()
 void work()
+// Also check pending thread work for imported mail when IMAP is offline.
+setInterval(() => void letters.processThreads(), 300000).unref()
 setInterval(sync, 300000).unref()
 void sync()
