@@ -55,3 +55,11 @@ CREATE TABLE IF NOT EXISTS artist_research (
  result jsonb,
  updated timestamptz NOT NULL DEFAULT now()
 );
+
+-- Bucko-only folders. IDs 0 through 5 belong to the built-in views.
+CREATE TABLE IF NOT EXISTS mail_folders (
+ id integer generated always as identity (start with 6 maxvalue 32767) primary key,
+ name text not null,
+ parent integer not null
+);
+CREATE UNIQUE INDEX IF NOT EXISTS mail_folder_siblings ON mail_folders(parent, lower(name));

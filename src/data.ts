@@ -212,6 +212,8 @@ export type Band = Omit<
 > & {
   city: string
   cityEdited?: boolean
+  originalEmail?: string
+  contactName?: string
   deleted?: boolean
   sender: string
   song: string
@@ -301,10 +303,20 @@ export const useDB = create<DB>()(
         set((s) => ({
           artists: s.artists.map((b) =>
             b.id === id
-              ? { ...b, ...v, history: log(b, reason) }
+              ? {
+                  ...b,
+                  ...v,
+                  ...(v.email !== undefined && !b.manual
+                    ? { originalEmail: b.originalEmail ?? b.email }
+                    : {}),
+                  history: log(b, reason),
+                }
               : live && b.group === s.artists[id].group
                 ? {
                     ...b,
+                    ...(v.email !== undefined && !b.manual
+                      ? { originalEmail: b.originalEmail ?? b.email }
+                      : {}),
                     ...Object.fromEntries(
                       Object.entries(v).filter(([k]) =>
                         [
@@ -313,6 +325,8 @@ export const useDB = create<DB>()(
                           'note',
                           'name',
                           'website',
+                          'email',
+                          'contactName',
                           'city',
                           'cityEdited',
                           'deleted',

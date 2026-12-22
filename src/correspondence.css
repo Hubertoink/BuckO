@@ -802,10 +802,6 @@
   border-top: 1px solid var(--line);
   margin-top: 5px;
 }
-.listtitle .menu .options button:nth-child(7) {
-  border-top: 1px solid var(--line);
-  margin-top: 5px;
-}
 
 .reader:has(.mailTag) {
   container-type: inline-size;
@@ -1207,5 +1203,187 @@
   }
   .replyScroll .richMail {
     font-size: 13px;
+  }
+}
+
+.profile .bandContact {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  margin-bottom: 15px;
+  overflow-wrap: anywhere;
+}
+.bandContact > span:first-child {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+.bandContact > span:not(:first-child) {
+  display: block;
+}
+.bandContact > span:last-child {
+  color: #ccc8d6;
+}
+.bandContact svg {
+  opacity: 0;
+  height: 15px;
+  width: 15px;
+  transition: opacity 0.15s;
+  color: var(--accent);
+}
+.bandContact:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+.bandContact:is(:hover, :focus-visible) > span:last-child {
+  color: var(--accent);
+}
+.contactEdit {
+  margin: 0 0 16px;
+}
+.contactEdit h3 {
+  margin: 0;
+}
+.contactEdit label {
+  display: block;
+  color: var(--mute);
+  font-size: 12px;
+  margin: 8px 0;
+}
+.contactEdit input {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px 10px;
+  background: #111115;
+  color: var(--ink);
+  font-size: 14px;
+}
+.contactEdit .icon svg {
+  height: 16px;
+  width: 16px;
+}
+.contactEdit button:last-child {
+  color: var(--accent);
+}
+.listtitle .folderMenu {
+  min-width: 0;
+}
+.listtitle .folderMenu > button {
+  max-width: 100%;
+}
+.listtitle .folderMenu > button span,
+.folderLine button span,
+.rowPopup .MuiMenuItem-root span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.listtitle .folderMenu > button svg,
+.folderLine svg,
+.rowPopup svg {
+  flex-shrink: 0;
+}
+.listtitle .folderMenu .options {
+  width: min(270px, calc(100vw - 54px));
+  max-height: min(65dvh, 580px);
+  scrollbar-width: thin;
+}
+.folderLine .folderEdit {
+  width: 32px;
+  flex-shrink: 0;
+  opacity: 0;
+  justify-content: center;
+  padding: 8px 5px;
+}
+.folderLine button:first-child {
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.folderLine button span {
+  flex: 1;
+}
+.folderLine svg,
+.folderMenu .newFolder svg {
+  height: 15px;
+}
+.folderLine button:first-child svg:first-child {
+  color: var(--mute);
+}
+.folderLine:is(:hover, :focus-within) .folderEdit {
+  opacity: 1;
+}
+.folderLine.activeFolder {
+  color: var(--accent);
+}
+.folderLine.dropHere {
+  background: #baa3ff33;
+  outline: 1px solid var(--accent);
+}
+.folderMenu .options .newFolder {
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+  justify-content: flex-start;
+  gap: 7px;
+  color: var(--accent);
+}
+.folderEditor p[role='alert'] {
+  color: #ffb1ba;
+}
+.rowPopup .MuiMenu-paper {
+  background: #202024;
+  border: 1px solid #ffffff20;
+  box-shadow: 0 12px 40px #0009;
+  color: var(--ink);
+  max-height: min(65dvh, 500px);
+  scrollbar-width: thin;
+}
+.rowPopup .MuiMenu-list {
+  padding: 5px;
+  min-width: 210px;
+  max-width: min(310px, 87vw);
+}
+.rowPopup .MuiMenuItem-root {
+  font: inherit;
+  font-size: 13px;
+  border-radius: 3px;
+  gap: 11px;
+  min-height: 36px;
+  padding: 8px 12px;
+}
+.rowPopup .MuiMenuItem-root:is(:hover, .Mui-focusVisible) {
+  background: #ffffff0f;
+}
+.rowPopup svg {
+  width: 15px;
+  height: 15px;
+  color: inherit;
+}
+.rowPopup .moreFolders {
+  margin-left: auto;
+}
+.rowPopup .removeMail {
+  color: #f5a8b7;
+}
+.rowPopup hr.MuiDivider-root {
+  margin: 4px 6px;
+}
+.mailTag .menu .options {
+  max-width: min(310px, 80vw);
+}
+.mailTag .menu .options button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (hover: none) {
+  .folderLine .folderEdit,
+  .bandContact svg {
+    opacity: 1;
   }
 }

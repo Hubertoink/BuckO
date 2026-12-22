@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Dialog } from '@mui/material'
 import { ChevronDown, MapPin, Pencil } from 'lucide-react'
-import { useDB, folders, type Band } from './data'
+import { useDB, type Band } from './data'
 import { api, categories, refresh } from './Workspace'
 import {
   useLetters,
@@ -10,9 +10,7 @@ import {
   type Thread,
 } from './Correspondence'
 import { Menu } from './shared'
-import { live } from './mode'
-
-export const mailFolders = live ? [...folders, 'Erledigt'] : folders
+import { useDestinations, folderLabel } from './Folders'
 export function City({ band }: { band: Band }) {
   const [value, set] = useState<string | null>(null)
   const patch = useDB((s) => s.patch)
@@ -76,7 +74,7 @@ export async function organize(
     await refresh()
     const updated = useLetters.getState().threads.find((x) => x.id === t.id)
     if (updated?.folder !== undefined && updated.folder !== t.folder)
-      notify('Verschoben in „' + mailFolders[updated.folder] + '“')
+      notify('Verschoben in „' + folderLabel(updated.folder) + '“')
   } catch {
     notify('Änderung fehlgeschlagen. Bitte den Verlauf erneut öffnen.')
   }
@@ -90,6 +88,7 @@ export function MailTag({
   notify: (s: string) => void
   fallback?: string
 }) {
+  const targets = useDestinations()
   if (!t?.owner)
     return (
       <span className="kindBadge" data-kind={fallback}>
@@ -119,10 +118,10 @@ export function MailTag({
             () => void organize(t, { tag: null }, notify),
             !t.manual,
           ],
-          ...[0, 3, 5]
-            .filter((n) => n !== t.folder)
-            .map((n): [string, () => void, boolean] => [
-              'Verschieben · ' + mailFolders[n],
+          ...targets
+            .filter((f) => f.id !== t.folder)
+            .map(({ id: n, path }): [string, () => void, boolean] => [
+              'Verschieben · ' + path,
               () => void organize(t, { folder: n }, notify),
               false,
             ]),
@@ -132,6 +131,7 @@ export function MailTag({
   )
 }
 export function MailRules({ close }: { close: () => void }) {
+  const targets = useDestinations()
   const [rules, set] = useState({ ...useLetters.getState().rules })
   const [busy, wait] = useState(false)
   const [error, fail] = useState(false)
@@ -161,9 +161,9 @@ export function MailRules({ close }: { close: () => void }) {
               value={rules[key] ?? 0}
               onChange={(e) => set({ ...rules, [key]: +e.target.value })}
             >
-              {[0, 3, 5].map((i) => (
+              {targets.map(({ id: i, path }) => (
                 <option key={i} value={i}>
-                  {mailFolders[i]}
+                  {path}
                 </option>
               ))}
             </select>

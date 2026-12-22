@@ -25,6 +25,14 @@ const types = [
   'done',
 ]
 const destinations = [0, 3, 5]
+const builtins = [
+  'Posteingang',
+  'Entwürfe',
+  'Gesendet',
+  'Archiv',
+  'Papierkorb',
+  'Erledigt',
+]
 export function library({ db, config, changed, runInteractive, check }) {
   const query = (text, values) => db.query(text, values)
   let edition = Date.now(),
@@ -262,18 +270,111 @@ export function library({ db, config, changed, runInteractive, check }) {
           })
     return result
   }
+  async function folders(cx = db) {
+    return (
+      await cx.query(
+        'select id,name,parent from mail_folders order by lower(name),id',
+      )
+    ).rows
+  }
+  async function editFolder(body) {
+    const cx = await db.connect()
+    try {
+      await cx.query('begin')
+      await cx.query('lock table mail_folders in share row exclusive mode')
+      const all = await folders(cx)
+      const byId = new Map(all.map((f) => [f.id, f]))
+      const { id, parent } = body
+      let saved
+      if (id !== undefined) check(byId.has(id), 404)
+      if (body.remove === true) {
+        check(byId.has(id) && !all.some((f) => f.parent === id), 409)
+        const used = await cx.query(
+          'select 1 from letters where manual_folder=$1 union all select 1 from bucko_settings where exists(select from jsonb_each_text(mail_rules) r where r.value=$2)',
+          [id, String(id)],
+        )
+        check(!used.rowCount, 409)
+        await cx.query('delete from mail_folders where id=$1', [id])
+      } else {
+        const name =
+          typeof body.name === 'string'
+            ? body.name.trim().replace(/\s+/g, ' ')
+            : ''
+        check(name && name.length <= 60 && !/[\x00-\x1f\/\\]/.test(name))
+        check(
+          !builtins.some((x) => x.toLowerCase() === name.toLowerCase()),
+          409,
+        )
+        let ancestor = parent
+        const seen = new Set()
+        while (byId.has(ancestor)) {
+          check(ancestor !== id && !seen.has(ancestor))
+          seen.add(ancestor)
+          ancestor = byId.get(ancestor).parent
+        }
+        check(ancestor === -1 || destinations.includes(ancestor))
+        saved = (
+          id === undefined
+            ? await cx.query(
+                'insert into mail_folders(name,parent) values($1,$2) returning *',
+                [name, parent],
+              )
+            : await cx.query(
+                'update mail_folders set name=$2,parent=$3 where id=$1 returning *',
+                [id, name, parent],
+              )
+        ).rows[0]
+      }
+      await cx.query('commit')
+      invalidate()
+      return saved
+    } catch (e) {
+      await cx.query('rollback')
+      if (e.code === '23505') check(false, 409)
+      throw e
+    } finally {
+      cx.release()
+    }
+  }
+  // Validate and write under a shared lock so a concurrent delete cannot
+  // leave a conversation or a rule pointing to a missing folder.
+  async function writeTargets(ids, sql, params) {
+    const cx = await db.connect()
+    try {
+      await cx.query('begin')
+      await cx.query('lock table mail_folders in share mode')
+      const valid = new Set([
+        ...destinations,
+        ...(await folders(cx)).map((f) => f.id),
+      ])
+      check(ids.every((id) => valid.has(id)))
+      await cx.query(sql, params)
+      await cx.query('commit')
+    } catch (e) {
+      await cx.query('rollback')
+      throw e
+    } finally {
+      cx.release()
+    }
+  }
   async function route(path, get, body, res, reply) {
+    if (!get && path === '/api/letters/folders') {
+      const folder = await editFolder(body)
+      return reply(200, { folder })
+    }
     if (!get && path === '/api/letters/rules') {
       const { rules } = body
       check(
         rules &&
           typeof rules === 'object' &&
           !Array.isArray(rules) &&
-          Object.entries(rules).every(
-            ([k, v]) => types.includes(k) && destinations.includes(v),
-          ),
+          Object.entries(rules).every(([k]) => types.includes(k)),
       )
-      await query('update bucko_settings set mail_rules=$1 where id=1', [rules])
+      await writeTargets(
+        Object.values(rules),
+        'update bucko_settings set mail_rules=$1 where id=1',
+        [rules],
+      )
       invalidate()
       return reply(200, { ok: true })
     }
@@ -282,11 +383,11 @@ export function library({ db, config, changed, runInteractive, check }) {
       const thread = threads.find((t) => t.id === body.id)
       check(thread?.owner && thread.owner === body.owner, 409)
       if (body.folder !== undefined) {
-        check(destinations.includes(body.folder))
-        await query('update letters set manual_folder=$1 where id=$2', [
-          body.folder,
-          thread.owner,
-        ])
+        await writeTargets(
+          [body.folder],
+          'update letters set manual_folder=$1 where id=$2',
+          [body.folder, thread.owner],
+        )
       } else {
         check(body.tag === null || types.includes(body.tag))
         await query(
@@ -347,6 +448,7 @@ export function library({ db, config, changed, runInteractive, check }) {
       const { threads, trash, covers, rules } = await catalogue()
       return reply(200, {
         covers,
+        folders: await folders(),
         rules,
         threads: [...threads, ...trash].map(
           ({ id, verdict, group, trashed, tag, folder, owner, manual }) => ({

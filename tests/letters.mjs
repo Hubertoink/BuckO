@@ -367,6 +367,69 @@ try {
   await mail.waitFor()
   await mail.locator('.row').click()
   assert.match(await tag.innerText(), /Rückmeldung/)
+  const newFolder = async (name) => {
+    await pickFolder('Ordner')
+    await p.getByLabel('Ordnername').fill(name)
+    await click('Erstellen')
+    await p.locator('.folderEditor').waitFor({ state: 'detached' })
+  }
+  await newFolder('Festivals')
+  await newFolder('Sommer')
+  await folders.click()
+  const line = (name) => p.locator('.folderLine').filter({ hasText: name })
+  await line('Sommer').dragTo(line('Festivals'))
+  await p
+    .locator('.folderLine [title="Posteingang / Festivals / Sommer"]')
+    .waitFor()
+  await shot('tree')
+  await p.keyboard.press('Escape')
+  const rightClick = async () => {
+    await mail.locator('.row').click({ button: 'right' })
+    await p.getByRole('menu', { name: 'Mailaktionen' }).waitFor()
+  }
+  const action = (name) =>
+    p.getByRole('menuitem', { name, exact: true }).click()
+  await rightClick()
+  await shot('right')
+  await action('Markieren')
+  await mail.locator('.summary svg.lucide-star').waitFor()
+  await rightClick()
+  await action('Verschieben')
+  await action('Sommer')
+  await mail.waitFor({ state: 'detached' })
+  await p.reload()
+  await pickFolder('Sommer')
+  await mail.waitFor()
+  const data = await (await p.request.get(root + '/api/letters')).json()
+  const parent = data.folders.find((f) => f.name === 'Festivals')
+  const child = data.folders.find((f) => f.name === 'Sommer')
+  assert.equal(child.parent, parent.id)
+  const folderOp = (body) =>
+    p.evaluate(
+      async (body) =>
+        (
+          await fetch('/api/letters/folders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+        ).status,
+      body,
+    )
+  assert.equal(await folderOp({ ...parent, parent: child.id }), 400)
+  assert.equal(await folderOp({ ...child, remove: true }), 409)
+  await pickFolder('Mailregeln')
+  assert.match(
+    await p.locator('.mailRules select').first().innerText(),
+    /Festivals \/ Sommer/,
+  )
+  await click('Abbrechen')
+  await rightClick()
+  await action('Verschieben')
+  await action('Posteingang')
+  await mail.waitFor({ state: 'detached' })
+  await pickFolder('Posteingang')
+  await mail.waitFor()
   await click('Einstellungen')
   await click('E-Mail · IMAP')
   await p.getByLabel('IMAP-Benutzer').waitFor()
@@ -522,6 +585,16 @@ try {
   await click('Mail schließen')
   await click('Abbrechen')
   await click('Artists')
+  await portrait.locator('.portrait').click()
+  await click('Kontakt bearbeiten')
+  await p.locator('.contactEdit input[type=email]').fill('changed@example.org')
+  await p.getByLabel('Ansprechperson').fill('Jules')
+  await shot('editContact')
+  await click('Kontakt speichern')
+  await p.locator('.bandContact').filter({ hasText: 'Jules' }).waitFor()
+  await click('Nachricht schreiben')
+  assert.equal(await p.locator('#to').inputValue(), 'changed@example.org')
+  await click('Schließen')
   await portrait.locator('.portrait').click()
   await modal.locator('.removeBand').click()
   await p

@@ -1,13 +1,15 @@
 import { useState, useEffect, useRef } from 'react'
 import { Dialog } from '@mui/material'
+import { City, MailTag, tagName, organize, MailRules } from './MailOrganization'
 import {
-  City,
-  MailTag,
-  tagName,
-  organize,
-  MailRules,
-  mailFolders,
-} from './MailOrganization'
+  FolderMenu,
+  FolderEditor,
+  RowMenu,
+  folderLabel,
+  type FolderEdit,
+  type RowActions,
+} from './Folders'
+import { BandContact } from './BandContact'
 import { Research } from './Research'
 import { RemoveBand, RestoreBand } from './BandRemoval'
 import { Genres } from './Genres'
@@ -43,7 +45,6 @@ import { ContactBook } from './Contacts'
 import {
   emptyDraft,
   type Band,
-  folders,
   pretty,
   useDB,
   type Draft,
@@ -125,13 +126,19 @@ export function Inspector({
       </div>
       {profile && (
         <div className="kit">
-          <h3>{live ? 'Kontakt' : 'Electronic Press Kit'}</h3>
-          <p>
-            {b.name}
-            {b.city ? ' aus ' + b.city : ''}
-            <br />
-            {b.sender} · {b.email}
-          </p>
+          {live ? (
+            <BandContact key={b.id} band={b} />
+          ) : (
+            <>
+              <h3>Electronic Press Kit</h3>
+              <p>
+                {b.name}
+                {b.city ? ' aus ' + b.city : ''}
+                <br />
+                {b.sender} · {b.email}
+              </p>
+            </>
+          )}
           {live ? <BandLinks b={b} /> : <Player band={b} />}
           <div className="flex pair">
             {!b.manual && (
@@ -142,10 +149,12 @@ export function Inspector({
             )}
             <button
               className="btn primary"
-              disabled={b.manual && !b.email}
+              disabled={!b.email}
               onClick={() => a.compose('reply', b.id)}
             >
-              {b.manual ? 'Nachricht schreiben' : 'Antworten'}
+              {b.manual || (b.originalEmail && b.originalEmail !== b.email)
+                ? 'Nachricht schreiben'
+                : 'Antworten'}
             </button>
           </div>
         </div>
@@ -377,6 +386,20 @@ export function Inbox({
     [filter, setFilter] = useState(-1)
   const config = useServer((s) => s.config)
   const [rulesOpen, editRules] = useState(false)
+  const [folderEdit, editFolder] = useState<FolderEdit>()
+  const [actions, menu] = useState<RowActions>()
+  function contextMenu(
+    e: React.MouseEvent,
+    action: Omit<RowActions, 'x' | 'y'>,
+  ) {
+    e.preventDefault()
+    const box = e.currentTarget.getBoundingClientRect()
+    menu({
+      ...action,
+      x: e.clientX || box.left + 20,
+      y: e.clientY || box.top + 25,
+    })
+  }
   const [rows, setRows] = useState<Entry[]>([]),
     [loadError, fail] = useState(false),
     [limit, more] = useState(100),
@@ -596,6 +619,36 @@ export function Inbox({
     if (x.unread && tab !== 1) patch(x.id, { unread: false })
     a.select(x.id)
   }
+  function rowMenu(
+    e: React.MouseEvent,
+    x: (typeof items)[number],
+    t?: Thread,
+    mid?: number,
+  ) {
+    if (!live) return
+    contextMenu(e, {
+      current: folder,
+      unread: x.unread,
+      star: x.star,
+      open: () => read(x),
+      read: () => {
+        'row' in x
+          ? void flags(x.row, { unread: !x.unread })
+          : patch(x.id, { unread: !x.unread })
+      },
+      mark: () => {
+        'row' in x
+          ? void flags(x.row, { starred: !x.star })
+          : patch(x.id, { star: !x.star })
+      },
+      move: t?.owner
+        ? (n) => void organize(t, { folder: n }, a.toast)
+        : undefined,
+      remove: mid
+        ? () => (t && t.messages.length > 1 ? pickTrash(t) : void trash(mid))
+        : undefined,
+    })
+  }
   const move = (f: number) => {
     const thread = b && threadOf(b)
     if (thread?.owner && [0, 3].includes(f)) {
@@ -606,7 +659,7 @@ export function Inbox({
     const next = items[index + 1] ?? items[index - 1]
     if (next) read(next)
     else back()
-    a.toast('Verschoben in „' + folders[f] + '“')
+    a.toast('Verschoben in „' + folderLabel(f) + '“')
   }
   const mail = folder === 1 || sentFolder || folder === 2
   const active = !mail && items.length && b ? id : undefined
@@ -675,26 +728,13 @@ export function Inbox({
       </Dialog>
       <aside className="list">
         <div className="listtitle flex between">
-          <Menu
-            title={
-              <>
-                {mailFolders[folder]}
-                <ChevronDown />
-              </>
-            }
-            items={[
-              ...mailFolders.map((f, i): [string, () => void, boolean] => [
-                f,
-                () => pick(i),
-                folder === i,
-              ]),
-              ...(live
-                ? ([
-                    ['Mailregeln', () => editRules(true), false],
-                    ['Import & Zuordnung', () => review(), false],
-                  ] as [string, () => void, boolean][])
-                : []),
-            ]}
+          <FolderMenu
+            folder={folder}
+            pick={pick}
+            edit={editFolder}
+            rules={() => editRules(true)}
+            review={() => review()}
+            notify={a.toast}
           />
           <div className="flex bookTools">
             {live && (
@@ -707,6 +747,26 @@ export function Inbox({
             </Icon>
           </div>
         </div>
+        {actions && (
+          <RowMenu
+            actions={actions}
+            close={() => menu(undefined)}
+            edit={editFolder}
+          />
+        )}
+        {folderEdit && (
+          <FolderEditor
+            edit={folderEdit}
+            close={() => {
+              editFolder(undefined)
+              if (
+                folder >= 6 &&
+                !useLetters.getState().folders.some((f) => f.id === folder)
+              )
+                pick(0)
+            }}
+          />
+        )}
         {rulesOpen && <MailRules close={() => editRules(false)} />}
         {!mail && (
           <div className="tabs flex">
@@ -815,7 +875,32 @@ export function Inbox({
         >
           {sentFolder
             ? sent.map(({ thread: t, latest: m }) => (
-                <div className="mailRow" key={t.id}>
+                <div
+                  className="mailRow"
+                  key={t.id}
+                  onContextMenu={(e) =>
+                    contextMenu(e, {
+                      current: t.folder ?? folder,
+                      open: () => {
+                        pickSent(t.id)
+                        incoming(0)
+                      },
+                      move:
+                        !trashFolder && t.owner
+                          ? (n) => void organize(t, { folder: n }, a.toast)
+                          : undefined,
+                      restore: trashFolder
+                        ? () => void trash(m.id, true)
+                        : undefined,
+                      remove: trashFolder
+                        ? undefined
+                        : () =>
+                            t.messages.length > 1
+                              ? pickTrash(t)
+                              : void trash(m.id),
+                    })
+                  }
+                >
                   <button
                     className={
                       'row ' + (outgoing.thread.id === t.id ? 'current' : '')
@@ -874,7 +959,11 @@ export function Inbox({
                     latest = t?.messages.at(-1),
                     tags = t ? uniqueTags(t.messages) : []
                   return (
-                    <div className="mailRow" key={x.id}>
+                    <div
+                      className="mailRow"
+                      key={x.id}
+                      onContextMenu={(e) => rowMenu(e, x, t, m?.id)}
+                    >
                       <button
                         className={
                           'row ' +

@@ -221,11 +221,21 @@ function App() {
     },
     compose(mode, i) {
       const b = artists[i]
+      const profile = modal?.type === 'artist'
+      const fresh =
+        mode === 'reply' &&
+        (b.manual ||
+          (profile && b.originalEmail && b.email !== b.originalEmail))
       const d =
-        mode === 'reply' && !b.manual
-          ? replyDraft(b, b.receivedId, b, modal?.type === 'artist')
+        mode === 'reply' && !fresh
+          ? replyDraft(
+              { ...b, email: b.originalEmail || b.email },
+              b.receivedId,
+              b,
+              profile,
+            )
           : emptyDraft(mode === 'new' ? -1 : i)
-      if (mode === 'reply' && b.manual) d.to = b.email
+      if (fresh) d.to = b.email
       if (mode === 'forward') {
         d.subject = 'Fwd: ' + b.subject
         d.body =
@@ -247,6 +257,7 @@ function App() {
         x.email,
         x.subject,
         x.sender,
+        x.contactName || '',
         x.body,
         x.note,
         ...events.filter((e) => e.band === x.id).map((e) => pretty(e.date)),

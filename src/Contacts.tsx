@@ -43,7 +43,8 @@ export function useContacts() {
       x.manual ? 'Kontakt' : 'Gesendet',
       true,
     )
-  for (const x of artists) if (!x.deleted) add(x.email, x.sender, x.name)
+  for (const x of artists)
+    if (!x.deleted) add(x.email, x.contactName || x.sender, x.name)
   for (const d of drafts.filter((d) => d.sent))
     for (const email of [d.to, d.cc, d.bcc].join(',').split(','))
       add(email, email, 'Gesendet')

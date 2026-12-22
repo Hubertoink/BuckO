@@ -81,7 +81,9 @@ export type Thread = {
     external?: Evidence
   }
 }
+export type CustomFolder = { id: number; name: string; parent: number }
 type Catalogue = {
+  folders: CustomFolder[]
   rules: Record<string, number>
   trash: Thread[]
   deleted: Set<number>
@@ -91,6 +93,7 @@ type Catalogue = {
 }
 export const useLetters = create<Catalogue>(() => ({
   rules: { done: 5 },
+  folders: [],
   threads: [],
   trash: [],
   deleted: new Set(),
@@ -361,8 +364,10 @@ export function BandLinks({ b }: { b: Band }) {
   const links = new Map<string, Run>()
   const correspondents = new Set(
     artists
-      .filter((x) => x.group === b.group && x.email)
-      .map((x) => x.email.trim().toLowerCase()),
+      .filter((x) => x.group === b.group)
+      .flatMap((x) => [x.email, x.originalEmail || ''])
+      .filter(Boolean)
+      .map((x) => x.trim().toLowerCase()),
   )
   for (const m of bandLetters(b, artists, cat)) {
     if (

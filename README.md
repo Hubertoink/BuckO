@@ -55,3 +55,11 @@ Bandprofile zeigen eine gefilterte Auswahl von Links der zugeordneten Absender. 
 Beim manuellen Anlegen einer Band kannst du ihre öffentliche Website eintragen. Mit hinterlegtem OpenAI-Key ist „Im Web recherchieren“ zunächst angehakt. Entferne den Haken, wenn du für diese Band keine kostenpflichtige Suche starten möchtest. Bereits angelegte Bands kannst du einzeln im Bandprofil recherchieren.
 
 „Bandrecherche“ im Profil zeigt passende eingegangene Mails mit einem Link zur Originalnachricht. Die lokale Suche funktioniert ohne OpenAI. Die Websuche erhält nur Bandname, Stadt und die angegebene öffentliche Website. Für die Suche können API-Kosten anfallen. Bei einer exakten Übereinstimmung von Name und angegebener Webadresse kann Bucko leere Felder für Stadt und Genres im manuell angelegten Profil ergänzen. Prüfe die Quellen im Profil. Andere Funde kannst du einzeln übernehmen.
+
+## Kontakte und eigene Mailordner
+
+Klicke im Bandprofil auf „Kontakt“, bearbeite Ansprechperson und E-Mail und speichere mit dem Häkchen oder Enter. Escape verwirft die Eingabe. Wenn sich die Adresse geändert hat, startet das Bandprofil eine neue Nachricht. Beim Antworten aus einem bestehenden Mailverlauf bleibt der ursprüngliche Absender maßgeblich.
+
+Im Menü „Posteingang“ findest du „+ Ordner“ direkt über „Mailregeln“. Wähle die Hauptebene oder einen übergeordneten Ordner. Eigene Ordner lassen sich per Drag-and-drop verschieben. Das Stiftsymbol öffnet auch die Optionen zum Umbenennen, Verschieben oder Löschen eines leeren Ordners.
+
+Ein Rechtsklick auf eine eingegangene Mail öffnet die Aktionen für diese Zeile. „Verschieben“ ordnet den gesamten Verlauf einem Ordner zu. Du kannst im selben Menü einen neuen Ordner anlegen und den Verlauf dorthin verschieben. Bei einer neuen eingehenden Antwort oder einer Tag-Änderung gelten wieder die Mailregeln. Über „Löschen“ kannst du einzelne Nachrichten in den Bucko-Papierkorb verschieben. Alle Ordneränderungen gelten im synchronisierten Bucko-Workspace. Die Ordner im IMAP-Postfach bleiben unverändert.
