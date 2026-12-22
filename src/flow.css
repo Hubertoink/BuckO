@@ -1,0 +1,569 @@
+/* Grain Flow, two variations */
+:root {
+  --bg: #111115;
+  --panel: #17171b;
+  --line: #ffffff17;
+  --accent: #ccbaff;
+  --flow: linear-gradient(112deg, #9c91ff, #d6a5ff 41%, #ffa6d7 70%, #ffd1ad);
+  --veil: linear-gradient(112deg, #725deb, #c472e9 52%, #de71be 73%, #f89689);
+  --grain: none;
+}
+:root[data-palette='sun'] {
+  --accent: #ffcfb4;
+  --flow: linear-gradient(110deg, #ffb077, #ffbaba 38%, #e0e5c4 68%, #ffda48);
+  --veil: linear-gradient(115deg, #db8658, #f1a187, #d3a29f 56%, #efc037);
+}
+::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+#root {
+  isolation: isolate;
+}
+.grainFlow {
+  position: fixed;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: clamp(340px, 48vh, 580px);
+  pointer-events: none;
+  background: var(--veil);
+  mask-image: linear-gradient(180deg, #000 6%, #000b 27%, transparent 98%);
+  opacity: 0.28;
+  overflow: hidden;
+}
+.grainFlow canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.grainFlow:after {
+  position: absolute;
+  content: '';
+  inset: 0;
+  background: var(--grain);
+  opacity: 0.54;
+}
+header {
+  background: #0d0d119e;
+  backdrop-filter: blur(8px);
+}
+.logowave {
+  width: 49px;
+  height: 34px;
+  background: var(--grain), var(--flow);
+  mask: url('./flow/wave.svg') center/contain no-repeat;
+  transform: skewX(-11deg);
+  background-size:
+    95px,
+    115% 100%;
+  transition: background-position 0.6s var(--ease);
+}
+.chatHead {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.chatHead:active {
+  cursor: grabbing;
+}
+.cover:has(.sunset) {
+  background: var(--flow);
+}
+.cover .sunset {
+  filter: grayscale(1);
+  mix-blend-mode: luminosity;
+}
+.brand:hover .logowave {
+  background-position:
+    45px center,
+    100% 50%;
+}
+nav button b,
+nav button:after,
+.tabs > button:after,
+.play,
+.btn.primary,
+.chatLaunch,
+.avatar,
+.chatWindow form .icon {
+  background: var(--grain), var(--flow);
+}
+.avatar {
+  color: #211824;
+  border: 0;
+}
+.btn.primary:hover,
+.play:hover,
+.chatLaunch:hover {
+  background: var(--grain), var(--flow);
+  filter: brightness(1.13);
+}
+.list {
+  background: #15151aec;
+}
+.inspector {
+  background: #17171b;
+}
+.row {
+  border-color: var(--line);
+}
+.row.current,
+.player,
+.chatHead,
+.bubble {
+  position: relative;
+  isolation: isolate;
+}
+.row.current {
+  background: #202025;
+  box-shadow: none;
+}
+.row.current:before,
+.player:before,
+.chatHead:before,
+.bubble:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--grain), var(--veil);
+  opacity: 0.25;
+  z-index: -1;
+}
+.row.current:before {
+  mask-image: linear-gradient(110deg, #000 10%, #0007 90%);
+  opacity: 0.42;
+}
+.row.current:after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--flow);
+}
+.player {
+  background: #19191c;
+  border-color: #ffffff21;
+}
+.player:before {
+  mask-image: linear-gradient(120deg, #0002, #000);
+  opacity: 0.22;
+}
+.player .wave i {
+  background-color: #b9b5c6;
+}
+.attachment svg:first-child,
+.rating .orange,
+.row .orange,
+.tools svg,
+.hint svg {
+  color: inherit;
+}
+.rating .orange {
+  color: var(--accent);
+}
+.attachment {
+  margin: 0;
+  border: none;
+  padding-left: 0;
+  color: #b5b4bc;
+}
+.actions {
+  padding: 10px 0;
+  margin: 0;
+  border: none;
+  gap: 4px;
+}
+.toolbar {
+  padding-left: var(--pad);
+}
+.mailTools {
+  gap: 4px;
+}
+.toolbar .options {
+  left: auto;
+  right: 0;
+}
+.mailTools .icon,
+.mailTools .orange,
+.actions .icon,
+.tools button,
+.hoverTool,
+.field button {
+  color: #cdcad2;
+}
+.tools {
+  gap: 5px;
+}
+.tools button,
+.field .hoverTool {
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+  border-radius: 4px;
+}
+.tools button:is(:hover, [aria-expanded='true']),
+.field button:hover {
+  background: #ffffff10;
+  color: white;
+}
+.hoverTool,
+.mailTools,
+.actions > .icon,
+.tools,
+.listtitle .icon {
+  transition:
+    opacity 0.2s ease,
+    color 0.2s ease,
+    background 0.2s;
+}
+@media (hover: hover) and (pointer: fine) {
+  .toolbar:not(:hover, :focus-within, :has([aria-expanded='true'])) .mailTools,
+  .letter:not(:hover, :focus-within) .actions > .icon,
+  .list:not(:hover, :focus-within) .listtitle .icon,
+  .composer:not(:hover, :focus-within) :is(.tools, .hoverTool) {
+    opacity: 0;
+  }
+}
+.composer .tools {
+  margin-top: -4px;
+}
+.composer textarea {
+  border-color: #ffffff1a;
+  background: #111115;
+}
+.composer .bottom {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.field input {
+  color: var(--ink);
+}
+.composer .bottom .muted {
+  font-size: 12px;
+}
+.genres {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 9px;
+  color: #c1becb;
+  text-align: left;
+  font-size: 13px;
+  padding: 4px 0;
+}
+.genres span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.genres svg {
+  height: 16px;
+  width: 16px;
+}
+.genres svg:last-child {
+  opacity: 0.55;
+}
+.genres:hover svg:last-child {
+  opacity: 1;
+}
+.bandTags {
+  width: 100%;
+  margin-bottom: 13px;
+}
+.bandTags svg:last-child {
+  margin-left: auto;
+}
+.mailTags {
+  max-width: 36%;
+}
+.tagEditor.MuiPaper-root {
+  padding: 17px 20px;
+  width: min(340px, 90vw);
+  border: 1px solid #ffffff20;
+  background: #201f25;
+  color: var(--ink);
+  box-shadow: 0 18px 58px #0009;
+}
+.tagEditor small {
+  display: block;
+  color: #bdb9c7;
+  margin: 15px 0 7px;
+  font: 12px Inter;
+}
+.tagEditor form,
+.chatWindow form {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  background: #111115;
+  border: 1px solid #ffffff21;
+  border-radius: 5px;
+  padding: 3px 4px 3px 12px;
+}
+.tagEditor form:focus-within,
+.chatWindow form:focus-within {
+  border-color: var(--accent);
+}
+.tagEditor input,
+.chatWindow input {
+  outline: none;
+  flex: 1;
+  min-width: 0;
+  font: 13px Inter;
+}
+.tagEditor p {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--mute);
+}
+.pills {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+}
+.pills span {
+  font-size: 12px;
+  color: #a6a4ad;
+}
+.pills button,
+.prompt,
+.resultTag button {
+  background: #ffffff0b;
+  border: 1px solid #ffffff1a;
+  color: #e3e1ec;
+  padding: 6px 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pills svg,
+.resultTag svg {
+  width: 13px;
+  height: 13px;
+}
+.pills button:hover,
+.prompt:hover,
+.resultTag button:hover,
+.pills .hintTag {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.palettes {
+  display: flex;
+  gap: 12px;
+  margin: 12px 0 24px;
+}
+.palettes button {
+  flex: 1;
+  overflow: hidden;
+  border: 1px solid #ffffff26;
+  border-radius: 5px;
+  padding-bottom: 9px;
+  font-size: 13px;
+}
+.palettes button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.palettes i {
+  display: block;
+  height: 45px;
+  background: var(--grain), linear-gradient(125deg, #4736bf, #dd64d6, #fabbca);
+  margin-bottom: 8px;
+}
+.palettes i[data-tone='sun'] {
+  background:
+    var(--grain), linear-gradient(125deg, #fcaa74, #f9c4c6, #d4e4cc, #ffdc29);
+}
+.form .demoToggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.form .demoToggle input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.floatChat {
+  position: fixed;
+  bottom: 22px;
+  right: 24px;
+  z-index: 9;
+}
+.chatLaunch {
+  height: 50px;
+  width: 50px;
+  border-radius: 50%;
+  color: #19171e;
+  box-shadow: 0 6px 24px #0006;
+  display: grid;
+  place-items: center;
+}
+.chatLaunch:hover {
+  transform: translateY(-3px);
+}
+.chatLaunch svg {
+  width: 23px;
+  height: 23px;
+}
+.chatWindow {
+  width: min(380px, calc(100vw - 32px));
+  height: min(495px, calc(100dvh - 80px));
+  display: flex;
+  flex-direction: column;
+  background: #19191e;
+  border-radius: 9px;
+  border: 1px solid #ffffff27;
+  box-shadow: 0 20px 70px #000a;
+  animation: rise 0.25s var(--ease);
+  overflow: hidden;
+}
+.chatHead {
+  padding: 12px 10px 12px 18px;
+  gap: 6px;
+}
+.chatHead:before {
+  opacity: 0.38;
+}
+.chatHead strong {
+  margin-left: 5px;
+  font-size: 16px;
+  letter-spacing: -0.4px;
+}
+.chatContext {
+  padding: 13px 18px;
+  color: #ccc7d2;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.chatList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  overscroll-behavior: contain;
+}
+.chatList h3 {
+  line-height: 1.32;
+  margin-bottom: 16px;
+}
+.prompt {
+  margin-bottom: 6px;
+}
+.chatList p {
+  line-height: 1.55;
+  white-space: pre-line;
+  font-size: 13px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.chatList .privacy {
+  font-size: 12px;
+  color: var(--mute);
+}
+.bubble {
+  margin-left: auto !important;
+  padding: 8px 11px;
+  width: fit-content;
+  max-width: 92%;
+  border-radius: 8px;
+}
+.resultTag {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+.resultTag strong {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.chatWindow form {
+  margin: 14px;
+}
+.chatWindow form .icon {
+  color: #12121a;
+}
+.gallery .caption > span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@media (max-width: 1190px) {
+  .mailTools {
+    gap: 0;
+  }
+  .toolbar {
+    padding-inline: 10px;
+  }
+  .mailTags {
+    gap: 5px;
+  }
+  .mailTags svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 940px) {
+  .logowave {
+    width: 37px;
+  }
+  .toolbar small {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .floatChat {
+    right: 16px;
+    bottom: 16px;
+  }
+  .mailTags {
+    min-width: 23px;
+    justify-content: center;
+  }
+  .mailTags span {
+    display: none;
+  }
+  .toolbar .options {
+    right: 0;
+    left: auto;
+  }
+  .toolbar .mailTools .menu {
+    display: flex;
+  }
+  .mailTools .icon,
+  .toolbar .icon,
+  .toolbar .menu > button {
+    min-width: 30px;
+  }
+}
+@media (max-width: 360px) {
+  .toolbar .icon,
+  .toolbar .menu > button {
+    min-width: 26px;
+  }
+  .toolbar {
+    padding-inline: 4px;
+  }
+  .logowave {
+    width: 34px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chatWindow,
+  .gridScroll {
+    animation: none;
+  }
+}

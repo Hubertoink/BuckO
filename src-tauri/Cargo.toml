@@ -1,0 +1,11 @@
+[package]
+name = "bucko"
+version = "0.2.0"
+description = "Bucko Booking Workspace"
+edition = "2021"
+[build-dependencies]
+tauri-build = {version = "2",features = [] }
+[dependencies]
+tauri = {version = "2",features = [] }
+[profile.release]
+strip = true

@@ -1,0 +1,209 @@
+.signin {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 70% 0%, #20162e33, transparent);
+}
+.signin .grainFlow {
+  height: 100vh;
+  opacity: 0.5;
+}
+.signin .form {
+  width: min(418px, 92vw);
+  padding: 36px 36px 42px;
+  border-radius: 8px;
+  background: #141417ee;
+  border: 1px solid #ffffff24;
+  box-shadow: 0 24px 80px #0005;
+}
+.signin .brand {
+  margin-bottom: 52px;
+  font-weight: 950;
+}
+.signin h1 {
+  font-size: 35px;
+}
+.signin p {
+  margin: 8px 0 30px;
+  color: var(--mute);
+}
+.signin .btn {
+  margin-top: 24px;
+  height: 44px;
+}
+.signin input {
+  height: 44px;
+}
+.signin [role='alert'] {
+  color: #ffb6a1;
+}
+.contactMenu.MuiPaper-root {
+  background: #1d1c21;
+  color: var(--ink);
+  box-shadow: 0 10px 38px #0008;
+  border: 1px solid #ffffff21;
+}
+.contactMenu .inserts {
+  margin: 0;
+  padding: 8px;
+  max-height: min(260px, 43vh);
+  background: none;
+}
+.contactMenu .lookup {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  max-width: none;
+  margin-bottom: 5px;
+}
+.contactMenu .lookup input {
+  background: #1b1b1a;
+}
+.contactMenu p {
+  color: #ccc;
+  padding: 12px;
+}
+.contactMenu .inserts > button:focus {
+  outline-offset: -2px;
+}
+.prefs {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.prefs label {
+  margin: 12px 0;
+}
+.prefs input {
+  margin-top: 5px;
+}
+.prefs .danger,
+.flag {
+  color: var(--accent);
+  font-size: 13px;
+  margin: 5px 0;
+}
+.prefs .demoToggle input {
+  flex-shrink: 0;
+}
+.signout {
+  margin-top: 23px;
+  font-size: 13px;
+  color: var(--mute);
+}
+.syncBanner {
+  position: fixed;
+  z-index: 1600;
+  bottom: 15px;
+  left: 15px;
+  background: #292831;
+  color: #ddd;
+  padding: 9px 16px;
+  font-size: 12px;
+  max-width: 90vw;
+}
+.syncBanner button {
+  text-decoration: underline;
+}
+.livePhoto {
+  background:
+    var(--grain),
+    radial-gradient(
+      circle at 30% 73%,
+      #f6b3cb 0%,
+      #705b9e 42%,
+      #443b5c 62%,
+      #252431
+    );
+  background-size: auto;
+}
+.reviewLink {
+  background: #ffffff07;
+  margin: 6px var(--edge);
+  padding: 12px;
+  font-size: 13px;
+  border-radius: 4px;
+}
+.reviewLink:hover {
+  background: #ffffff12;
+}
+.reviewLink strong {
+  font-weight: 550;
+  color: var(--accent);
+}
+.reviewLink svg {
+  width: 15px;
+}
+.review .import {
+  position: relative;
+  display: flex;
+  color: var(--ink);
+  margin: 0;
+  cursor: pointer;
+  overflow: hidden;
+}
+.review .import input {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.reviewRow {
+  width: 100%;
+  text-align: left;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 3px;
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.reviewRow span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.reviewRow strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.review,
+.mailbody,
+.history,
+.form p {
+  overflow-wrap: anywhere;
+}
+.review .raw {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 210px;
+  padding: 12px;
+  line-height: 1.55;
+  background: #101014;
+}
+.review .pair {
+  flex-wrap: wrap;
+}
+.backReview {
+  margin: 0 0 15px;
+  color: var(--mute);
+  font-size: 13px;
+}
+.editBand {
+  font-size: 12px;
+  color: var(--mute);
+  margin-bottom: 14px;
+  display: block;
+}
+.onboard {
+  margin: 12vh auto 0;
+  max-width: 390px;
+}
+.onboard h1 {
+  color: var(--ink);
+}
+.onboard p {
+  line-height: 1.6;
+  margin: 12px 0 22px;
+}
+.onboard .btn {
+  margin: auto;
+}

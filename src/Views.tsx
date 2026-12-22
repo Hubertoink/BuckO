@@ -1,0 +1,369 @@
+import { useState } from 'react'
+import {
+  ArrowUpRight,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Mail,
+  Plus,
+  Search,
+} from 'lucide-react'
+import {
+  calendarColors,
+  kinds,
+  dateKey,
+  day,
+  pretty,
+  today,
+  useDB,
+  type Slot,
+} from './data'
+import { Photo } from './Player'
+import { Icon, Rating, Status, type Actions } from './shared'
+export function Calendar({
+  a,
+  month,
+  setMonth,
+}: {
+  a: Actions
+  month: string
+  setMonth: (d: string) => void
+}) {
+  const { events, artists } = useDB()
+  const [visible, toggle] = useState([true, true, true])
+  const first = day(month.slice(0, 7) + '-01'),
+    year = first.getFullYear(),
+    m = first.getMonth()
+  const offset = (first.getDay() + 6) % 7
+  const count = 42
+  const move = (by: number) => setMonth(dateKey(new Date(year, m + by, 1)))
+  return (
+    <div className="calendar view">
+      <div className="viewtitle flex">
+        <h1 aria-live="polite">
+          {first.toLocaleDateString('de-DE', { month: 'long' })}{' '}
+          <span>{year}</span>
+        </h1>
+        <Icon label="Vorheriger Monat" run={() => move(-1)}>
+          <ChevronLeft />
+        </Icon>
+        <Icon label="Nächster Monat" run={() => move(1)}>
+          <ChevronRight />
+        </Icon>
+        <button className="btn" onClick={() => setMonth(today)}>
+          Heute
+        </button>
+        <span className="grow" />
+        <button className="btn primary" onClick={() => a.plan(month)}>
+          <Plus />
+          Termin planen
+        </button>
+      </div>
+      <div className="legend flex">
+        {kinds.map((k, i) => (
+          <button
+            key={k}
+            className={visible[i] ? '' : 'off'}
+            onClick={() => toggle(visible.map((v, j) => (i === j ? !v : v)))}
+          >
+            <i style={{ background: calendarColors[i] }} />
+            {k}
+          </button>
+        ))}
+      </div>
+      <div className="gridScroll" key={month}>
+        <div className="grid">
+          {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => (
+            <small key={d}>{d}</small>
+          ))}
+          {Array.from({ length: count }, (_, i) => {
+            const date = new Date(year, m, i - offset + 1),
+              key = dateKey(date)
+            return (
+              <div
+                className={'day ' + (date.getMonth() !== m ? 'dim' : '')}
+                key={key}
+              >
+                <button
+                  className={today === key ? 'daynum today' : 'daynum'}
+                  aria-label={'Termin am ' + pretty(key)}
+                  onClick={() => a.plan(key)}
+                >
+                  <span>
+                    <em>
+                      {date.toLocaleDateString('de-DE', {
+                        weekday: 'short',
+                      })}{' '}
+                    </em>
+                    {date.getDate()}
+                  </span>
+                  <Plus />
+                </button>
+                {events
+                  .filter((s) => s.date === key && visible[s.kind])
+                  .sort((a, b) => a.time.localeCompare(b.time))
+                  .map((s) => (
+                    <button
+                      key={s.id}
+                      className="event"
+                      style={{ background: calendarColors[s.kind] }}
+                      onClick={() => a.plan(key, s.id, s.band)}
+                    >
+                      <strong>{artists[s.band].name}</strong>
+                      <span>
+                        {s.time} · {kinds[s.kind]}
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function Planner({
+  initial,
+  close,
+  done,
+}: {
+  initial: Slot
+  close: () => void
+  done: (date: string) => void
+}) {
+  const { events, artists, saveSlot } = useDB()
+  const [s, set] = useState(initial)
+  const existing = events.some((x) => x.id === s.id)
+  const other = events.filter((e) => e.id !== s.id && e.date === s.date)
+  const duplicate = other.some((e) => e.band === s.band)
+  const conflict = other.some(
+    (e) => e.kind === 2 && e.role === s.role && e.time === s.time,
+  )
+  const block = duplicate || (s.kind === 2 && conflict)
+  return (
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (block) return
+        if (
+          s.kind === 2 &&
+          !confirm(
+            'Diesen Konzertslot verbindlich im Kalender bestätigen? Es wird keine E-Mail verschickt.',
+          )
+        )
+          return
+        saveSlot(s)
+        done(s.date)
+      }}
+    >
+      <h2>{existing ? 'Termin bearbeiten' : 'Termin planen'}</h2>
+      <label>
+        Artist
+        <select
+          disabled={existing}
+          value={s.band}
+          onChange={(e) => set({ ...s, band: +e.target.value })}
+        >
+          {artists.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex pair">
+        <label>
+          Datum
+          <input
+            required
+            type="date"
+            value={s.date}
+            onChange={(e) => set({ ...s, date: e.target.value })}
+          />
+        </label>
+        <label>
+          Beginn
+          <input
+            type="time"
+            required
+            value={s.time}
+            onChange={(e) => set({ ...s, time: e.target.value })}
+          />
+        </label>
+      </div>
+      <label>
+        Slot
+        <select
+          value={s.role}
+          onChange={(e) => set({ ...s, role: e.target.value })}
+        >
+          {['Headliner', 'Support', 'Co-Headliner', 'DJ-Set'].map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+      </label>
+      <div className="choice flex">
+        {kinds.map((k, i) => (
+          <button
+            type="button"
+            key={k}
+            style={
+              s.kind === i
+                ? { background: calendarColors[i], color: '#111' }
+                : {}
+            }
+            onClick={() => set({ ...s, kind: i })}
+          >
+            {k}
+          </button>
+        ))}
+      </div>
+      <div className="info">
+        {s.kind === 2
+          ? 'Bestätigter Slot. Der Booking-Status bleibt separat.'
+          : s.kind === 1
+            ? 'Unverbindliche Vormerkung. Es wird keine Zusage verschickt.'
+            : 'Ein Wunschdatum aus einer Anfrage reserviert keinen Slot.'}
+      </div>
+      {other.length > 0 && (
+        <div className="alert">
+          Auch an diesem Tag
+          {other.map((x) => (
+            <div key={x.id}>
+              {artists[x.band].name} · {x.role} · {x.time} · {kinds[x.kind]}
+            </div>
+          ))}
+        </div>
+      )}
+      {block && (
+        <p className="alert">
+          {duplicate
+            ? 'Für diesen Artist gibt es bereits einen Eintrag an diesem Tag.'
+            : 'Dieser Slot ist bereits bestätigt. Wähle eine andere Uhrzeit oder Rolle.'}
+        </p>
+      )}
+      <div className="flex bottom">
+        {existing && (
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              if (confirm('Kalendereintrag entfernen?')) {
+                saveSlot(s, true)
+                done(s.date)
+              }
+            }}
+          >
+            Entfernen
+          </button>
+        )}
+        <span className="grow" />
+        <button type="button" className="btn" onClick={close}>
+          Abbrechen
+        </button>
+        <button type="submit" className="btn primary" disabled={block}>
+          Speichern
+        </button>
+      </div>
+    </form>
+  )
+}
+
+export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
+  const { artists, events } = useDB()
+  const [q, set] = useState('')
+  const filtered = artists.filter(
+    (b) =>
+      (bookings || b.group === b.id) &&
+      [b.name, ...b.bandTags, b.city]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.toLowerCase()),
+  )
+  return (
+    <div className="view directory enter">
+      <div className="viewtitle flex">
+        <h1>{bookings ? 'Bookings' : 'Artists'}</h1>
+        <span className="grow" />
+        <label className="lookup">
+          <Search />
+          <input
+            placeholder="Band, Genre oder Stadt"
+            value={q}
+            onChange={(e) => set(e.target.value)}
+          />
+        </label>
+      </div>
+      {!filtered.length && <div className="empty">Keine Treffer</div>}
+      {bookings ? (
+        <div className="table">
+          {filtered.map((b) => {
+            const list = events
+              .filter((e) => e.band === b.id)
+              .sort((a, b) => a.date.localeCompare(b.date))
+            return (
+              <div key={b.id} className="booking">
+                <button className="flex" onClick={() => a.profile(b.id)}>
+                  <div className="thumb">
+                    <Photo id={b.id} />
+                  </div>
+                  <strong>{b.name}</strong>
+                </button>
+                <Status b={b} />
+                <div>
+                  {list.map((e) => (
+                    <button
+                      key={e.id}
+                      className="slotLink"
+                      onClick={() => a.plan(e.date, e.id, b.id)}
+                    >
+                      <i style={{ background: calendarColors[e.kind] }} />
+                      {pretty(e.date)} · {kinds[e.kind]}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex">
+                  <Icon
+                    label="Termin planen"
+                    run={() => a.plan(undefined, undefined, b.id)}
+                  >
+                    <CalendarDays />
+                  </Icon>
+                  <Icon label="Zur Nachricht" run={() => a.select(b.id)}>
+                    <Mail />
+                  </Icon>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="gallery">
+          {filtered.map((b) => (
+            <div key={b.id}>
+              <button className="portrait" onClick={() => a.profile(b.id)}>
+                <Photo id={b.id} />
+                <span className="expand">
+                  <ArrowUpRight />
+                </span>
+                <span className="caption">
+                  <strong>{b.name}</strong>
+                  <span>{[b.city, ...b.bandTags].join(' · ')}</span>
+                </span>
+              </button>
+              <div className="flex between">
+                <Rating b={b} />
+                <Icon label="Zur Nachricht" run={() => a.select(b.id)}>
+                  <Mail />
+                </Icon>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

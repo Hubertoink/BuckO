@@ -1,0 +1,419 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { Dialog, ThemeProvider, createTheme } from '@mui/material'
+import {
+  ArrowRight,
+  CalendarDays,
+  Inbox as InboxIcon,
+  Layers,
+  Search,
+  Settings2,
+  Users,
+  X,
+} from 'lucide-react'
+import { Inbox, Inspector } from './Inbox'
+import { Calendar, Directory, Planner } from './Views'
+import { Composer } from './Composer'
+import { Icon, type Actions } from './shared'
+import { Photo } from './Player'
+import { emptyDraft, useDB, pretty, type Slot, type Draft } from './data'
+import './styles.css'
+import './flow.css'
+import { GrainFlow, Logowave, type Palette } from './GrainFlow'
+import { useAI } from './assistant'
+import { Chat } from './Chat'
+import { Workspace, Preferences, Review, useCount } from './Workspace'
+import { live } from './mode'
+import { today } from './data'
+
+const theme = createTheme({
+  palette: { mode: 'dark', primary: { main: '#c4aeff' } },
+  typography: { fontFamily: 'Inter, sans-serif' },
+  shape: { borderRadius: 4 },
+})
+const pages = ['Posteingang', 'Bookings', 'Kalender', 'Artists']
+const icons = [InboxIcon, Layers, CalendarDays, Users]
+const demo = live ? today : '2027-10-01'
+type Modal =
+  | { type: 'settings' | 'search' | 'review' }
+  | { type: 'artist'; id: number }
+  | { type: 'draft'; draft: Draft }
+  | { type: 'planner'; slot: Slot }
+function App() {
+  const { artists, events, reset } = useDB()
+  const count = useCount()
+  const { online, demo: chatDemo, enableDemo } = useAI()
+  const [palette, setPalette] = useState<Palette>(() =>
+    localStorage.getItem('bucko.palette') === 'sun' ? 'sun' : 'iris',
+  )
+  const [active, context] = useState<number>()
+  const [session, newSession] = useState(0)
+  const [page, go] = useState(0),
+    [folder, move] = useState(0),
+    [id, setId] = useState(0),
+    [reading, open] = useState(false),
+    [revision, reload] = useState(0)
+  const [month, showMonth] = useState(demo),
+    [modal, show] = useState<Modal | null>(null),
+    [msg, notify] = useState(''),
+    [q, search] = useState('')
+  const timer = useRef(0)
+  const unread = artists.filter((b) => !b.folder && b.unread).length
+  const close = () => show(null)
+  function change(f: number) {
+    move(f)
+    setId(
+      (live ? [...artists].reverse() : artists).find((b) => b.folder === f)
+        ?.id ?? 0,
+    )
+  }
+  function navigate(i: number) {
+    go(i)
+    open(false)
+    if (!i) {
+      reload((n) => n + 1)
+      change(0)
+    }
+  }
+  function find() {
+    search('')
+    show({ type: 'search' })
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        find()
+      }
+      if (e.key === 'Escape' && !modal) open(false)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [modal])
+  const a: Actions = {
+    toast(m) {
+      notify(m)
+      clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => notify(''), 2700)
+    },
+    select(i) {
+      if (modal || page !== 0) reload((n) => n + 1)
+      close()
+      setId(i)
+      move(artists[i].folder)
+      go(0)
+      open(true)
+    },
+    profile(i) {
+      show({ type: 'artist', id: i })
+    },
+    plan(date, eventId, artist) {
+      if (!artists.length) {
+        a.toast('Übernimm zuerst eine Anfrage aus der Mail-Sichtung.')
+        show({ type: 'review' })
+        return
+      }
+      const free =
+        !date &&
+        events
+          .filter((e) => e.band === artist && e.kind === 0)
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .find(
+            (e) =>
+              !events.some(
+                (other) => other.date === e.date && other.kind !== 0,
+              ),
+          )
+      const preferred =
+        artists.find(
+          (b) =>
+            b.id === id &&
+            !events.some((e) => e.band === id && e.date === date),
+        ) ??
+        artists.find(
+          (b) => !events.some((e) => e.band === b.id && e.date === date),
+        )
+      const slot =
+        events.find((e) => e.id === eventId) ??
+        (free
+          ? { ...free, kind: 1 }
+          : {
+              id: crypto.randomUUID(),
+              date: date ?? month,
+              band: artist ?? preferred?.id ?? id,
+              time: '20:00',
+              role: 'Headliner',
+              kind: 1,
+            })
+      show({ type: 'planner', slot })
+    },
+    compose(mode, i) {
+      const b = artists[i],
+        d = emptyDraft(mode === 'new' ? -1 : i)
+      if (mode === 'reply') {
+        d.to = b.email
+        d.subject = 'Re: ' + b.subject.replace(/^Re: /, '')
+      }
+      if (mode === 'forward') {
+        d.subject = 'Fwd: ' + b.subject
+        d.body =
+          '\n\n— Weitergeleitete Nachricht von ' + b.sender + ' —\n' + b.body
+      }
+      show({ type: 'draft', draft: d })
+    },
+  }
+  const profile = modal?.type === 'artist' ? artists[modal.id] : null
+  const result = artists.filter((x) =>
+    [
+      x.name,
+      ...x.bandTags,
+      ...x.mailTags,
+      x.city,
+      x.email,
+      x.subject,
+      x.sender,
+      x.body,
+      x.note,
+      ...events.filter((e) => e.band === x.id).map((e) => pretty(e.date)),
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(q.toLowerCase()),
+  )
+  return (
+    <>
+      <GrainFlow palette={palette} />
+      <header>
+        <button
+          className="brand"
+          onClick={() => navigate(0)}
+          aria-label="Bucko Startseite"
+        >
+          <Logowave />
+          BUCKO
+        </button>
+        <nav>
+          {pages.map((p, i) => {
+            const Glyph = icons[i]
+            return (
+              <button
+                key={i}
+                className={page === i ? 'on' : ''}
+                onClick={() => navigate(i)}
+              >
+                <Glyph />
+                {p}
+                {i === 0 && unread > 0 && <b>{unread}</b>}
+              </button>
+            )
+          })}
+        </nav>
+        <div className="right flex">
+          <button className="search" aria-label="Suche öffnen" onClick={find}>
+            <Search />
+            <span>Suchen</span>
+            <kbd>Strg K</kbd>
+          </button>
+          <Icon label="Einstellungen" run={() => show({ type: 'settings' })}>
+            <Settings2 />
+          </Icon>
+          <button
+            className="account"
+            title={
+              live ? 'Workspace und Einstellungen' : 'Nikolas · Kesselhaus'
+            }
+            onClick={() => show({ type: 'settings' })}
+          >
+            NK
+          </button>
+        </div>
+      </header>
+      {page === 0 ? (
+        <Inbox
+          review={() => show({ type: 'review' })}
+          count={count}
+          context={context}
+          key={'inbox-' + revision}
+          id={id}
+          a={a}
+          folder={folder}
+          change={change}
+          open={reading}
+          back={() => open(false)}
+          edit={(draft) => show({ type: 'draft', draft })}
+        />
+      ) : page === 2 ? (
+        <Calendar a={a} month={month} setMonth={showMonth} />
+      ) : (
+        <Directory key={page} a={a} bookings={page === 1} />
+      )}
+      <Chat
+        key={'chat-' + session}
+        hidden={!!modal}
+        band={page === 0 ? active : undefined}
+      />
+      <Dialog
+        open={!!modal}
+        onClose={close}
+        fullWidth
+        maxWidth={modal?.type === 'draft' ? 'sm' : 'xs'}
+        aria-label="Bucko"
+        className={'dialog modal-' + modal?.type}
+      >
+        <div className="close">
+          <Icon label="Schließen" run={close}>
+            <X />
+          </Icon>
+        </div>
+        {modal?.type === 'settings' && (
+          <div className="form">
+            <h2>Dein Workspace</h2>
+            <h3>Kesselhaus · Nikolas</h3>
+            <p>
+              {live
+                ? 'Privater Workspace · Synchronisierung aktiv'
+                : 'Interaktive Designstudie mit fiktiven Anfragen und Hörproben. Der Kalender startet im Oktober 2027.'}
+            </p>
+            <h3>Grain Flow</h3>
+            <div className="palettes">
+              {(['iris', 'sun'] as const).map((p) => (
+                <button
+                  key={p}
+                  aria-pressed={palette === p}
+                  onClick={() => {
+                    localStorage.setItem('bucko.palette', p)
+                    setPalette(p)
+                  }}
+                >
+                  <i data-tone={p} />
+                  {p === 'sun' ? 'Pfirsich & Gold' : 'Iris & Pink'}
+                </button>
+              ))}
+            </div>
+            {live ? (
+              <Preferences />
+            ) : (
+              <>
+                <h3>Booking-Assistenz</h3>
+                {online ? (
+                  <p>
+                    OpenAI ist konfiguriert. Erst eine Frage oder die
+                    Genre-Analyse sendet Daten an die API.
+                  </p>
+                ) : (
+                  <>
+                    <p>
+                      Für echte KI starte den lokalen Dienst mit einem
+                      OpenAI-Schlüssel. Die Demo verwendet nur Textregeln und
+                      Vorlagen.
+                    </p>
+                    <label className="demoToggle">
+                      <input
+                        type="checkbox"
+                        checked={chatDemo}
+                        onChange={(e) => enableDemo(e.target.checked)}
+                      />
+                      Chat-Demo für diese Sitzung
+                    </label>
+                  </>
+                )}
+                <p>Änderungen bleiben lokal. Der Mailversand ist simuliert.</p>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        'Alle Änderungen, Entwürfe und Notizen in der Studie verwerfen?',
+                      )
+                    ) {
+                      reset()
+                      newSession((n) => n + 1)
+                      navigate(0)
+                      showMonth(demo)
+                      close()
+                      a.toast('Beispieldaten zurückgesetzt')
+                    }
+                  }}
+                >
+                  Beispieldaten zurücksetzen
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {modal?.type === 'review' && (
+          <Review
+            close={() => {
+              close()
+              navigate(0)
+            }}
+            settings={() => show({ type: 'settings' })}
+          />
+        )}
+        {modal?.type === 'planner' && (
+          <Planner
+            initial={modal.slot}
+            close={close}
+            done={(d) => {
+              showMonth(d)
+              close()
+              a.toast('Kalender aktualisiert')
+            }}
+          />
+        )}
+        {modal?.type === 'draft' && (
+          <Composer draft={modal.draft} close={close} toast={a.toast} />
+        )}
+        {profile && (
+          <div className="profile">
+            <Inspector b={profile} a={a} profile />
+          </div>
+        )}
+        {modal?.type === 'search' && (
+          <div className="form">
+            <h2>Suchen</h2>
+            <label className="lookup">
+              <Search />
+              <input
+                autoFocus
+                value={q}
+                placeholder="Bands, Nachrichten und Termine"
+                onChange={(e) => search(e.target.value)}
+              />
+            </label>
+            {result.map((b) => (
+              <button
+                key={b.id}
+                className="hit flex"
+                onClick={() => a.select(b.id)}
+              >
+                <div className="thumb">
+                  <Photo id={b.id} />
+                </div>
+                <div>
+                  <strong>{b.name}</strong>
+                  <p>{b.subject}</p>
+                </div>
+                <span className="grow" />
+                <ArrowRight />
+              </button>
+            ))}
+            {!result.length && <p>Keine Ergebnisse</p>}
+          </div>
+        )}
+      </Dialog>
+      {msg && !modal && (
+        <div className="toast" role="status">
+          {msg}
+        </div>
+      )}
+    </>
+  )
+}
+createRoot(document.getElementById('root')!).render(
+  <ThemeProvider theme={theme}>
+    <Workspace>
+      <App />
+    </Workspace>
+  </ThemeProvider>,
+)
