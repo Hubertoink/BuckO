@@ -619,15 +619,11 @@ export function Inbox({
     if (x.unread && tab !== 1) patch(x.id, { unread: false })
     a.select(x.id)
   }
-  function rowMenu(
-    e: React.MouseEvent,
-    x: (typeof items)[number],
-    t?: Thread,
-    mid?: number,
-  ) {
+  function rowMenu(e: React.MouseEvent, x: (typeof items)[number]) {
     if (!live) return
     contextMenu(e, {
       current: folder,
+      inbound: x.receivedId,
       unread: x.unread,
       star: x.star,
       open: () => read(x),
@@ -641,14 +637,26 @@ export function Inbox({
           ? void flags(x.row, { starred: !x.star })
           : patch(x.id, { star: !x.star })
       },
-      move: t?.owner
-        ? (n) => void organize(t, { folder: n }, a.toast)
-        : undefined,
-      remove: mid
-        ? () => (t && t.messages.length > 1 ? pickTrash(t) : void trash(mid))
-        : undefined,
     })
   }
+  // Mail rows can appear before the full conversation index is loaded.
+  const contextThread = catalog.inbox.get(actions?.inbound || 0)
+  const contextId = contextThread?.messages.find(
+    (m) => m.inbound === actions?.inbound,
+  )?.id
+  const resolved: RowActions | undefined =
+    actions && contextThread && contextId
+      ? {
+          ...actions,
+          move: contextThread.owner
+            ? (n) => void organize(contextThread, { folder: n }, a.toast)
+            : undefined,
+          remove: () =>
+            contextThread.messages.length > 1
+              ? pickTrash(contextThread)
+              : void trash(contextId),
+        }
+      : actions
   const move = (f: number) => {
     const thread = b && threadOf(b)
     if (thread?.owner && [0, 3].includes(f)) {
@@ -747,9 +755,9 @@ export function Inbox({
             </Icon>
           </div>
         </div>
-        {actions && (
+        {resolved && (
           <RowMenu
-            actions={actions}
+            actions={resolved}
             close={() => menu(undefined)}
             edit={editFolder}
           />
@@ -962,7 +970,7 @@ export function Inbox({
                     <div
                       className="mailRow"
                       key={x.id}
-                      onContextMenu={(e) => rowMenu(e, x, t, m?.id)}
+                      onContextMenu={(e) => rowMenu(e, x)}
                     >
                       <button
                         className={

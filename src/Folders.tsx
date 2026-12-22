@@ -336,6 +336,7 @@ export function FolderMenu({
 }
 
 export type RowActions = {
+  inbound?: number
   x: number
   y: number
   current: number
@@ -365,6 +366,7 @@ export function RowMenu({
   }
   return (
     <Popup
+      key={moving ? 'folders' : 'actions'}
       open
       anchorReference="anchorPosition"
       anchorPosition={{ left: a.x, top: a.y }}
