@@ -1,7 +1,24 @@
 import { create } from 'zustand'
 import { live } from './mode'
 import { bands, kinds, pretty, states, useDB, type Band } from './data'
-export type Answer = { text: string; genres: string[] }
+export type Evidence = {
+  label: string
+  quote: string
+  type: 'external' | 'venue' | 'artist' | 'calendar'
+  date?: string
+  thread?: number
+  message?: number
+}
+export type Answer = {
+  text: string
+  genres: string[]
+  sources?: Evidence[]
+  scanned?: number
+  excerpts?: boolean
+  partial?: boolean
+  inspected?: number
+  total?: number
+}
 export type Turn = { question: string; answer: Answer }
 type Config = {
   online: boolean

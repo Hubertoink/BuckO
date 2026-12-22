@@ -1,3 +1,4 @@
+import { workspaceChat } from './workspace-chat.mjs'
 import { artistResearch } from './research.mjs'
 import { artistFor } from './conversations.mjs'
 import { library } from './library.mjs'
@@ -783,6 +784,34 @@ const app = createServer(async (req, res) => {
     }
     if (path === '/api/assistant/status' && get)
       return reply(200, { configured: !!(await config()).key })
+    if (path === '/api/assistant/workspace' && !get) {
+      const c = await config()
+      const question = label(body.question, 1200)
+      check(c.key && question)
+      const { threads } = await letters.catalogue()
+      const thread = body.thread
+      if (thread != null)
+        check(
+          threads.some((t) => t.id === thread),
+          404,
+        )
+      const {
+        rows: [{ state }],
+      } = await query('select state from bucko_workspace where id=1')
+      const { rows: folders } = await query('select id,name from mail_folders')
+      const answer = await runInteractive(() =>
+        workspaceChat({
+          question,
+          history: body.history,
+          thread,
+          c,
+          threads,
+          state,
+          folders,
+        }),
+      )
+      return reply(200, answer)
+    }
     if (path === '/api/assistant' && !get) {
       const c = await config()
       check(

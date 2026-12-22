@@ -1,11 +1,60 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Minus, Sparkles, Trash2, Plus } from 'lucide-react'
-import { ask, type Turn, useAI } from './assistant'
-import { matchArtist } from './Bands'
-import { useDB, pretty, kinds } from './data'
-import { useLetters, statusOf } from './Correspondence'
-import { useServer, categories } from './Workspace'
+import { ask, type Turn, type Answer, useAI } from './assistant'
+import { useDB } from './data'
+import { useLetters, SourceMail } from './Correspondence'
+import { useServer, api } from './Workspace'
 import { live } from './mode'
+
+function EvidenceList({ answer }: { answer: Answer }) {
+  const threads = useLetters((s) => s.threads)
+  return (
+    <>
+      {answer.partial && (
+        <p className="partialSearch">
+          Große Treffermenge · {answer.inspected} von {answer.total} Quellen
+          geprüft. Grenze die Frage für weitere Treffer ein.
+        </p>
+      )}
+      {answer.sources?.map((s, i) => {
+        const thread =
+          s.message &&
+          threads.find((t) => t.messages.some((m) => m.id === s.message))
+        const kind = {
+          external: 'Eingang',
+          venue: 'Gesendet',
+          artist: 'Bandprofil',
+          calendar: 'Kalender',
+        }[s.type]
+        return (
+          <div key={i} className="chatSource">
+            <div className="flex between">
+              <strong>{s.label}</strong>
+              {thread && s.message && (
+                <SourceMail thread={thread} source={s.message} history />
+              )}
+            </div>
+            <small>
+              {kind}
+              {s.date
+                ? ' · ' +
+                  new Date(s.date + 'T12:00').toLocaleDateString('de-DE')
+                : ''}
+            </small>
+            <blockquote>„{s.quote}“</blockquote>
+          </div>
+        )
+      })}
+      {answer.scanned !== undefined && answer.scanned > 0 && (
+        <small className="searchInfo">
+          {answer.scanned}{' '}
+          {answer.scanned === 1 ? 'Mail durchsucht' : 'Mails durchsucht'}
+          {answer.excerpts ? ' · Lange Mails auszugsweise geprüft' : ''}
+        </small>
+      )}
+    </>
+  )
+}
 export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
   const active = useServer(
     (s) => !!(s.activity?.current || s.activity?.interactive),
@@ -16,7 +65,12 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
   const { artists, patch } = useDB()
   const b = band === undefined ? undefined : artists[band]
   const incoming = useServer((s) => s.incoming)
-  const id = b?.id ?? (incoming ? -incoming.id - 1 : -1)
+  const focused = useLetters((s) =>
+    s.inbox.get(b?.receivedId ?? incoming?.id ?? 0),
+  )
+  const [selected, scope] = useState<number>()
+  const local = live && focused && selected === focused.id ? focused : undefined
+  const id = live ? (local?.id ?? -1) : (b?.id ?? -1)
   const [chats, set] = useState<Record<number, Turn[]>>({})
   const [inputs, edit] = useState<Record<number, string>>({})
   const [pending, busy] = useState<{ id: number; text: string } | null>(null)
@@ -33,7 +87,11 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
   const turns = chats[id] ?? []
   const value = inputs[id] ?? ''
   useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight
+    const el = list.current
+    if (!el) return
+    if (live && !pending && turns.length)
+      el.scrollTop = (el.lastElementChild as HTMLElement)?.offsetTop - 12
+    else el.scrollTop = el.scrollHeight
   }, [open, hidden, id, turns.length, pending])
   useEffect(() => {
     if (open && !hidden) input.current?.focus()
@@ -49,99 +107,13 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
     fail(null)
     edit((prev) => ({ ...prev, [id]: '' }))
     try {
-      // Imported messages already have an analysis. Reuse it for common questions.
-      const a = incoming?.analysis
-      const t = useLetters
-        .getState()
-        .inbox.get(incoming?.id ?? b?.receivedId ?? 0)
-      const linked = t?.hint && matchArtist(artists, t.hint.email, t.hint.band)
-      const scheduled =
-        t &&
-        useDB
-          .getState()
-          .events.find(
-            (e) =>
-              (e.sourceMail && t.messages.some((m) => m.id === e.sourceMail)) ||
-              (linked &&
-                e.date === t.hint?.date &&
-                artists[e.band]?.group === linked.group),
-          )
-      const askStatus =
-        t &&
-        (t.verdict || t.hint) &&
-        /zugesagt|zusage|bestätig|stand|abgesagt|absage|wann|datum|termin|vereinbart|gebucht|fix\b/i.test(
-          question,
-        ) &&
-        !/schreib|entwurf|draft|verfass|formulier/i.test(question)
-      const memory = useServer.getState().config?.memory
-      const answer =
-        /booking.wissen|was (?:weißt|weisst|merkst) du (?:dir|über (?:uns|mich))|gedächtnis|typische spieltag/i.test(
-          question,
-        )
-          ? {
-              genres: [],
-              text:
-                memory ||
-                'Unter Einstellungen → Booking-Wissen kannst du die Rolle, den Club und typische Spieltage hinterlegen.',
-            }
-          : askStatus && t
-            ? {
-                genres: [],
-                text: [
-                  statusOf(t) ||
-                    (t.verdict
-                      ? 'Keine eindeutige Zusage im analysierten Verlauf.'
-                      : 'Terminhinweis aus der Mail'),
-                  t.verdict?.status !== 'open' &&
-                    t.verdict?.venue &&
-                    'Wir · „' + t.verdict.venue.quote + '“',
-                  t.verdict?.status !== 'open' &&
-                    t.verdict?.external &&
-                    'Gegenseite · „' + t.verdict.external.quote + '“',
-                  scheduled
-                    ? 'Kalender · ' +
-                      kinds[scheduled.kind] +
-                      ' · ' +
-                      pretty(scheduled.date) +
-                      ' · ' +
-                      scheduled.role
-                    : t.hint
-                      ? 'Vorschlag · ' +
-                        pretty(t.hint.date) +
-                        (t.hint.inferred ? ' (Jahr ergänzt, bitte prüfen)' : '')
-                      : t.verdict?.date && pretty(t.verdict.date),
-                ]
-                  .filter(Boolean)
-                  .join('\n'),
-              }
-            : incoming && a
-              ? {
-                  genres: [],
-                  text: /schreib|entwurf|draft|verfass|formulier/i.test(
-                    question,
-                  )
-                    ? 'Ich organisiere Anfragen und schreibe keine E-Mails.'
-                    : /genre|stil/i.test(question)
-                      ? a.genres.join(', ') || 'Kein Genre eindeutig belegt.'
-                      : /termin|wann|datum/i.test(question)
-                        ? a.dates.join(', ') ||
-                          'Keine konkreten Termine mit Jahresangabe.'
-                        : /spam/i.test(question)
-                          ? a.type === 'spam'
-                            ? 'Spamverdacht'
-                            : 'Kein eindeutiger Spamverdacht.'
-                          : [
-                              categories[a.type],
-                              a.band,
-                              a.city,
-                              a.genres.join(', '),
-                              a.dates.join(', '),
-                              a.evidence,
-                            ]
-                              .filter(Boolean)
-                              .join('\n'),
-                }
-              : await ask(question, b, turns)
+      const answer: Answer = live
+        ? await api('assistant/workspace', {
+            question,
+            thread: local?.id,
+            history: turns.slice(-3),
+          })
+        : await ask(question, b, turns)
       set((prev) => ({ ...prev, [id]: [...turns, { question, answer }] }))
     } catch {
       fail(id)
@@ -160,14 +132,21 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
           : undefined
       }
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
+        if (
+          e.key === 'Escape' &&
+          !(e.target as HTMLElement).closest('.mailModal')
+        ) {
           e.nativeEvent.stopImmediatePropagation()
           toggle(false)
         }
       }}
     >
       {open ? (
-        <div className="chatWindow" role="dialog" aria-label="Bucko Chat">
+        <div
+          className={'chatWindow' + (live ? ' workspaceChat' : '')}
+          role="dialog"
+          aria-label="Bucko Chat"
+        >
           <div
             className="chatHead flex"
             onPointerDown={(e) => {
@@ -228,29 +207,58 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
               <Minus />
             </button>
           </div>
-          <div className="chatContext">
-            {b
-              ? b.name + ' · ' + b.subject
-              : incoming?.message.subject || 'Konzertkalender'}
-          </div>
+          {live ? (
+            <div className="chatScope flex">
+              <button aria-pressed={!local} onClick={() => scope(undefined)}>
+                Gesamter Workspace
+              </button>
+              {focused && (
+                <button
+                  aria-pressed={!!local}
+                  title={focused.messages.at(-1)?.subject}
+                  onClick={() => scope(focused.id)}
+                >
+                  Dieser Verlauf
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="chatContext">
+              {b ? b.name + ' · ' + b.subject : 'Konzertkalender'}
+            </div>
+          )}
           <div className="chatList" ref={list} aria-live="polite">
             {!turns.length && !pending && (
               <>
                 <h3>
-                  {b
-                    ? 'Was möchtest du über ' + b.name + ' wissen?'
-                    : incoming
-                      ? 'Was möchtest du zur Mail wissen?'
+                  {live
+                    ? local
+                      ? 'Was möchtest du zu diesem Verlauf wissen?'
+                      : 'Was möchtest du recherchieren?'
+                    : b
+                      ? 'Was möchtest du über ' + b.name + ' wissen?'
                       : 'Wie kann ich bei der Planung helfen?'}
                 </h3>
-                {(b || incoming
-                  ? [
-                      'Mail zusammenfassen',
-                      'Genres erkennen',
-                      'Termine prüfen',
-                      'Spam prüfen',
-                    ]
-                  : ['Termine anzeigen']
+                {(live
+                  ? local
+                    ? [
+                        'Mail zusammenfassen',
+                        'Was ist noch offen?',
+                        'Gibt es eine beidseitige Zusage?',
+                      ]
+                    : [
+                        'Welche Bands suchen einen Support-Slot?',
+                        'Welche Konzerte sind demnächst bestätigt?',
+                        'Welche Anfragen warten auf eine Antwort?',
+                      ]
+                  : b
+                    ? [
+                        'Mail zusammenfassen',
+                        'Genres erkennen',
+                        'Termine prüfen',
+                        'Spam prüfen',
+                      ]
+                    : ['Termine anzeigen']
                 ).map((x) => (
                   <button key={x} className="prompt" onClick={() => send(x)}>
                     {x}
@@ -259,11 +267,7 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                 <p className="privacy">
                   {online
                     ? live
-                      ? b
-                        ? 'Zur Analyse gehen deine Frage, der Betreff und bis zu 12.000 Zeichen Mailtext an OpenAI.'
-                        : incoming
-                          ? 'Verwendet die vorhandene Einordnung.'
-                          : 'Kalenderdaten werden lokal angezeigt.'
+                      ? 'Die KI durchsucht Mails, Bands und Kalender. Frage, kurzer Chatverlauf, Booking-Wissen, Regeln und passende Auszüge gehen an OpenAI. Es können API-Kosten entstehen.'
                       : 'Beim Senden gehen deine Frage, der Chatverlauf und ' +
                         (b
                           ? 'die angezeigte Mail mit Booking-Daten'
@@ -277,6 +281,7 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
               <div key={i}>
                 <p className="bubble">{question}</p>
                 <p>{answer.text}</p>
+                {live && <EvidenceList answer={answer} />}
                 {b &&
                   answer.genres.map((genre) => (
                     <div key={genre} className="resultTag">
@@ -310,7 +315,13 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
             {pending?.id === id && (
               <>
                 <p className="bubble">{pending.text}</p>
-                <p>Analysiere …</p>
+                <p>
+                  {live
+                    ? local
+                      ? 'Prüfe die Nachrichten …'
+                      : 'Durchsuche den Workspace und prüfe Belege …'
+                    : 'Analysiere …'}
+                </p>
               </>
             )}
             {error === id && (

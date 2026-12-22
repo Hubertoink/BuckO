@@ -3,6 +3,37 @@ import assert from 'node:assert/strict'
 globalThis.fetch = async (url, opts) => {
   assert.equal(url, 'https://api.openai.com/v1/responses')
   const payload = JSON.parse(opts.body)
+  if (payload.text?.format?.name?.startsWith('workspace_')) {
+    const { sources } = JSON.parse(payload.input)
+    const result = sources
+      ? {
+          answer: 'Nicht verifizierte Modellantwort',
+          findings: sources.map((r) => ({
+            id: r.id,
+            quote: r.text,
+            band: r.sender,
+            kind: 'application',
+          })),
+        }
+      : {
+          intent: 'interest',
+          terms: ['Sternfest'],
+          from: '',
+          until: '',
+          artists: false,
+          calendar: false,
+          mail: true,
+        }
+    return Response.json({
+      status: 'completed',
+      output: [
+        {
+          type: 'message',
+          content: [{ type: 'output_text', text: JSON.stringify(result) }],
+        },
+      ],
+    })
+  }
   assert.deepEqual(JSON.parse(payload.input), {
     name: 'Nova',
     city: '',
