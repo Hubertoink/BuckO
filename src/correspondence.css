@@ -431,3 +431,258 @@
     transition: none;
   }
 }
+
+.mailRow,
+.mailCard {
+  position: relative;
+}
+.mailRow .trashRow,
+.mailCard > .sourceMail {
+  position: absolute;
+  z-index: 1;
+  right: 14px;
+  top: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.16s,
+    background 0.16s;
+  background: #212128;
+  color: #ddd9e8;
+  border: 1px solid #ffffff20;
+  border-radius: 4px;
+}
+.mailRow .trashRow {
+  top: calc(50% - 17px);
+  right: var(--edge);
+}
+.mailRow:is(:hover, :focus-within) .trashRow,
+.mailCard:is(:hover, :focus-within) > .sourceMail {
+  opacity: 1;
+  pointer-events: auto;
+}
+.mailRow .trashRow:hover {
+  background: #4b293a;
+  color: #ffbfd1;
+}
+.mailCard > .sourceMail:hover {
+  background: #463953;
+  color: white;
+}
+.mailCard {
+  width: 94%;
+  margin: 16px auto 16px 0;
+  padding: 0 16px 1px;
+  border-left: 2px solid #78b8cf85;
+  background: #afcdee08;
+  border-radius: 3px;
+}
+.mailCard.own {
+  margin-left: auto;
+  margin-right: 0;
+  border-left: none;
+  border-right: 2px solid #b89aefaa;
+  background: linear-gradient(112deg, #9d77ff09, #ae92fc13);
+}
+.mailCard:only-of-type {
+  width: 100%;
+}
+.mailCard .threadItem {
+  border: 0;
+  margin: 0;
+}
+.mailCard .threadItem > summary {
+  padding: 16px 43px 16px 0;
+}
+.mailCard.own .threadItem > summary .avatar {
+  order: 3;
+}
+.mailCard.own .threadItem > summary .senderName {
+  order: 2;
+  text-align: right;
+}
+.mailCard.own .threadItem > summary .when {
+  margin-left: 0;
+  margin-right: auto;
+  text-align: left;
+}
+.mailCard .richMail .quoteTail {
+  white-space: pre-line;
+  margin-bottom: 16px;
+}
+.mailCard .richMail {
+  font-size: clamp(14px, 1vw, 17px);
+  line-height: 1.55;
+  margin: 4px 0 18px;
+}
+.quoteTail {
+  margin-top: 16px;
+  padding-left: 12px;
+  border-left: 1px solid #ffffff32;
+  font-size: 13px;
+  color: #a6a4b2;
+  line-height: 1.48;
+}
+.quoteTail summary {
+  font-weight: 550;
+  color: #bfb5d0;
+  cursor: pointer;
+}
+.quoteTail summary::before {
+  content: '›';
+  margin-right: 8px;
+  display: inline-block;
+}
+.quoteTail[open] summary::before {
+  transform: rotate(90deg);
+}
+.modalMailHead {
+  position: sticky;
+  top: 0;
+  padding: 12px 22px;
+  background: #1a1921;
+  z-index: 3;
+  font-size: 14px;
+  color: #e4ddf6;
+  border-bottom: 1px solid #ffffff18;
+}
+.mailModal .conversation {
+  padding: 22px;
+}
+.mailModal .conversation h1 {
+  font-size: 24px;
+  line-height: 1.15;
+}
+.mailModal .mailCard:only-of-type {
+  padding: 0 16px;
+}
+.mailModal .sourceCard {
+  outline: 1px solid #beaff485;
+}
+.mailModal .senderName {
+  font-size: 14px;
+}
+.mailModal .threadItem .avatar {
+  width: 38px;
+  height: 38px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.form .compactProof {
+  margin: 8px 0 18px;
+  white-space: normal;
+  line-height: 1.42;
+  padding-left: 12px;
+  border-left: 2px solid #b898e8;
+}
+.quoteFrom {
+  display: block;
+  color: #b8adca;
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.quoteFrom.flex {
+  display: flex;
+  justify-content: space-between;
+}
+.quoteFrom .sourceMail {
+  flex-shrink: 0;
+}
+.inside .openThread {
+  border-top: 1px solid #ffffff12;
+  padding-top: 12px;
+  color: #cebdf4;
+}
+.memory {
+  border: 1px solid #ffffff12;
+  background: #b8aaff06;
+  padding: 14px;
+  margin: 12px 0 18px;
+}
+.memory textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  background: #101014;
+  color: #f5f4fc;
+  border: 1px solid #ffffff2a;
+  border-radius: 3px;
+  resize: vertical;
+  font-size: 14px;
+  line-height: 1.45;
+  padding: 10px;
+}
+.memory small,
+.memory p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #bbb6c7;
+}
+.memoryTip {
+  border-top: 1px solid #ffffff24;
+  padding-top: 10px;
+}
+.memoryTip p {
+  color: #eee7ff;
+}
+@media (hover: none) {
+  .mailRow .trashRow,
+  .mailCard > .sourceMail {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .mailRow:has(.trashRow) .row {
+    padding-right: 54px;
+  }
+  .mailRow .trashRow {
+    right: 10px;
+  }
+}
+@media (max-width: 760px) {
+  .mailCard {
+    width: 97%;
+    padding: 0 9px 1px;
+  }
+  .mailModal .conversation {
+    padding: 14px;
+  }
+  .mailCard .threadItem > summary {
+    gap: 7px;
+  }
+  .mailCard > .sourceMail {
+    right: 5px;
+  }
+  .mailCard .when {
+    font-size: 11px;
+  }
+}
+
+.trashChoice {
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid #ffffff19;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.trashChoice small {
+  display: block;
+  color: #b5b2bf;
+  margin-top: 3px;
+}
+.trashChoice .icon {
+  flex-shrink: 0;
+}
+
+.calendarRecord {
+  margin: 12px 0;
+  padding: 5px 9px 5px 14px;
+  gap: 12px;
+  border: 1px solid #ffffff20;
+  background: #ffffff06;
+  font-size: 13px;
+  font-weight: 550;
+  color: #dfd7f0;
+  border-radius: 4px;
+}

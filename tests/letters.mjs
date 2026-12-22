@@ -50,6 +50,32 @@ assert.equal(
   '2027-01-09',
 )
 assert.equal(calendarHint(pair, { status: 'cancelled' }), undefined)
+const now = new Date('2026-12-20')
+assert.equal(calendarHint(pair, { status: 'open' }, now), undefined)
+assert.equal(
+  calendarHint(
+    [
+      ...pair,
+      { ...pair[1], id: 3, runs: [{ text: 'Muss den Tag nochmal prüfen.' }] },
+    ],
+    undefined,
+    now,
+  ),
+  undefined,
+)
+assert.equal(
+  calendarHint(
+    [
+      {
+        ...pair[1],
+        runs: [{ text: 'Wenn es passt, ist der 10.02.2027 fix.' }],
+      },
+    ],
+    undefined,
+    now,
+  ),
+  undefined,
+)
 assert.equal(
   artistFor(
     [
@@ -85,7 +111,7 @@ const source = Buffer.from(
     '',
     '<div>Hallo!</div><p>Wir sind Nova aus Köln. Der Termin am ' +
       proposed.split('-').reverse().join('.') +
-      ' ist fix.</p><p><a href="https://open.spotify.com/artist/sample">Spotify</a> · <a href="https://instagram.com/test">Instagram</a> · <a href="https://www.youtube.com/watch?v=abc">Live performance</a></p>',
+      ' ist fix.</p><p><a href="https://open.spotify.com/artist/sample">Spotify</a> · <a href="https://instagram.com/test">Instagram</a> · <a href="https://www.youtube.com/watch?v=abc">Live performance</a></p><p>On Sat 12 Dec 2026 at 12:00, Alex wrote:</p><p>Erste Frage</p>',
     '--TEST',
     'Content-Type: image/png; name=Promo.png',
     'Content-Disposition: inline; filename=Promo.png',
@@ -168,6 +194,41 @@ try {
   await shot('reader')
   await p.locator('.imageStrip button').first().click()
   await click('Bild schließen')
+  const card = p.locator('.conversation .mailCard').first()
+  await card.hover()
+  assert.equal(await card.locator('.quoteTail[open]').count(), 0)
+  await card.locator('.sourceMail').click()
+  await p.locator('.mailModal .quoteTail[open]').waitFor()
+  await click('Mail schließen')
+  const mail = p.locator('.mailRow').filter({ hasText: id.slice(0, 5) })
+  await p.locator('.mailModal').waitFor({ state: 'detached' })
+  await mail.hover()
+  assert.equal(
+    await mail
+      .locator('.trashRow')
+      .evaluate((b) => getComputedStyle(b).pointerEvents),
+    'auto',
+  )
+  await mail.locator('.trashRow').click()
+  await mail.waitFor({ state: 'detached' })
+  const folders = p.locator('.listtitle .menu > button')
+  await folders.click()
+  await p.locator('.listtitle .options').getByText('Papierkorb').click()
+  await mail.waitFor()
+  await click('Wiederherstellen')
+  await mail.waitFor({ state: 'detached' })
+  await folders.click()
+  await p.locator('.listtitle .options').getByText('Posteingang').click()
+  await mail.waitFor()
+  await click('Einstellungen')
+  const memory = p.locator('.memory textarea')
+  await memory.fill('Kleine Bühne im Testclub')
+  await click('Einstellungen speichern')
+  await p.getByText('Einstellungen gespeichert.').waitFor()
+  await p.reload()
+  await click('Einstellungen')
+  assert.equal(await memory.inputValue(), 'Kleine Bühne im Testclub')
+  await click('Schließen')
   await click('Artists')
   await click('Band anlegen')
   await p.getByLabel('Bandname', { exact: true }).fill('Nova')
@@ -194,6 +255,11 @@ try {
   assert.equal(await date.inputValue(), proposed)
   assert.equal(await p.locator('select option:checked').innerText(), 'Nova')
   await date.fill(revised)
+  await click('Zum Mailverlauf')
+  await p.locator('.mailModal .sourceCard .richMail').waitFor()
+  await shot('proof')
+  await click('Mail schließen')
+  assert.equal(await date.inputValue(), revised)
   const sync = p.waitForResponse(
     (r) =>
       r.url().endsWith('/api/workspace') && r.request().method() === 'POST',
@@ -206,6 +272,15 @@ try {
   assert.equal(slot.kind, 1)
   assert.equal(state.artists[slot.band].name, 'Nova')
   assert.equal(await p.locator('.proposalMenu').count(), 0)
+  await p
+    .locator('.calendar .event')
+    .filter({ hasText: 'Nova' })
+    .first()
+    .click()
+  await click('Zum Mailverlauf')
+  await p.locator('.mailModal .sourceCard .richMail').waitFor()
+  await click('Mail schließen')
+  await click('Abbrechen')
   console.log(
     'Private media, external links, threads, proposed year, upload and manual artist verified',
   )

@@ -20,7 +20,7 @@ import {
 } from './data'
 import { live } from './mode'
 import { AddBand, SuggestionMenu, Proposal, pendingHint } from './Bands'
-import { CoverPicker, useLetters } from './Correspondence'
+import { CoverPicker, useLetters, SourceMail } from './Correspondence'
 import { Photo } from './Player'
 import { Icon, Rating, Status, type Actions } from './shared'
 export function Calendar({
@@ -146,6 +146,11 @@ export function Planner({
 }) {
   const { events, artists, saveSlot } = useDB()
   const [s, set] = useState(initial)
+  const origin = useLetters((state) =>
+    s.sourceMail
+      ? state.threads.find((t) => t.messages.some((m) => m.id === s.sourceMail))
+      : undefined,
+  )
   const existing = events.some((x) => x.id === s.id)
   const other = events.filter((e) => e.id !== s.id && e.date === s.date)
   const duplicate = other.some((e) => e.band === s.band)
@@ -170,7 +175,15 @@ export function Planner({
         done(s.date)
       }}
     >
-      <h2>{existing ? 'Termin bearbeiten' : 'Termin planen'}</h2>
+      <div className="flex between">
+        <h2>{existing ? 'Termin bearbeiten' : 'Termin planen'}</h2>
+        {origin && s.sourceMail && (
+          <SourceMail thread={origin} source={s.sourceMail} history />
+        )}
+      </div>
+      {origin?.verdict?.status === 'open' && (
+        <p>KI zum Mailverlauf · Keine eindeutige Zusage.</p>
+      )}
       {live && !existing && <AddBand done={(i) => set({ ...s, band: i })} />}
       <label>
         Artist

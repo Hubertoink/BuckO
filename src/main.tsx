@@ -22,7 +22,7 @@ import './flow.css'
 import { GrainFlow, Logowave, type Palette } from './GrainFlow'
 import { useAI } from './assistant'
 import { BandForm } from './Bands'
-import { useLibrary } from './Correspondence'
+import { useLibrary, useLetters } from './Correspondence'
 import { Chat } from './Chat'
 import {
   Workspace,
@@ -52,6 +52,7 @@ type Modal =
   | { type: 'planner'; slot: Slot }
 function App() {
   useLibrary()
+  const deleted = useLetters((s) => s.deleted)
   const { artists, events, reset } = useDB()
   const count = useCount()
   const { online, demo: chatDemo, enableDemo } = useAI()
@@ -97,7 +98,9 @@ function App() {
   const timer = useRef(0)
   const unread =
     useServer((s) => s.config?.unread ?? 0) +
-    artists.filter((b) => !b.folder && b.unread).length
+    artists.filter(
+      (b) => !b.folder && b.unread && !deleted.has(b.receivedId || 0),
+    ).length
   const close = () => show(null)
   function change(f: number) {
     move(f)
@@ -205,22 +208,24 @@ function App() {
     },
   }
   const profile = modal?.type === 'artist' ? artists[modal.id] : null
-  const result = artists.filter((x) =>
-    [
-      x.name,
-      ...x.bandTags,
-      ...x.mailTags,
-      x.city,
-      x.email,
-      x.subject,
-      x.sender,
-      x.body,
-      x.note,
-      ...events.filter((e) => e.band === x.id).map((e) => pretty(e.date)),
-    ]
-      .join(' ')
-      .toLowerCase()
-      .includes(q.toLowerCase()),
+  const result = artists.filter(
+    (x) =>
+      !deleted.has(x.receivedId || 0) &&
+      [
+        x.name,
+        ...x.bandTags,
+        ...x.mailTags,
+        x.city,
+        x.email,
+        x.subject,
+        x.sender,
+        x.body,
+        x.note,
+        ...events.filter((e) => e.band === x.id).map((e) => pretty(e.date)),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.toLowerCase()),
   )
   return (
     <>

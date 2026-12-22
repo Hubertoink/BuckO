@@ -40,3 +40,5 @@ CREATE TABLE IF NOT EXISTS conversation_results (
  signature text primary key, result jsonb not null
 );
 ALTER TABLE bucko_settings ADD COLUMN IF NOT EXISTS outbox_state jsonb;
+
+ALTER TABLE letters ADD COLUMN IF NOT EXISTS trash_origin text;

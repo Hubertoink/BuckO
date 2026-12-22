@@ -20,6 +20,7 @@ export type Activity = {
   busy: boolean
 }
 type Config = {
+  memory?: string
   edition: number
   activity: Activity
   version: number
@@ -308,8 +309,67 @@ export function Workspace({ children }: { children: ReactNode }) {
   )
 }
 
+function Memory({ value, set }: { value: string; set: (s: string) => void }) {
+  const events = useDB((s) => s.events)
+  const dates = [
+    ...new Set(events.filter((e) => e.kind === 2).map((e) => e.date)),
+  ]
+  const times = dates.map((d) =>
+    new Date(d + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long' }),
+  )
+  const common = [...new Set(times)]
+    .map((day) => ({ day, n: times.filter((x) => x === day).length }))
+    .sort((a, b) => b.n - a.n)[0]
+  const tip =
+    common && common.n >= 3 && common.n > dates.length / 2
+      ? 'Konzerte finden bei uns meistens am ' + common.day + ' statt.'
+      : ''
+  return (
+    <section className="memory">
+      <label>
+        Booking-Wissen
+        <textarea
+          rows={4}
+          maxLength={1600}
+          placeholder="Wer bucht für welchen Club? Welche Konzertreihen, Spieltage oder Ausnahmen gibt es?"
+          value={value}
+          onChange={(e) => set(e.target.value)}
+        />
+      </label>
+      <p>
+        Nach dem Speichern erhält OpenAI diese Angaben bei künftigen Analysen
+        als Kontext. Deine Einträge kannst du hier ändern oder löschen. Keine
+        Zugangsdaten eintragen.
+      </p>
+      {tip && !value.includes(tip) ? (
+        <div className="memoryTip">
+          <small>
+            Aus dem Kalender · {common.n} von {dates.length} bestätigten
+            Konzerttagen
+          </small>
+          <p>{tip}</p>
+          <button
+            className="btn"
+            type="button"
+            disabled={value.length + tip.length >= 1600}
+            onClick={() => set([value, tip].filter(Boolean).join('\n'))}
+          >
+            Vorschlag übernehmen
+          </button>
+        </div>
+      ) : (
+        <small>
+          Häufige Spieltage schlägt Bucko anhand bestätigter Termine vor. Du
+          entscheidest, was bleibt.
+        </small>
+      )}
+    </section>
+  )
+}
 export function Preferences() {
   const c = useServer((s) => s.config)!
+  const [memory, remember] = useState(c.memory || '')
+  const [previousMemory, saved] = useState(c.memory || '')
   const [key, apiKey] = useState(''),
     [host, server] = useState(c.host),
     [user, account] = useState(c.user),
@@ -369,6 +429,8 @@ export function Preferences() {
     wait(true)
     try {
       const next = await api('settings', {
+        memory,
+        previousMemory,
         model,
         removeKey,
         disconnect,
@@ -378,6 +440,8 @@ export function Preferences() {
         mail: pass ? { host, user, password: pass } : null,
       })
       applyConfig(next)
+      saved(next.memory || '')
+      remember(next.memory || '')
       pw('')
       retry(0)
       apiKey('')
@@ -487,6 +551,7 @@ export function Preferences() {
         </p>
       )}
       <h3>KI & Routinen</h3>
+      <Memory value={memory} set={remember} />
       <label>
         Modell
         <select

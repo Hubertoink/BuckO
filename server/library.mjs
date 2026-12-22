@@ -109,10 +109,11 @@ export function library({ db, config, changed, runInteractive, check }) {
     if (cache) return cache
     const start = edition
     const { rows } = await query(
-      "select l.id,l.inbound_id,l.sent,l.stamp,l.data, json_build_object('band',i.analysis->>'band','type',i.analysis->>'type') as analysis from letters l left join inbound i on i.id=l.inbound_id",
+      "select l.id,l.inbound_id,l.sent,l.stamp,l.data,l.trash_origin, json_build_object('band',i.analysis->>'band','type',i.analysis->>'type') as analysis from letters l left join inbound i on i.id=l.inbound_id",
     )
     const messages = rows.map(
-      ({ id, inbound_id, sent, stamp, data, analysis }) => ({
+      ({ id, inbound_id, sent, stamp, data, analysis, trash_origin }) => ({
+        trashed: !!trash_origin,
         id,
         analysis,
         inbound: inbound_id,
@@ -122,7 +123,11 @@ export function library({ db, config, changed, runInteractive, check }) {
       }),
     )
     const { model, mail } = await config()
-    const groups = groupLetters(assignSides(messages, mail?.user))
+    const visible = assignSides(messages, mail?.user)
+    const groups = groupLetters(visible.filter((m) => !m.trashed))
+    const trash = visible
+      .filter((m) => m.trashed)
+      .map((m) => ({ id: m.id, group: [m], trashed: true }))
     const { rows: results } = await query(
       'select signature,result from conversation_results',
     )
@@ -143,6 +148,7 @@ export function library({ db, config, changed, runInteractive, check }) {
     })
     const result = {
       threads,
+      trash,
       covers: Object.fromEntries(covers.map((c) => [c.band, +c.updated])),
     }
     if (start === edition) cache = result
@@ -166,7 +172,9 @@ export function library({ db, config, changed, runInteractive, check }) {
         if (!now.autoAI || !now.key || now.model !== c.model) return
         let result
         try {
-          result = await runInteractive(() => judge(now.key, now.model, recent))
+          result = await runInteractive(() =>
+            judge(now.key, now.model, recent, fetch, now.memory),
+          )
         } catch {
           console.error('Conversation analysis unavailable')
           continue
@@ -184,52 +192,103 @@ export function library({ db, config, changed, runInteractive, check }) {
     }
   }
   async function route(path, get, body, res, reply) {
+    if (!get && path === '/api/letters/trash') {
+      check(typeof body.restore === 'boolean' && Number.isSafeInteger(body.id))
+      // Keep the original IMAP message, profile and booking. Move only this
+      // local message, even when its conversation has additional replies.
+      const cx = await db.connect()
+      try {
+        await cx.query('BEGIN')
+        const {
+          rows: [m],
+        } = await cx.query(
+          'select inbound_id,trash_origin from letters where id=$1 for update',
+          [body.id],
+        )
+        check(m, 404)
+        if (Boolean(m.trash_origin) !== body.restore) {
+          await cx.query('ROLLBACK')
+          return reply(200, { ok: true })
+        }
+        let prior = 'sent'
+        if (m.inbound_id) {
+          const {
+            rows: [i],
+          } = await cx.query(
+            'select decision from inbound where id=$1 for update',
+            [m.inbound_id],
+          )
+          prior = i.decision
+          await cx.query('update inbound set decision=$2 where id=$1', [
+            m.inbound_id,
+            body.restore ? m.trash_origin : 'trash',
+          ])
+        }
+        await cx.query('update letters set trash_origin=$2 where id=$1', [
+          body.id,
+          body.restore ? null : prior,
+        ])
+        await cx.query('COMMIT')
+        invalidate()
+      } catch (e) {
+        await cx.query('ROLLBACK')
+        throw e
+      } finally {
+        cx.release()
+      }
+      return reply(200, { ok: true })
+    }
     if (get && path === '/api/letters') {
-      const { threads, covers } = await catalogue()
+      const { threads, trash, covers } = await catalogue()
       return reply(200, {
         covers,
-        threads: threads.map(({ id, verdict, group }) => ({
-          id,
-          verdict,
-          hint: calendarHint(group, verdict),
-          messages: group.map(
-            ({
-              id,
-              inbound,
-              sent,
-              stamp,
-              sender,
-              email,
-              to,
-              recipientName,
-              subject,
-              files,
-              photo,
-              runs,
-              limited,
-            }) => ({
-              id,
-              inbound,
-              sent,
-              stamp,
-              sender,
-              email,
-              to,
-              recipientName,
-              subject,
-              files,
-              photo,
-              limited,
-              links: runs.filter((x) => x.url).slice(0, 60),
-            }),
-          ),
-        })),
+        threads: [...threads, ...trash].map(
+          ({ id, verdict, group, trashed }) => ({
+            trashed,
+            id,
+            verdict,
+            hint: trashed ? undefined : calendarHint(group, verdict),
+            messages: group.map(
+              ({
+                id,
+                inbound,
+                sent,
+                stamp,
+                sender,
+                email,
+                to,
+                recipientName,
+                subject,
+                files,
+                photo,
+                runs,
+                limited,
+              }) => ({
+                id,
+                inbound,
+                sent,
+                stamp,
+                sender,
+                email,
+                to,
+                recipientName,
+                subject,
+                files,
+                photo,
+                limited,
+                links: runs.filter((x) => x.url).slice(0, 60),
+              }),
+            ),
+          }),
+        ),
       })
     }
     const detail = path.match(/^\/api\/letters\/(\d+)$/)
     if (detail && get) {
-      const { threads } = await catalogue()
-      const thread = threads.find((t) => t.id === Number(detail[1]))
+      const { threads, trash } = await catalogue()
+      const thread = [...threads, ...trash].find(
+        (t) => t.id === Number(detail[1]),
+      )
       check(thread, 404)
       return reply(
         200,

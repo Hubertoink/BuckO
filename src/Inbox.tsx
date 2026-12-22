@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { Dialog } from '@mui/material'
 import { Genres } from './Genres'
 import { live } from './mode'
 import {
@@ -39,9 +40,12 @@ import {
   states,
 } from './data'
 import { Icon, Rating, Status, Tag, Menu, type Actions } from './shared'
-import { AddBand, matchArtist, Proposal } from './Bands'
+import { AddBand, matchArtist } from './Bands'
 import {
   Conversation,
+  SourceMail,
+  loadLetters,
+  type Thread,
   BandLinks,
   CoverPicker,
   useLetters,
@@ -454,10 +458,44 @@ export function Inbox({
         !x.dates.some((d) => d >= new Date().toISOString().slice(0, 10))
   const catalog = useLetters()
   const [sentId, pickSent] = useState(0)
-  const sentFolder = live && folder === 2
-  const sent = catalog.threads
+  const trashFolder = live && folder === 4
+  const sentFolder = live && (folder === 2 || trashFolder)
+  async function trash(id: number, restore = false) {
+    try {
+      await api('letters/trash', { id, restore })
+      await Promise.all([loadLetters(), refresh()])
+      a.toast(
+        restore
+          ? 'Nachricht wiederhergestellt'
+          : 'Eine Nachricht im Bucko-Papierkorb · Original bleibt im Postfach',
+      )
+    } catch {
+      a.toast('Verschieben fehlgeschlagen. Bitte erneut versuchen.')
+    }
+  }
+  const [choosing, pickTrash] = useState<Thread>()
+  function rowAction(id?: number, t?: Thread) {
+    if (!id) return null
+    const title = trashFolder
+      ? 'Nachricht wiederherstellen'
+      : 'Diese Nachricht in den Bucko-Papierkorb verschieben'
+    return (
+      <button
+        type="button"
+        className="icon trashRow"
+        title={title}
+        aria-label={title}
+        onClick={() =>
+          t && t.messages.length > 1 ? pickTrash(t) : trash(id, trashFolder)
+        }
+      >
+        {trashFolder ? <Undo2 /> : <Trash2 />}
+      </button>
+    )
+  }
+  const sent = (trashFolder ? catalog.trash : catalog.threads)
     .flatMap((t) => {
-      const latest = t.messages.filter((m) => m.sent).at(-1)
+      const latest = t.messages.filter((m) => trashFolder || m.sent).at(-1)
       return latest ? [{ thread: t, latest }] : []
     })
     .sort((a, b) => b.latest.stamp.localeCompare(a.latest.stamp))
@@ -465,6 +503,7 @@ export function Inbox({
   const candidates = [...artists, ...queued].filter(
     (x) =>
       x.folder === folder &&
+      !catalog.deleted.has(x.receivedId || 0) &&
       (!category || x.category === category) &&
       (!period || older(x) === (period === 'older')) &&
       (!tab || (tab === 1 ? x.unread : x.star)) &&
@@ -527,7 +566,7 @@ export function Inbox({
     else back()
     a.toast('Verschoben in „' + folders[f] + '“')
   }
-  const mail = folder === 1 || folder === 2
+  const mail = folder === 1 || sentFolder || folder === 2
   const active = !mail && items.length && b ? id : undefined
   useEffect(() => context(active), [active, context])
   const letters = drafts.filter((d) => d.sent === (folder === 2))
@@ -539,11 +578,19 @@ export function Inbox({
     setFilter(-1)
     back()
   }
-  const assigned = artists.filter((b) => !b.folder && b.category).length
+  const assigned = artists.filter(
+    (b) => !b.folder && b.category && !catalog.deleted.has(b.receivedId || 0),
+  ).length
   const total = count + assigned
   const analyzed =
     (config?.classified || 0) +
-    artists.filter((b) => !b.folder && b.category && b.source === 'KI').length
+    artists.filter(
+      (b) =>
+        !b.folder &&
+        b.category &&
+        b.source === 'KI' &&
+        !catalog.deleted.has(b.receivedId || 0),
+    ).length
   return (
     <div
       className={
@@ -551,6 +598,52 @@ export function Inbox({
         (open && (sentFolder ? sent.length : items.length) ? 'reading' : '')
       }
     >
+      <Dialog
+        className="dialog"
+        open={!!choosing}
+        onClose={() => pickTrash(undefined)}
+        fullWidth
+        maxWidth="sm"
+      >
+        {choosing && (
+          <div className="form">
+            <h2>Welche Mail löschen?</h2>
+            <p>
+              Nur die gewählte Nachricht wandert in den Bucko-Papierkorb. Das
+              Original bleibt im Postfach.
+            </p>
+            {[...choosing.messages].reverse().map((m) => (
+              <div className="trashChoice flex" key={m.id}>
+                <span className="grow">
+                  <strong>{m.sent ? 'Du' : m.sender}</strong> ·{' '}
+                  {new Date(m.stamp).toLocaleString('de-DE', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
+                  <small>{m.subject}</small>
+                </span>
+                <SourceMail thread={choosing} source={m.id} />
+                <Icon
+                  label="Diese Mail löschen"
+                  run={() => {
+                    pickTrash(undefined)
+                    void trash(m.id)
+                  }}
+                >
+                  <Trash2 />
+                </Icon>
+              </div>
+            ))}
+            <button
+              className="btn"
+              type="button"
+              onClick={() => pickTrash(undefined)}
+            >
+              Abbrechen
+            </button>
+          </div>
+        )}
+      </Dialog>
       <aside className="list">
         <div className="listtitle flex between">
           <Menu
@@ -702,36 +795,47 @@ export function Inbox({
         >
           {sentFolder
             ? sent.map(({ thread: t, latest: m }) => (
-                <button
-                  className={
-                    'row ' + (outgoing.thread.id === t.id ? 'current' : '')
-                  }
-                  key={t.id}
-                  onClick={() => {
-                    pickSent(t.id)
-                    incoming(0)
-                  }}
-                >
-                  <Mail />
-                  <div className="summary">
-                    <div className="flex">
-                      <strong>{m.recipientName || m.to || 'Gesendet'}</strong>
-                      <small>
-                        {new Date(m.stamp).toLocaleDateString('de-DE', {
-                          day: '2-digit',
-                          month: '2-digit',
-                        })}
-                      </small>
+                <div className="mailRow" key={t.id}>
+                  <button
+                    className={
+                      'row ' + (outgoing.thread.id === t.id ? 'current' : '')
+                    }
+                    key={t.id}
+                    onClick={() => {
+                      pickSent(t.id)
+                      incoming(0)
+                    }}
+                  >
+                    <Mail />
+                    <div className="summary">
+                      <div className="flex">
+                        <strong>
+                          {m.sent
+                            ? m.recipientName || m.to || 'Gesendet'
+                            : m.sender}
+                        </strong>
+                        <small>
+                          {new Date(m.stamp).toLocaleDateString('de-DE', {
+                            day: '2-digit',
+                            month: '2-digit',
+                          })}
+                        </small>
+                      </div>
+                      <p>{m.subject}</p>
+                      <div className="flex between">
+                        <span className="kindBadge">
+                          {trashFolder
+                            ? m.sent
+                              ? 'Gesendet'
+                              : 'Eingang'
+                            : statusOf(t) || 'Gesendet'}
+                        </span>
+                        <small>{t.messages.length} im Verlauf</small>
+                      </div>
                     </div>
-                    <p>{m.subject}</p>
-                    <div className="flex between">
-                      <span className="kindBadge">
-                        {statusOf(t) || 'Gesendet'}
-                      </span>
-                      <small>{t.messages.length} im Verlauf</small>
-                    </div>
-                  </div>
-                </button>
+                  </button>
+                  {rowAction(m.id, t)}
+                </div>
               ))
             : mail
               ? letters.map((d) => (
@@ -749,75 +853,81 @@ export function Inbox({
                     m = t?.messages.find((m) => m.inbound === x.receivedId),
                     latest = t?.messages.at(-1)
                   return (
-                    <button
-                      className={
-                        'row ' +
-                        (older(x) ? 'older ' : '') +
-                        (id === x.id ? 'current' : '')
-                      }
-                      key={x.id}
-                      onClick={() => read(x)}
-                    >
-                      <div className="thumb">
-                        {'row' in x && m?.photo != null ? (
-                          <img
-                            className="photo bandPhoto"
-                            loading="lazy"
-                            alt=""
-                            src={fileURL(m.id, m.photo, true)}
-                          />
-                        ) : 'row' in x ? (
-                          <span className="avatar">
-                            {x.name.slice(0, 2).toUpperCase()}
-                          </span>
-                        ) : (
-                          <Photo id={x.id} />
-                        )}
-                      </div>
-                      <div className="summary">
-                        <div className="flex">
-                          <strong>{x.name}</strong>
-                          {t && t.messages.length > 1 && (
-                            <span className="threadBadge">
-                              {t.messages.length}
-                            </span>
-                          )}
-                          {t?.messages.some((m) => m.files.length > 0) && (
-                            <Paperclip aria-label="Anhänge" />
-                          )}
-                          {x.star && (
-                            <Star className="orange" fill="currentColor" />
-                          )}
-                          <small>
-                            {older(x) ? 'Früher · ' : ''}
-                            {latest
-                              ? new Date(latest.stamp).toLocaleDateString(
-                                  'de-DE',
-                                  { day: '2-digit', month: '2-digit' },
-                                )
-                              : x.time}
-                          </small>
-                        </div>
-                        <p>
-                          {latest?.sent ? 'Du · ' : ''}
-                          {latest?.subject || x.subject}
-                        </p>
-                        <div className="flex between">
-                          {x.category ? (
-                            <span className="kindBadge" data-kind={x.category}>
-                              {'row' in x && x.row.queued
-                                ? 'Analyse läuft …'
-                                : statusOf(t) ||
-                                  categories[x.category] ||
-                                  'Sonstiges'}
+                    <div className="mailRow" key={x.id}>
+                      <button
+                        className={
+                          'row ' +
+                          (older(x) ? 'older ' : '') +
+                          (id === x.id ? 'current' : '')
+                        }
+                        key={x.id}
+                        onClick={() => read(x)}
+                      >
+                        <div className="thumb">
+                          {'row' in x && m?.photo != null ? (
+                            <img
+                              className="photo bandPhoto"
+                              loading="lazy"
+                              alt=""
+                              src={fileURL(m.id, m.photo, true)}
+                            />
+                          ) : 'row' in x ? (
+                            <span className="avatar">
+                              {x.name.slice(0, 2).toUpperCase()}
                             </span>
                           ) : (
-                            <Tag value={x.status} />
+                            <Photo id={x.id} />
                           )}
-                          {x.unread && <i className="unread" />}
                         </div>
-                      </div>
-                    </button>
+                        <div className="summary">
+                          <div className="flex">
+                            <strong>{x.name}</strong>
+                            {t && t.messages.length > 1 && (
+                              <span className="threadBadge">
+                                {t.messages.length}
+                              </span>
+                            )}
+                            {t?.messages.some((m) => m.files.length > 0) && (
+                              <Paperclip aria-label="Anhänge" />
+                            )}
+                            {x.star && (
+                              <Star className="orange" fill="currentColor" />
+                            )}
+                            <small>
+                              {older(x) ? 'Früher · ' : ''}
+                              {latest
+                                ? new Date(latest.stamp).toLocaleDateString(
+                                    'de-DE',
+                                    { day: '2-digit', month: '2-digit' },
+                                  )
+                                : x.time}
+                            </small>
+                          </div>
+                          <p>
+                            {latest?.sent ? 'Du · ' : ''}
+                            {latest?.subject || x.subject}
+                          </p>
+                          <div className="flex between">
+                            {x.category ? (
+                              <span
+                                className="kindBadge"
+                                data-kind={x.category}
+                              >
+                                {'row' in x && x.row.queued
+                                  ? 'Analyse läuft …'
+                                  : statusOf(t) ||
+                                    categories[x.category] ||
+                                    'Sonstiges'}
+                              </span>
+                            ) : (
+                              <Tag value={x.status} />
+                            )}
+                            {x.unread && <i className="unread" />}
+                          </div>
+                        </div>
+                      </button>
+                      {rowAction(m?.id, t)}
+                    </div>
                   )
                 })}
           {folder === 0 && hasMore && (
@@ -839,7 +949,22 @@ export function Inbox({
             <button className="icon mobile" aria-label="Zurück" onClick={back}>
               <ArrowLeft />
             </button>
-            <Mail /> Gesendet
+            {trashFolder ? (
+              <>
+                <Trash2 /> Papierkorb
+                <span className="grow" />
+                <button
+                  className="btn"
+                  onClick={() => trash(outgoing.latest.id, true)}
+                >
+                  <Undo2 /> Wiederherstellen
+                </button>
+              </>
+            ) : (
+              <>
+                <Mail /> Gesendet
+              </>
+            )}
           </div>
           <div className="letterScroll" key={outgoing.thread.id}>
             <div className="letter enter">
@@ -936,7 +1061,15 @@ export function Inbox({
                   {b.unread ? <MailOpen /> : <Mail />}
                 </Icon>
                 {folder !== 4 && (
-                  <Icon label="In den Papierkorb" run={() => move(4)}>
+                  <Icon
+                    label="In den Papierkorb"
+                    run={() => {
+                      const m = threadOf(b)?.messages.find(
+                        (x) => x.inbound === b.receivedId,
+                      )
+                      return m ? trash(m.id) : move(4)
+                    }}
+                  >
                     <Trash2 />
                   </Icon>
                 )}
@@ -1013,6 +1146,7 @@ function Incoming({
   const { message: m, analysis: a } = entry
   const thread = useLetters((s) => s.inbox.get(entry.id))
   const { artists, events } = useDB()
+  const source = thread?.messages.find((x) => x.inbound === entry.id)
   const known = matchArtist(artists, m.email, a.band)
   const candidates = artists.filter(
     (x) => x.email && x.email.toLowerCase() === m.email.toLowerCase(),
@@ -1135,16 +1269,40 @@ function Incoming({
               .filter(Boolean)
               .join(' · ')}
           </p>
-          {a.evidence && <blockquote>{a.evidence}</blockquote>}
+          {a.type === 'reply' && (
+            <p>Antwort oder Rückfrage zu einem laufenden Gespräch.</p>
+          )}
+          {a.evidence && (
+            <>
+              <div className="quoteFrom flex">
+                <span>
+                  {a.source === 'KI' ? 'Mailzitat' : 'Mailauszug'} ·{' '}
+                  {source?.sent ? 'Du' : m.sender}
+                  <br />
+                  {new Date(m.received || entry.received_at).toLocaleString(
+                    'de-DE',
+                    { dateStyle: 'medium', timeStyle: 'short' },
+                  )}
+                </span>
+                {source && thread && (
+                  <SourceMail source={source.id} thread={thread} />
+                )}
+              </div>
+              <blockquote>{a.evidence}</blockquote>
+            </>
+          )}
+          {thread?.verdict?.status === 'open' && (
+            <p className="openThread">
+              KI zum Verlauf · Keine eindeutige Zusage.
+            </p>
+          )}
           {a.dates.map((date) => (
             <div key={date} className="matchedDate">
               <CalendarDays />
               {pretty(date)}
             </div>
           ))}
-          {thread?.hint ? (
-            <Proposal thread={thread} />
-          ) : related ? (
+          {related ? (
             <p>
               Absender und Datum passen zu {artists[related.band].name} ·{' '}
               {related.kind === 2 ? 'bereits bestätigt' : 'vorgemerkt'}.

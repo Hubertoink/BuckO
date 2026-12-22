@@ -91,6 +91,7 @@ async function publicConfig() {
     "SELECT count(*)::int AS count, count(*) filter(where unread)::int AS unread,count(*) filter(where queued)::int AS pending, count(*) filter(where analysis->>'failed'='true' and not queued)::int AS failed,count(*) filter(where analysis->>'source'='KI' and analysis->>'failed' is null and not queued)::int AS classified FROM inbound WHERE decision='review'",
   )
   return {
+    memory: c.memory || '',
     username: user,
     configured: !!c.key,
     model: c.model,
@@ -264,6 +265,7 @@ async function classify(row, c, automatic) {
     c.key,
     {
       ...m,
+      memory: c.memory,
       known: known?.manual ? { name: known.name, city: known.city } : undefined,
     },
     '',
@@ -649,7 +651,14 @@ const app = createServer(async (req, res) => {
         )
       const model = body.model || c.model
       check(models.includes(model))
+      check(
+        body.memory === undefined ||
+          (typeof body.memory === 'string' && body.memory.length <= 1600),
+      )
+      if (body.memory !== undefined)
+        check((c.memory || '') === (body.previousMemory || ''), 409)
       const settings = {
+        memory: body.memory?.trim() ?? c.memory,
         model,
         key,
         mail,
@@ -691,7 +700,16 @@ const app = createServer(async (req, res) => {
           body.context,
         400,
       )
-      return reply(200, await runInteractive(() => chat(c.key, body, c.model)))
+      return reply(
+        200,
+        await runInteractive(() =>
+          chat(
+            c.key,
+            { ...body, context: { ...body.context, memory: c.memory } },
+            c.model,
+          ),
+        ),
+      )
     }
     if (path === '/api/find' && !get) {
       const term = label(body.term, 160)
@@ -754,7 +772,7 @@ const app = createServer(async (req, res) => {
       } else {
         check(['archived', 'review'].includes(body.action))
         await query(
-          "UPDATE inbound SET decision=$1 WHERE id=$2 AND decision<>'accepted'",
+          "UPDATE inbound SET decision=$1 WHERE id=$2 AND decision in ('archived','review')",
           [body.action, id],
         )
       }

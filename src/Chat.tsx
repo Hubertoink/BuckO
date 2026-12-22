@@ -60,56 +60,68 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
           question,
         ) &&
         !/schreib|entwurf|draft|verfass|formulier/i.test(question)
+      const memory = useServer.getState().config?.memory
       const answer =
-        askStatus && t
+        /booking.wissen|was (?:weißt|weisst|merkst) du (?:dir|über (?:uns|mich))|gedächtnis|typische spieltag/i.test(
+          question,
+        )
           ? {
               genres: [],
-              text: [
-                statusOf(t) ||
-                  (t.verdict
-                    ? 'Keine eindeutige Zusage im analysierten Verlauf.'
-                    : 'Terminhinweis aus der Mail'),
-                t.verdict?.status !== 'open' &&
-                  t.verdict?.venue &&
-                  'Wir · „' + t.verdict.venue.quote + '“',
-                t.verdict?.status !== 'open' &&
-                  t.verdict?.external &&
-                  'Gegenseite · „' + t.verdict.external.quote + '“',
-                t.hint
-                  ? 'Vorschlag · ' +
-                    pretty(t.hint.date) +
-                    (t.hint.inferred ? ' (Jahr ergänzt, bitte prüfen)' : '')
-                  : t.verdict?.date && pretty(t.verdict.date),
-              ]
-                .filter(Boolean)
-                .join('\n'),
+              text:
+                memory ||
+                'Unter Einstellungen → Booking-Wissen kannst du die Rolle, den Club und typische Spieltage hinterlegen.',
             }
-          : incoming && a
+          : askStatus && t
             ? {
                 genres: [],
-                text: /schreib|entwurf|draft|verfass|formulier/i.test(question)
-                  ? 'Ich organisiere Anfragen und schreibe keine E-Mails.'
-                  : /genre|stil/i.test(question)
-                    ? a.genres.join(', ') || 'Kein Genre eindeutig belegt.'
-                    : /termin|wann|datum/i.test(question)
-                      ? a.dates.join(', ') ||
-                        'Keine konkreten Termine mit Jahresangabe.'
-                      : /spam/i.test(question)
-                        ? a.type === 'spam'
-                          ? 'Spamverdacht'
-                          : 'Kein eindeutiger Spamverdacht.'
-                        : [
-                            categories[a.type],
-                            a.band,
-                            a.city,
-                            a.genres.join(', '),
-                            a.dates.join(', '),
-                            a.evidence,
-                          ]
-                            .filter(Boolean)
-                            .join('\n'),
+                text: [
+                  statusOf(t) ||
+                    (t.verdict
+                      ? 'Keine eindeutige Zusage im analysierten Verlauf.'
+                      : 'Terminhinweis aus der Mail'),
+                  t.verdict?.status !== 'open' &&
+                    t.verdict?.venue &&
+                    'Wir · „' + t.verdict.venue.quote + '“',
+                  t.verdict?.status !== 'open' &&
+                    t.verdict?.external &&
+                    'Gegenseite · „' + t.verdict.external.quote + '“',
+                  t.hint
+                    ? 'Vorschlag · ' +
+                      pretty(t.hint.date) +
+                      (t.hint.inferred ? ' (Jahr ergänzt, bitte prüfen)' : '')
+                    : t.verdict?.date && pretty(t.verdict.date),
+                ]
+                  .filter(Boolean)
+                  .join('\n'),
               }
-            : await ask(question, b, turns)
+            : incoming && a
+              ? {
+                  genres: [],
+                  text: /schreib|entwurf|draft|verfass|formulier/i.test(
+                    question,
+                  )
+                    ? 'Ich organisiere Anfragen und schreibe keine E-Mails.'
+                    : /genre|stil/i.test(question)
+                      ? a.genres.join(', ') || 'Kein Genre eindeutig belegt.'
+                      : /termin|wann|datum/i.test(question)
+                        ? a.dates.join(', ') ||
+                          'Keine konkreten Termine mit Jahresangabe.'
+                        : /spam/i.test(question)
+                          ? a.type === 'spam'
+                            ? 'Spamverdacht'
+                            : 'Kein eindeutiger Spamverdacht.'
+                          : [
+                              categories[a.type],
+                              a.band,
+                              a.city,
+                              a.genres.join(', '),
+                              a.dates.join(', '),
+                              a.evidence,
+                            ]
+                              .filter(Boolean)
+                              .join('\n'),
+                }
+              : await ask(question, b, turns)
       set((prev) => ({ ...prev, [id]: [...turns, { question, answer }] }))
     } catch {
       fail(id)

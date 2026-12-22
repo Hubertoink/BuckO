@@ -8,6 +8,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Expand,
+  MailOpen,
   FileText,
   Globe,
   Paperclip,
@@ -30,7 +32,7 @@ import {
   FaYoutube,
 } from 'react-icons/fa6'
 import { api, useServer, flushWorkspace } from './Workspace'
-import { useDB, type Band } from './data'
+import { useDB, kinds, pretty, type Band } from './data'
 import { Proposal, matchArtist, type Hint } from './Bands'
 import { live } from './mode'
 import './correspondence.css'
@@ -61,6 +63,7 @@ type Letter = {
 }
 type Evidence = { id: number; quote: string }
 export type Thread = {
+  trashed?: boolean
   id: number
   hint?: Hint
   messages: Letter[]
@@ -72,24 +75,33 @@ export type Thread = {
   }
 }
 type Catalogue = {
+  trash: Thread[]
+  deleted: Set<number>
   threads: Thread[]
   covers: Record<number, number>
   inbox: Map<number, Thread>
 }
 export const useLetters = create<Catalogue>(() => ({
   threads: [],
+  trash: [],
+  deleted: new Set(),
   covers: {},
   inbox: new Map(),
 }))
 let sequence = 0
-async function load() {
+export async function loadLetters() {
   const req = ++sequence
   const data: Catalogue = await api('letters')
   if (req !== sequence) return
+  const trash = data.threads.filter((t) => t.trashed)
+  const deleted = new Set(
+    trash.flatMap((t) => t.messages.map((m) => m.inbound || 0)).filter(Boolean),
+  )
+  data.threads = data.threads.filter((t) => !t.trashed)
   const inbox = new Map<number, Thread>()
   for (const thread of data.threads)
     for (const m of thread.messages) if (m.inbound) inbox.set(m.inbound, thread)
-  useLetters.setState({ ...data, inbox })
+  useLetters.setState({ ...data, inbox, trash, deleted })
 }
 export function useLibrary() {
   const edition = useServer((s) => s.config?.edition)
@@ -98,7 +110,7 @@ export function useLibrary() {
     let active = true,
       retry = 0
     function attempt() {
-      load().catch(() => {
+      loadLetters().catch(() => {
         if (active) retry = window.setTimeout(attempt, 5000)
       })
     }
@@ -294,7 +306,7 @@ export function CoverPicker({ b }: { b: Band }) {
           source: canvas.toDataURL('image/webp', 0.9).split(',')[1],
         })
       }
-      await load()
+      await loadLetters()
     } catch {
       note('Bild konnte nicht gespeichert werden. Nutze ein Bild bis 25 MB.')
     } finally {
@@ -466,17 +478,109 @@ export function statusOf(thread?: Thread) {
   const v = thread?.verdict?.status
   return v && v !== 'open' ? verdicts[v] : undefined
 }
+function MailText({ runs, full }: { runs: Run[]; full: boolean }) {
+  const text = runs.map((r) => r.text).join('')
+  const boundary = text.search(
+    /(?:^|\n)[ \t]*(?:On [^\n]{1,420} wrote\s*:|Am [^\n]{1,420} schrieb[^\n]{0,150}:|(?:Von|From):[^\n]*\n\s*(?:Gesendet|Sent):|_{6,}|-{3,}\s*(?:Original|Weitergeleitet|Forwarded)|>)/i,
+  )
+  const quoted = boundary > 0 && text.slice(0, boundary).trim().length > 0
+  function range(start: number, end: number) {
+    let pos = 0
+    return runs.map((r, n) => {
+      const offset = pos
+      pos += r.text.length
+      if (pos <= start || offset >= end) return null
+      const part = r.text.slice(Math.max(start - offset, 0), end - offset)
+      return r.url ? <SmartLink key={n} item={{ ...r, text: part }} /> : part
+    })
+  }
+  return (
+    <div className="mailbody richMail">
+      {range(
+        0,
+        quoted
+          ? text.slice(0, boundary).trimEnd().length
+          : text.trimEnd().length,
+      )}
+      {quoted && (
+        <details className="quoteTail" open={full}>
+          <summary>Zitierter Verlauf</summary>
+          {range(boundary, text.length)}
+        </details>
+      )}
+    </div>
+  )
+}
+export function SourceMail({
+  thread,
+  source,
+  history = false,
+}: {
+  thread: Thread
+  source: number
+  history?: boolean
+}) {
+  const [open, show] = useState(false)
+  const label = history ? 'Zum Mailverlauf' : 'Originalmail öffnen'
+  const Glyph = history ? MailOpen : Expand
+  const selected = thread.messages.find((m) => m.id === source)
+  if (!selected) return null
+  return (
+    <>
+      <button
+        className="icon sourceMail"
+        type="button"
+        aria-label={label}
+        title={label}
+        onClick={() => show(true)}
+      >
+        <Glyph />
+      </button>
+      <Dialog
+        open={open}
+        onClose={() => show(false)}
+        fullWidth
+        maxWidth="md"
+        className="dialog mailModal"
+        aria-label={history ? 'Mailverlauf' : 'Originalmail'}
+      >
+        <div className="modalMailHead flex">
+          {history ? 'Mailverlauf · Quelle zuerst' : 'Originalmail'}
+          <span className="grow" />
+          <button
+            type="button"
+            className="icon"
+            aria-label="Mail schließen"
+            onClick={() => show(false)}
+          >
+            <X />
+          </button>
+        </div>
+        {open && (
+          <Conversation
+            thread={thread}
+            focus={source}
+            mode={history ? 'history' : 'original'}
+          />
+        )}
+      </Dialog>
+    </>
+  )
+}
 export function Conversation({
   thread,
   fallback,
   focus,
+  mode = 'reader',
 }: {
+  mode?: 'reader' | 'original' | 'history'
   thread?: Thread
   fallback?: ReactNode
   focus?: number
 }) {
   const [rows, set] = useState<Record<number, Run[]>>({})
   const [failed, fail] = useState(false)
+  const events = useDB((s) => s.events)
   const id = thread?.id
   const length = thread?.messages.length
   useEffect(() => {
@@ -495,19 +599,36 @@ export function Conversation({
     }
   }, [id, length])
   if (!thread) return <>{fallback}</>
-  const all = [...thread.messages].reverse()
+  const normal = mode === 'reader'
+  const all = [...thread.messages]
+    .reverse()
+    .filter((m) => mode !== 'original' || m.id === focus)
+  if (mode === 'history')
+    all.sort((a, b) => Number(b.id === focus) - Number(a.id === focus))
   const label = statusOf(thread)
   const v = thread.verdict
   return (
     <div className="conversation">
       <h1>{all[0].subject}</h1>
-      <Proposal thread={thread} />
+      {normal && <Proposal thread={thread} />}
+      {normal &&
+        events
+          .filter((e) => e.sourceMail && all.some((m) => m.id === e.sourceMail))
+          .map((e) => (
+            <div key={e.id} className="calendarRecord flex">
+              <span className="grow">
+                Kalender · {kinds[e.kind]} · {pretty(e.date)}
+              </span>
+              <SourceMail thread={thread} source={e.sourceMail!} history />
+            </div>
+          ))}
       {all.length > 1 && (
         <div className="threadCount">
-          {all.length} Nachrichten · Neueste zuerst
+          {all.length} Nachrichten ·{' '}
+          {normal ? 'Neueste zuerst' : 'Quelle zuerst'}
         </div>
       )}
-      {label && v && (
+      {normal && label && v && (
         <details className="promise">
           <summary>
             <Sparkles />
@@ -531,45 +652,54 @@ export function Conversation({
         </details>
       )}
       {all.map((m, i) => (
-        <details
-          className="threadItem"
+        <div
+          className={
+            'mailCard ' +
+            (m.sent ? 'own' : 'other') +
+            (mode === 'history' && focus === m.id ? ' sourceCard' : '')
+          }
           key={m.id}
-          open={i === 0 || m.id === focus}
         >
-          <summary className="flex">
-            <span className={'avatar' + (m.sent ? ' fromUs' : '')}>
-              {m.sent
-                ? 'Du'
-                : m.sender
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((x) => x[0])
-                    .join('')
-                    .toUpperCase()}
-            </span>
-            <span className="senderName">
-              <strong>{m.sent ? 'Du · Gesendet' : m.sender}</strong>
-              <small>{m.sent ? 'An ' + m.to : m.email}</small>
-            </span>
-            {m.files.length > 0 && <Paperclip />}
-            <span className="when">{time(m.stamp)}</span>
-            {all.length > 1 && <ChevronDown />}
-          </summary>
-          <Files message={m} />
-          {rows[m.id] ? (
-            <p className="mailbody richMail">
-              {rows[m.id].map((r, n) =>
-                r.url ? <SmartLink key={n} item={r} /> : r.text,
-              )}
-            </p>
-          ) : (
-            <p>
-              {failed
-                ? 'Mail konnte nicht geladen werden.'
-                : 'Mail wird geladen …'}
-            </p>
-          )}
-        </details>
+          {mode !== 'original' && <SourceMail thread={thread} source={m.id} />}
+          <details className="threadItem" open={i === 0 || m.id === focus}>
+            <summary className="flex">
+              <span className={'avatar' + (m.sent ? ' fromUs' : '')}>
+                {m.sent
+                  ? 'Du'
+                  : m.sender
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((x) => x[0])
+                      .join('')
+                      .toUpperCase()}
+              </span>
+              <span className="senderName">
+                <strong>
+                  {mode === 'history' && focus === m.id ? 'Quelle · ' : ''}
+                  {m.sent ? 'Du · Gesendet' : m.sender}
+                </strong>
+                <small>
+                  {m.sent ? 'An ' + m.to : m.email}
+                  {mode === 'original' &&
+                    (m.sent ? ' · Von ' + m.email : ' · An ' + m.to)}
+                </small>
+              </span>
+              {m.files.length > 0 && <Paperclip />}
+              <span className="when">{time(m.stamp)}</span>
+              {all.length > 1 && <ChevronDown />}
+            </summary>
+            <Files message={m} />
+            {rows[m.id] ? (
+              <MailText runs={rows[m.id]} full={mode === 'original'} />
+            ) : (
+              <p>
+                {failed
+                  ? 'Mail konnte nicht geladen werden.'
+                  : 'Mail wird geladen …'}
+              </p>
+            )}
+          </details>
+        </div>
       ))}
     </div>
   )

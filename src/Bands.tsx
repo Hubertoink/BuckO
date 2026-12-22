@@ -3,7 +3,7 @@ import { Dialog } from '@mui/material'
 import { CalendarDays, Plus, Sparkles, X } from 'lucide-react'
 import { useDB, pretty, type Band } from './data'
 import { live } from './mode'
-import { type Thread } from './Correspondence'
+import { SourceMail, type Thread } from './Correspondence'
 
 export type Hint = {
   date: string
@@ -236,10 +236,10 @@ export function Proposal({
       >
         <Sparkles />
         {calendar ? (
-          <strong>{h.band} · Vorschlag</strong>
+          <strong>{h.band || 'Band prüfen'} · Vorschlag</strong>
         ) : (
           <span>
-            {h.band} · {pretty(h.date)}
+            {h.band || 'Band prüfen'} · {pretty(h.date)}
             <small>
               {h.inferred
                 ? 'Jahr ergänzt · Datum prüfen'
@@ -311,8 +311,19 @@ function ProposalForm({
         done?.(date)
       }}
     >
-      <h2>Terminvorschlag</h2>
-      <blockquote>{h.excerpt}</blockquote>
+      <div className="flex between">
+        <h2>Terminvorschlag</h2>
+        <SourceMail thread={t} source={h.source} history />
+      </div>
+      <small className="quoteFrom">
+        {h.fromUs ? 'Deine Mail' : 'Eingegangene Mail'} ·{' '}
+        {new Date(
+          t.messages.find((m) => m.id === h.source)!.stamp,
+        ).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}
+      </small>
+      <blockquote className="compactProof">
+        {h.excerpt.replace(/\s+/g, ' ').trim()}
+      </blockquote>
       {h.inferred && (
         <p>Das Jahr fehlt in der Mail. Ist {pretty(h.date)} gemeint?</p>
       )}
@@ -335,6 +346,7 @@ function ProposalForm({
             Bandname
             <input
               value={name}
+              placeholder="Band aus dem Verlauf eintragen"
               required
               onChange={(e) => setName(e.target.value)}
             />
