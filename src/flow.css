@@ -565,3 +565,65 @@ nav button:after,
     animation: none;
   }
 }
+
+.slotDecision h2 {
+  margin: 0;
+  font-size: clamp(20px, 5vw, 25px);
+}
+.slotDecision .form > .flex:first-child {
+  margin: -4px -6px 20px 0;
+}
+#slot-summary {
+  position: relative;
+  isolation: isolate;
+  padding: 17px 18px;
+  border: 1px solid #ffffff1a;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+#slot-summary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--grain), var(--veil);
+  mask-image: linear-gradient(110deg, #000, #0003);
+  opacity: 0.26;
+}
+#slot-summary strong {
+  font-size: 21px;
+  letter-spacing: -0.035em;
+}
+#slot-summary span {
+  font-size: 13px;
+  line-height: 1.5;
+}
+#slot-summary .flex {
+  margin-top: 9px;
+  gap: 8px;
+}
+#slot-summary svg {
+  color: var(--accent);
+  width: 16px;
+}
+#slot-summary span:last-child {
+  color: #cbc6d4;
+  margin-left: 24px;
+}
+.slotDecision .bottom {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.slotDecision .removeSlot {
+  color: #ffc0ce;
+  background: #fa66821a;
+  border-color: #fa668245;
+}
+.slotDecision .removeSlot:hover {
+  background: #fa668231;
+}
+@media (max-width: 360px) {
+  .slotDecision .bottom .btn {
+    width: 100%;
+  }
+}

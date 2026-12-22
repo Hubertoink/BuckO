@@ -1,7 +1,11 @@
 import { useState } from 'react'
+import { Dialog } from '@mui/material'
 import {
   ArrowUpRight,
   CalendarDays,
+  Check,
+  Trash2,
+  X,
   ChevronLeft,
   ChevronRight,
   Mail,
@@ -146,6 +150,10 @@ export function Planner({
 }) {
   const { events, artists, saveSlot } = useDB()
   const [s, set] = useState(initial)
+  const [action, ask] = useState<'confirm' | 'remove' | null>(null)
+  const removing = action === 'remove'
+  const target = removing ? initial : s
+  const dismiss = () => ask(null)
   const origin = useLetters((state) =>
     s.sourceMail
       ? state.threads.find((t) => t.messages.some((m) => m.id === s.sourceMail))
@@ -164,13 +172,10 @@ export function Planner({
       onSubmit={(e) => {
         e.preventDefault()
         if (block) return
-        if (
-          s.kind === 2 &&
-          !confirm(
-            'Diesen Konzertslot verbindlich im Kalender bestätigen? Es wird keine E-Mail verschickt.',
-          )
-        )
+        if (s.kind === 2) {
+          ask('confirm')
           return
+        }
         saveSlot(s)
         done(s.date)
       }}
@@ -277,12 +282,7 @@ export function Planner({
           <button
             type="button"
             className="danger"
-            onClick={() => {
-              if (confirm('Kalendereintrag entfernen?')) {
-                saveSlot(s, true)
-                done(s.date)
-              }
-            }}
+            onClick={() => ask('remove')}
           >
             Entfernen
           </button>
@@ -295,6 +295,78 @@ export function Planner({
           Speichern
         </button>
       </div>
+      <Dialog
+        className="dialog slotDecision"
+        open={action !== null}
+        onClose={dismiss}
+        maxWidth="xs"
+        fullWidth
+        aria-labelledby="slot-question"
+        aria-describedby="slot-summary slot-result"
+      >
+        {action && (
+          <div className="form">
+            <div className="flex between">
+              <h2 id="slot-question">
+                {removing ? 'Termin entfernen?' : 'Termin bestätigen?'}
+              </h2>
+              <button
+                type="button"
+                className="icon"
+                aria-label="Zurück zur Bearbeitung"
+                onClick={dismiss}
+              >
+                <X />
+              </button>
+            </div>
+            <div id="slot-summary">
+              <strong>{artists[target.band].name}</strong>
+              <span className="flex">
+                <CalendarDays />
+                {pretty(target.date)} · {target.time} Uhr
+              </span>
+              <span>{target.role}</span>
+            </div>
+            <p id="slot-result">
+              {removing
+                ? 'Der Termin wird aus dem Kalender entfernt.'
+                : 'Der Termin wird verbindlich im Kalender bestätigt.'}{' '}
+              Es wird keine E-Mail verschickt.
+            </p>
+            {!removing && block && (
+              <p role="alert">
+                Dieser Termin ist inzwischen belegt. Bitte prüfe die Auswahl.
+              </p>
+            )}
+            <div className="flex bottom">
+              <button type="button" className="btn" autoFocus onClick={dismiss}>
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                className={removing ? 'btn removeSlot' : 'btn primary'}
+                disabled={removing ? !existing : block}
+                onClick={() => {
+                  saveSlot(target, removing)
+                  done(target.date)
+                }}
+              >
+                {removing ? (
+                  <>
+                    <Trash2 />
+                    Termin entfernen
+                  </>
+                ) : (
+                  <>
+                    <Check />
+                    Termin bestätigen
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </form>
   )
 }
