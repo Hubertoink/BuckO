@@ -18,6 +18,9 @@ import {
   useDB,
   type Slot,
 } from './data'
+import { live } from './mode'
+import { AddBand, SuggestionMenu, Proposal, pendingHint } from './Bands'
+import { CoverPicker, useLetters } from './Correspondence'
 import { Photo } from './Player'
 import { Icon, Rating, Status, type Actions } from './shared'
 export function Calendar({
@@ -30,6 +33,8 @@ export function Calendar({
   setMonth: (d: string) => void
 }) {
   const { events, artists } = useDB()
+  const threads = useLetters((s) => s.threads)
+  const ideas = threads.filter((t) => pendingHint(t, events, artists))
   const [visible, toggle] = useState([true, true, true])
   const first = day(month.slice(0, 7) + '-01'),
     year = first.getFullYear(),
@@ -60,6 +65,7 @@ export function Calendar({
         </button>
       </div>
       <div className="legend flex">
+        <SuggestionMenu items={ideas} done={setMonth} />
         {kinds.map((k, i) => (
           <button
             key={k}
@@ -99,6 +105,11 @@ export function Calendar({
                   </span>
                   <Plus />
                 </button>
+                {ideas
+                  .filter((t) => t.hint?.date === key)
+                  .map((t) => (
+                    <Proposal calendar key={t.id} thread={t} done={setMonth} />
+                  ))}
                 {events
                   .filter((s) => s.date === key && visible[s.kind])
                   .sort((a, b) => a.time.localeCompare(b.time))
@@ -160,6 +171,7 @@ export function Planner({
       }}
     >
       <h2>{existing ? 'Termin bearbeiten' : 'Termin planen'}</h2>
+      {live && !existing && <AddBand done={(i) => set({ ...s, band: i })} />}
       <label>
         Artist
         <select
@@ -167,11 +179,13 @@ export function Planner({
           value={s.band}
           onChange={(e) => set({ ...s, band: +e.target.value })}
         >
-          {artists.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
+          {artists
+            .filter((x) => x.group === x.id || s.band === x.id)
+            .map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
         </select>
       </label>
       <div className="flex pair">
@@ -287,6 +301,7 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
     <div className="view directory enter">
       <div className="viewtitle flex">
         <h1>{bookings ? 'Bookings' : 'Artists'}</h1>
+        <AddBand />
         <span className="grow" />
         <label className="lookup">
           <Search />
@@ -332,9 +347,11 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
                   >
                     <CalendarDays />
                   </Icon>
-                  <Icon label="Zur Nachricht" run={() => a.select(b.id)}>
-                    <Mail />
-                  </Icon>
+                  {!b.manual && (
+                    <Icon label="Zur Nachricht" run={() => a.select(b.id)}>
+                      <Mail />
+                    </Icon>
+                  )}
                 </div>
               </div>
             )
@@ -344,21 +361,26 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
         <div className="gallery">
           {filtered.map((b) => (
             <div key={b.id}>
-              <button className="portrait" onClick={() => a.profile(b.id)}>
-                <Photo id={b.id} />
-                <span className="expand">
-                  <ArrowUpRight />
-                </span>
-                <span className="caption">
-                  <strong>{b.name}</strong>
-                  <span>{[b.city, ...b.bandTags].join(' · ')}</span>
-                </span>
-              </button>
+              <div className="coverWrap">
+                <button className="portrait" onClick={() => a.profile(b.id)}>
+                  <Photo id={b.id} />
+                  <span className="expand">
+                    <ArrowUpRight />
+                  </span>
+                  <span className="caption">
+                    <strong>{b.name}</strong>
+                    <span>{[b.city, ...b.bandTags].join(' · ')}</span>
+                  </span>
+                </button>
+                {live && <CoverPicker b={b} />}
+              </div>
               <div className="flex between">
                 <Rating b={b} />
-                <Icon label="Zur Nachricht" run={() => a.select(b.id)}>
-                  <Mail />
-                </Icon>
+                {!b.manual && (
+                  <Icon label="Zur Nachricht" run={() => a.select(b.id)}>
+                    <Mail />
+                  </Icon>
+                )}
               </div>
             </div>
           ))}

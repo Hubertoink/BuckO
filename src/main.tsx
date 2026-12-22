@@ -21,6 +21,8 @@ import './styles.css'
 import './flow.css'
 import { GrainFlow, Logowave, type Palette } from './GrainFlow'
 import { useAI } from './assistant'
+import { BandForm } from './Bands'
+import { useLibrary } from './Correspondence'
 import { Chat } from './Chat'
 import {
   Workspace,
@@ -43,11 +45,13 @@ const pages = ['Posteingang', 'Bookings', 'Kalender', 'Artists']
 const icons = [InboxIcon, Layers, CalendarDays, Users]
 const demo = live ? today : '2027-10-01'
 type Modal =
+  | { type: 'newArtist'; date?: string }
   | { type: 'settings' | 'search' | 'review'; initial?: Entry }
   | { type: 'artist'; id: number }
   | { type: 'draft'; draft: Draft }
   | { type: 'planner'; slot: Slot }
 function App() {
+  useLibrary()
   const { artists, events, reset } = useDB()
   const count = useCount()
   const { online, demo: chatDemo, enableDemo } = useAI()
@@ -148,8 +152,7 @@ function App() {
     },
     plan(date, eventId, artist) {
       if (!artists.length) {
-        a.toast('Übernimm zuerst eine Anfrage aus der Mail-Sichtung.')
-        show({ type: 'review' })
+        show({ type: 'newArtist', date })
         return
       }
       const free =
@@ -191,7 +194,7 @@ function App() {
         d = emptyDraft(mode === 'new' ? -1 : i)
       if (mode === 'reply') {
         d.to = b.email
-        d.subject = 'Re: ' + b.subject.replace(/^Re: /, '')
+        d.subject = b.manual ? '' : 'Re: ' + b.subject.replace(/^Re: /, '')
       }
       if (mode === 'forward') {
         d.subject = 'Fwd: ' + b.subject
@@ -394,6 +397,24 @@ function App() {
             settings={() => show({ type: 'settings' })}
           />
         )}
+        {modal?.type === 'newArtist' && (
+          <BandForm
+            close={close}
+            done={(band) =>
+              show({
+                type: 'planner',
+                slot: {
+                  id: crypto.randomUUID(),
+                  date: modal.date || today,
+                  time: '20:00',
+                  role: 'Headliner',
+                  kind: 1,
+                  band,
+                },
+              })
+            }
+          />
+        )}
         {modal?.type === 'planner' && (
           <Planner
             initial={modal.slot}
@@ -448,7 +469,7 @@ function App() {
               <button
                 key={b.id}
                 className="hit flex"
-                onClick={() => a.select(b.id)}
+                onClick={() => (b.manual ? a.profile(b.id) : a.select(b.id))}
               >
                 <div className="thumb">
                   <Photo id={b.id} />

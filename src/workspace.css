@@ -104,7 +104,7 @@
 .syncBanner button {
   text-decoration: underline;
 }
-.livePhoto {
+.photo.livePhoto {
   background:
     var(--grain),
     radial-gradient(

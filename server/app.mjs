@@ -1,4 +1,6 @@
-import { relevance, day } from './mailbox.mjs'
+import { artistFor } from './conversations.mjs'
+import { library } from './library.mjs'
+import { scanInbox, relevance, day } from './mailbox.mjs'
 import { createServer } from 'node:http'
 import {
   createCipheriv,
@@ -75,6 +77,7 @@ async function config() {
     model: defaultModel,
     ...unseal(row.vault),
     sent: row.sent_state,
+    outbox: row.outbox_state,
     cursor: row.cursor_state,
     checked: row.last_check,
     error: row.sync_error,
@@ -99,6 +102,7 @@ async function publicConfig() {
     activity: activity(),
     version,
     sentStatus: c.sent?.status,
+    edition: letters.edition,
     scan: c.cursor
       ? { total: c.cursor.total, remaining: c.cursor.remaining }
       : null,
@@ -137,17 +141,17 @@ async function promote(id, details, automatic = false) {
     const { message: m, analysis: a } = row
     const name = label(details.name)
     check(name)
-    const group = state.artists.find(
-      (b) =>
-        b.name.toLowerCase() === name.toLowerCase() &&
-        b.email.toLowerCase() === m.email.toLowerCase(),
-    )
+    const candidate = artistFor(state.artists, m.email, name)
+    const group =
+      candidate && candidate.name.toLowerCase() === name.toLowerCase()
+        ? candidate
+        : undefined
     const index = state.artists.length
     const match = group?.group ?? index
     state.artists.push({
       id: index,
       group: match,
-      name,
+      name: group?.name || name,
       city: group?.city || label(details.city),
       email: m.email,
       sender: m.sender,
@@ -205,11 +209,15 @@ async function ingest(m, c, validity = null, uid = null, backfill = false) {
   const when = Number.isFinite(Date.parse(m.received))
     ? new Date(m.received)
     : new Date()
-  const { rowCount } = await query(
-    'INSERT INTO inbound(fingerprint,message,analysis,validity,uid,queued,received_at,unread,starred,historical,eligible,dated) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true) ON CONFLICT DO NOTHING',
+  const { detail, ...stored } = m
+  const {
+    rowCount,
+    rows: [added],
+  } = await query(
+    'INSERT INTO inbound(fingerprint,message,analysis,validity,uid,queued,received_at,unread,starred,historical,eligible,dated) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true) ON CONFLICT DO NOTHING RETURNING id',
     [
       m.key,
-      m,
+      stored,
       a,
       validity,
       uid,
@@ -222,6 +230,8 @@ async function ingest(m, c, validity = null, uid = null, backfill = false) {
     ],
   )
   if (rowCount) {
+    await letters.save(m, added.id)
+    if (!validity) void letters.processThreads()
     version++
     if (c.key && c.autoAI && (!backfill || eligible)) void work()
   }
@@ -244,7 +254,24 @@ async function runInteractive(fn) {
 }
 async function classify(row, c, automatic) {
   const m = row.message
-  const a = await analyze(c.key, m, '', fetch, c.model)
+  const {
+    rows: [workspace],
+  } = await query(
+    "select state->'artists' as artists from bucko_workspace where id=1",
+  )
+  const known = artistFor(workspace.artists, m.email)
+  const a = await analyze(
+    c.key,
+    {
+      ...m,
+      known: known?.manual ? { name: known.name, city: known.city } : undefined,
+    },
+    '',
+    fetch,
+    c.model,
+  )
+  if (known?.manual && !a.band && a.type === 'booking') a.band = known.name
+  letters.invalidate()
   if (local(m).type === 'spam') a.type = 'spam'
   const rel = relevance(m, a)
   const { rowCount } = await query(
@@ -299,6 +326,13 @@ async function work() {
     working = false
   }
 }
+const letters = library({
+  db,
+  config,
+  changed: () => version++,
+  runInteractive,
+  check,
+})
 async function syncContacts(client, c) {
   if (!client) {
     await query(
@@ -307,7 +341,11 @@ async function syncContacts(client, c) {
     )
     return
   }
-  const { contacts, state } = await collectSent(client, c.sent, c.mail.user)
+  const { contacts, state, folder } = await collectSent(
+    client,
+    c.sent,
+    c.mail.user,
+  )
   if (contacts.length) {
     await query(
       "INSERT INTO contacts(address,label,manual) SELECT address,label,false FROM jsonb_to_recordset($1::jsonb) AS x(address text,label text) ON CONFLICT(address) DO UPDATE SET label=coalesce(nullif(excluded.label,''),contacts.label),updated_at=now() WHERE NOT contacts.manual",
@@ -316,6 +354,18 @@ async function syncContacts(client, c) {
     version++
   }
   await query('UPDATE bucko_settings SET sent_state=$1 WHERE id=1', [state])
+  if (folder)
+    await scanInbox(
+      client,
+      c.outbox?.folder === folder ? c.outbox : null,
+      decode,
+      (m) => letters.save(m),
+      (s) =>
+        query('UPDATE bucko_settings SET outbox_state=$1 WHERE id=1', [
+          { ...s, folder },
+        ]),
+      folder,
+    )
 }
 async function sync() {
   if (busy) return
@@ -336,7 +386,9 @@ async function sync() {
       },
       (s) => query('UPDATE bucko_settings SET cursor_state=$1 WHERE id=1', [s]),
       (client) => syncContacts(client, c),
+      (client) => letters.repair(client),
     )
+    void letters.processThreads()
     await query(
       'UPDATE bucko_settings SET sync_error=false,last_check=now() WHERE id=1',
     )
@@ -360,7 +412,7 @@ const app = createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   )
   if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000')
   try {
@@ -457,6 +509,8 @@ const app = createServer(async (req, res) => {
       setCookie('', 0)
       return reply(200, {})
     }
+    if (/^\/api\/(letters|files|covers)(\/|$)/.test(path))
+      return await letters.route(path, get, body, res, reply)
     if (path === '/api/workspace') {
       if (get) {
         const {
@@ -604,7 +658,7 @@ const app = createServer(async (req, res) => {
       }
       const reset = mail?.host !== c.mail?.host || mail?.user !== c.mail?.user
       await query(
-        'UPDATE bucko_settings SET vault=$1,sent_state=CASE WHEN $2 THEN NULL ELSE sent_state END,cursor_state=CASE WHEN $2 THEN NULL ELSE cursor_state END,sync_error=false WHERE id=1',
+        'UPDATE bucko_settings SET vault=$1,outbox_state=CASE WHEN $2 THEN NULL ELSE outbox_state END,sent_state=CASE WHEN $2 THEN NULL ELSE sent_state END,cursor_state=CASE WHEN $2 THEN NULL ELSE cursor_state END,sync_error=false WHERE id=1',
         [seal(settings), reset],
       )
       automationEpoch++
@@ -617,7 +671,9 @@ const app = createServer(async (req, res) => {
         void work()
       }
       version++
+      letters.invalidate()
       if (body.mail) void sync()
+      else if (settings.autoAI) void letters.processThreads()
       return reply(200, await publicConfig())
     }
     if (path === '/api/sync' && !get) {
@@ -670,7 +726,7 @@ const app = createServer(async (req, res) => {
       const raw = Buffer.from(body.source, 'base64')
       check(raw.length && raw.length <= 5242880, 413)
       const m = await decode(raw)
-      check(m.email && m.body)
+      check(m.email && (m.body || m.detail.files.length))
       return reply(200, { added: await ingest(m, await config()) })
     }
     if (path === '/api/review' && !get) {

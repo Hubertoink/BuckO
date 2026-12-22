@@ -23,3 +23,20 @@ ALTER TABLE inbound ADD COLUMN IF NOT EXISTS eligible boolean NOT NULL DEFAULT t
 ALTER TABLE inbound ADD COLUMN IF NOT EXISTS dated boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS inbox_order ON inbound(decision,historical,received_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS inbox_pending ON inbound(received_at DESC) WHERE queued;
+
+CREATE TABLE IF NOT EXISTS letters (
+ id serial primary key, fingerprint text not null unique,
+ inbound_id integer unique references inbound(id) on delete cascade,
+ sent boolean not null, stamp timestamptz not null, data jsonb not null
+);
+CREATE TABLE IF NOT EXISTS mail_files (
+ letter integer references letters(id) on delete cascade,
+ part integer not null, bytes bytea not null, primary key(letter,part)
+);
+CREATE TABLE IF NOT EXISTS covers (
+ band integer primary key, bytes bytea not null, updated timestamptz not null default now()
+);
+CREATE TABLE IF NOT EXISTS conversation_results (
+ signature text primary key, result jsonb not null
+);
+ALTER TABLE bucko_settings ADD COLUMN IF NOT EXISTS outbox_state jsonb;

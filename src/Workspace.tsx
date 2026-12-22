@@ -20,6 +20,7 @@ export type Activity = {
   busy: boolean
 }
 type Config = {
+  edition: number
   activity: Activity
   version: number
   pending: number
@@ -131,6 +132,12 @@ async function save() {
     writing = false
     useServer.setState({ saving: dirty })
   }
+}
+export async function flushWorkspace() {
+  if (dirty && !writing) await save()
+  for (let i = 0; writing && i < 120; i++)
+    await new Promise((r) => setTimeout(r, 50))
+  if (writing || dirty || conflict) throw Error('Sync')
 }
 if (live) {
   useDB.subscribe(() => {
@@ -401,8 +408,9 @@ export function Preferences() {
     <div className="prefs">
       <h3>Posteingang · IMAP</h3>
       <p>
-        Nur lesend über TLS auf Port 993. Bucko lädt den gesamten Posteingang ab
-        der neuesten Nachricht. Neue Mails werden alle fünf Minuten abgerufen.
+        Nur lesend über TLS auf Port 993. Bucko lädt den Posteingang und
+        gesendete Nachrichten mit Anhängen. Neue Mails werden alle fünf Minuten
+        abgerufen.
         {c.scan?.total != null && (
           <>
             <br />
@@ -470,7 +478,7 @@ export function Preferences() {
       {c.mail && (
         <p>
           {c.sentStatus === 'ok'
-            ? 'Kontakte aus „Gesendet“ synchronisiert.'
+            ? 'Kontakte und „Gesendet“ synchronisiert.'
             : c.sentStatus === 'missing'
               ? 'Kein Ordner für gesendete Nachrichten gefunden.'
               : c.sentStatus === 'error'
@@ -551,9 +559,12 @@ export function Preferences() {
       </label>
       <p>
         Sendet Betreff und bis zu 12.000 Zeichen Mailtext pro Nachricht an
-        OpenAI. Beim Erstimport werden die letzten 30 Tage und ältere Mails mit
-        lokal erkanntem Zukunftstermin analysiert. Es können API-Kosten
-        entstehen.
+        OpenAI. Für Zusagen wertet die KI auch die zugehörigen gesendeten Mails
+        aus (bis zu 12.000 Zeichen Text pro Verlauf, ohne Anhänge). Bei
+        eindeutiger E-Mail-Adresse werden Bandname und Stadt aus deinem manuell
+        angelegten Profil berücksichtigt. Beim Erstimport werden die letzten 30
+        Tage und ältere Mails mit lokal erkanntem Zukunftstermin analysiert. Es
+        können API-Kosten entstehen.
       </p>
       <label className="demoToggle">
         <input

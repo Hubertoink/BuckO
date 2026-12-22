@@ -1,0 +1,203 @@
+import { parseFragment } from 'parse5'
+import { imageSize } from 'image-size'
+
+const safe = (s, n = 512) =>
+  String(s || '')
+    .replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g, '')
+    .trim()
+    .slice(0, n)
+function web(value) {
+  if (!value || value.length > 4096) return
+  try {
+    const u = new URL(/^www\./i.test(value) ? 'https://' + value : value)
+    if (['https:', 'http:'].includes(u.protocol) && !u.username && !u.password)
+      return u.href
+  } catch {}
+}
+
+// A mail can supply text and explicit web links, never DOM nodes or remote images.
+export function readText(html, plain = '') {
+  const runs = []
+  let size = 0
+  function push(text, url) {
+    if (!text || size >= 24000) return
+    text = text.replaceAll('\0', '').slice(0, 24000 - size)
+    if (!text) return
+    const prev = runs.at(-1)
+    if (prev && prev.url === url) prev.text += text
+    else runs.push({ text, url })
+    size += text.length
+  }
+  function line(n = 1) {
+    const last = runs.at(-1)?.text
+    if (!last) return
+    const len = last.match(/\n+$/)?.[0].length || 0
+    if (len < n) push('\n'.repeat(n - len))
+  }
+  function walk(node, depth = 0, href) {
+    if (size >= 24000 || depth > 90) return
+    const tag = node.nodeName
+    if (tag === '#text') {
+      let text = node.value.replace(/\s+/g, ' ')
+      if (!runs.length || /\s$/.test(runs.at(-1).text)) text = text.trimStart()
+      push(text, href)
+      return
+    }
+    if (
+      [
+        'script',
+        'title',
+        'head',
+        'style',
+        'template',
+        'svg',
+        'iframe',
+        'object',
+        'noscript',
+        'form',
+        'canvas',
+        'video',
+        'audio',
+      ].includes(tag)
+    )
+      return
+    const attr = (k) => node.attrs?.find((x) => x.name === k)?.value
+    if (
+      attr('hidden') !== undefined ||
+      /display\s*:\s*none|visibility\s*:\s*hidden/i.test(attr('style'))
+    )
+      return
+    if (tag === 'br') {
+      line(runs.at(-1)?.text.endsWith('\n') ? 2 : 1)
+      return
+    }
+    const block = /^(p|blockquote|h[1-6])$/.test(tag)
+      ? 2
+      : /^(div|section|tr|li|table|hr|pre|article)$/.test(tag)
+        ? 1
+        : 0
+    if (block) line(block)
+    if (tag === 'li') push('• ')
+    if (tag === 'a') href = web(attr('href'))
+    if (tag === 'img' && href && attr('alt')) push(safe(attr('alt'), 90), href)
+    const start = size
+    for (const child of node.childNodes || []) walk(child, depth + 1, href)
+    if (tag === 'a' && href && start === size)
+      push(new URL(href).hostname, href)
+    if (tag === 'td') push(' ')
+    if (block) line(block)
+  }
+  if (html) walk(parseFragment(html.slice(0, 1024 * 1024)))
+  if (!size || (!runs.some((x) => x.url) && size < plain.length * 0.45)) {
+    runs.length = 0
+    size = 0
+    push(plain)
+  }
+  const rich = []
+  for (const r of runs) {
+    if (r.url) {
+      rich.push(r)
+      continue
+    }
+    let pos = 0
+    for (const match of r.text.matchAll(
+      /\b(?:https?:\/\/|www\.)[^\s<>"'«»]+/gi,
+    )) {
+      const text = match[0].replace(/[,.!?;:)\]}]+$/, '')
+      const url = web(text)
+      if (!url) continue
+      if (match.index > pos) rich.push({ text: r.text.slice(pos, match.index) })
+      rich.push({ text, url })
+      pos = match.index + text.length
+    }
+    if (pos < r.text.length) rich.push({ text: r.text.slice(pos) })
+  }
+  return rich
+}
+export function imageInfo(bytes) {
+  try {
+    const { type, width, height } = imageSize(bytes)
+    const mime = { jpg: 'jpeg', png: 'png', webp: 'webp', gif: 'gif' }[type]
+    if (mime && width && height && width * height <= 64000000)
+      return { image: 'image/' + mime, width, height }
+  } catch {}
+  return {}
+}
+export function choosePhoto(files) {
+  let winner,
+    score = 0
+  for (const f of files) {
+    if (!f.image || f.width < 150 || f.height < 120 || f.width > f.height * 3)
+      continue
+    let rank = Math.min(3, Math.log2(f.width * f.height) / 7)
+    if (/band|press|promo|photo|foto|portrait|live/i.test(f.name)) rank += 2
+    if (/logo|banner|cover|artwork|signature|icon/i.test(f.name)) rank -= 3
+    if (f.width > f.height * 1.1) rank += 2
+    if (rank > score) {
+      winner = f.part
+      score = rank
+    }
+  }
+  return winner
+}
+function ids(s) {
+  return (String(s || '').match(/<[^<>\s]+>/g) || [])
+    .slice(-50)
+    .map((x) => safe(x).toLowerCase())
+}
+export function extract(parser, m) {
+  const files = []
+  function add(name, content) {
+    if (!content) return
+    const part = files.length
+    const bytes = Buffer.from(content)
+    const info = imageInfo(bytes)
+    const filename =
+      safe(name, 180).replace(/[\\/:*?"<>|]/g, '_') ||
+      'Anhang-' + (part + 1) + '.' + (info.image?.split('/')[1] || 'bin')
+    files.push({ part, name: filename, size: bytes.length, ...info, bytes })
+  }
+  for (const f of m.attachments || []) add(f.filename, f.content)
+  // Apple Mail splits a multipart/mixed letter around inline files. Outlook
+  // also exposes those otherwise unnamed HTML continuations as ATT….htm.
+  let partNumber = 0
+  function collectContinuations(parent) {
+    if (!parent?.childNodes) return
+    let hasBody = false
+    for (const node of parent.childNodes) {
+      if (node.contentDisposition.parsed.value === 'attachment') continue
+      collectContinuations(node)
+      if (parent.contentType.multipart !== 'mixed') continue
+      const type = node.contentType.parsed.value
+      if (hasBody && type === 'text/html' && node.content)
+        add(
+          'ATT' + String(++partNumber).padStart(5, '0') + '.htm',
+          node.content,
+        )
+      if (
+        [
+          'text/html',
+          'text/plain',
+          'multipart/alternative',
+          'multipart/related',
+        ].includes(type)
+      )
+        hasBody = true
+    }
+  }
+  collectContinuations(parser.root)
+  const runs = readText(m.html, m.text)
+  const recipients = [...(m.to || []), ...(m.cc || [])]
+    .flatMap((a) => a.group || [a])
+    .map((a) => safe(a.address, 256).toLowerCase())
+    .filter(Boolean)
+  const messageId = ids(m.messageId)[0] || safe(m.messageId).toLowerCase()
+  return {
+    runs,
+    files,
+    messageId,
+    refs: [...new Set([...ids(m.inReplyTo), ...ids(m.references)])],
+    recipients,
+    recipientName: safe(m.to?.[0]?.name, 120),
+  }
+}

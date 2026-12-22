@@ -1,0 +1,433 @@
+@property --scrollInk {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+.inbox :is(.rows, .letterScroll, .inspector),
+.profile .inspector {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+  scrollbar-gutter: stable;
+  --scrollInk: transparent;
+  transition: --scrollInk 0.25s ease;
+  min-width: 0;
+}
+.inbox :is(.rows, .letterScroll, .inspector):is(:hover, :focus-within),
+.profile .inspector:hover {
+  --scrollInk: #b1a6c58a;
+}
+.inbox :is(.rows, .letterScroll, .inspector)::-webkit-scrollbar,
+.profile .inspector::-webkit-scrollbar {
+  width: 12px;
+}
+.inbox :is(.rows, .letterScroll, .inspector)::-webkit-scrollbar-thumb,
+.profile .inspector::-webkit-scrollbar-thumb {
+  background: var(--scrollInk);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 10px;
+  min-height: 44px;
+}
+.inbox :is(.rows, .letterScroll, .inspector)::-webkit-scrollbar-thumb:hover,
+.profile .inspector::-webkit-scrollbar-thumb:hover {
+  background: #d2beff;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .inbox :is(.rows, .letterScroll, .inspector),
+  .profile .inspector {
+    scrollbar-color: var(--scrollInk) transparent;
+    scrollbar-width: thin;
+  }
+}
+.inbox .rows,
+.inbox .letterScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+}
+.inbox .reader {
+  min-width: 0;
+}
+.sentReader {
+  grid-column: 2/-1;
+}
+.summary .threadBadge {
+  font-size: 11px;
+  background: #ffffff13;
+  color: #ded9e9;
+  padding: 2px 6px;
+  margin-left: 6px;
+  border-radius: 4px;
+}
+.coverWrap {
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+}
+.coverWrap .portrait {
+  width: 100%;
+}
+.coverPicker {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: 0.18s ease;
+  z-index: 2;
+}
+.coverPicker .icon {
+  border-radius: 5px;
+  background: #151419dd;
+  color: white;
+  border: 1px solid #ffffff3a;
+}
+.coverPicker .icon:hover {
+  background: #292632;
+}
+.coverPicker span {
+  background: #19191c;
+  color: white;
+  font-size: 12px;
+  padding: 8px;
+  max-width: 165px;
+}
+.coverWrap:is(:hover, :focus-within) .coverPicker,
+.coverPicker:has(span) {
+  opacity: 1;
+  transform: none;
+}
+@media (hover: none) {
+  .coverPicker {
+    opacity: 1;
+    transform: none;
+  }
+}
+.photo.bandPhoto,
+.portrait .photo.bandPhoto {
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+  object-position: center 38%;
+  background: #18171e;
+}
+.coverWrap .portrait .photo.livePhoto {
+  height: 110%;
+  width: 110%;
+  inset: -5%;
+}
+.threadCount,
+.attachmentCount,
+.threadItem .senderName small,
+.threadItem .when {
+  font-size: 12px;
+  color: #ada9b8;
+  font-weight: 450;
+}
+.conversation h1 {
+  overflow-wrap: anywhere;
+}
+.threadCount {
+  margin: 12px 0;
+}
+.threadItem {
+  border-top: 1px solid #ffffff17;
+}
+.threadItem:first-of-type {
+  margin-top: 16px;
+}
+.threadItem summary,
+.promise summary {
+  list-style: none;
+  cursor: pointer;
+}
+.threadItem summary::-webkit-details-marker,
+.promise summary::-webkit-details-marker {
+  display: none;
+}
+.threadItem > summary {
+  padding: 18px 0;
+  gap: 10px;
+}
+.threadItem > summary > .senderName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.threadItem .senderName small {
+  display: block;
+  margin-top: 3px;
+}
+.threadItem > summary > svg {
+  width: 15px;
+  flex-shrink: 0;
+  color: #a8a6b0;
+}
+.threadItem > summary .when {
+  margin-left: auto;
+  max-width: 37%;
+  text-align: right;
+}
+.threadItem .fromUs {
+  background: #352749;
+  color: #d7c0ff;
+}
+.threadItem:not([open]) > summary > svg:last-child {
+  transform: rotate(-90deg);
+}
+.richMail {
+  margin: 5px 0 25px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.smartLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #e8e2fa;
+  font-weight: 560;
+  font-size: 0.95em;
+  max-width: 100%;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: #cdb6fd70;
+  vertical-align: baseline;
+}
+.smartLink:hover {
+  color: white;
+  text-decoration-color: currentColor;
+}
+.smartLink span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.smartLink svg {
+  width: 1.13em;
+  height: 1.13em;
+  flex-shrink: 0;
+  transform: translateY(2px);
+}
+.bandLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 12px 0 19px;
+}
+.bandLinks h3 {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--mute);
+  font-weight: 550;
+  margin: 0 0 3px;
+}
+.bandLinks .smartLink {
+  padding: 7px 9px;
+  border-radius: 4px;
+  background: #ffffff09;
+  border: 1px solid #ffffff12;
+  font-size: 12px;
+  text-decoration: none;
+}
+.bandLinks .smartLink:hover {
+  background: #ffffff16;
+}
+.bandLinks .smartLink svg {
+  transform: none;
+}
+.bandLinks .smartLink svg:last-child {
+  color: #99949f;
+  width: 12px;
+}
+.enclosures {
+  margin-bottom: 20px;
+  padding: 0 0 15px;
+  border-bottom: 1px solid #ffffff14;
+}
+.attachmentCount {
+  gap: 7px;
+  margin: 3px 0 10px;
+}
+.attachmentCount svg,
+.downloads svg {
+  width: 16px;
+}
+.imageStrip {
+  display: flex;
+  gap: 9px;
+  overflow-x: auto;
+  padding-bottom: 7px;
+}
+.imageStrip button {
+  height: clamp(92px, 10vw, 148px);
+  flex-shrink: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid #ffffff26;
+  background: #0e0e10;
+}
+.imageStrip img {
+  height: 100%;
+  width: auto;
+  max-width: 200px;
+  object-fit: contain;
+  display: block;
+  transition: transform 0.2s;
+}
+.imageStrip button:hover img {
+  transform: scale(1.05);
+}
+.downloads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 7px;
+}
+.downloads a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  background: #ffffff06;
+  border: 1px solid #ffffff1b;
+  border-radius: 4px;
+  color: #ddd9e4;
+  text-decoration: none;
+  font-size: 12px;
+}
+.downloads a:hover {
+  background: #ffffff10;
+}
+.downloads a span {
+  min-width: 0;
+  flex: 1;
+}
+.downloads strong,
+.mediaViewer strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+.downloads small,
+.moreFiles {
+  color: var(--mute);
+  font-size: 11px;
+}
+.moreFiles {
+  margin-top: 9px;
+}
+.mediaViewer .MuiPaper-root {
+  background: #17161c;
+  color: white;
+  padding: 12px;
+  max-width: 95vw;
+}
+.mediaViewer .flex {
+  gap: 8px;
+  padding: 2px 0 12px;
+  font-size: 13px;
+}
+.mediaViewer img {
+  max-height: 76vh;
+  max-width: 88vw;
+  object-fit: contain;
+}
+.mediaViewer a {
+  color: white;
+}
+.promise,
+.proposalBtn {
+  font-size: 13px;
+  color: #dbcbfa;
+  border: 1px solid #b696f736;
+  padding: 11px 13px;
+  background: #a579ed0e;
+  margin: 12px 0;
+  border-radius: 4px;
+}
+.promise summary,
+.proposalBtn,
+.proposalMenu {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.promise summary svg,
+.proposalBtn svg,
+.proposalMenu svg {
+  width: 16px;
+  height: 16px;
+}
+.promise p,
+.form blockquote {
+  margin: 12px 0;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: #d9d4df;
+  font-size: 14px;
+}
+.promise small,
+.proposalBtn small {
+  display: block;
+  color: #b1aaba;
+  margin-top: 4px;
+}
+.proposalBtn {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.proposalBtn:hover {
+  background: #b18df620;
+}
+.calendar .proposalMenu {
+  color: var(--accent);
+  margin-left: auto;
+  order: 5;
+}
+.calendar .proposalEvent {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  border: 1px dashed #ceacff95;
+  background: #b785ff18;
+  color: #dabaff;
+}
+.proposalEvent svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 760px) {
+  .sentReader {
+    grid-column: 1;
+  }
+  .threadItem > summary {
+    gap: 6px;
+  }
+  .threadItem .avatar {
+    display: none;
+  }
+  .calendar .legend {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .directory .viewtitle {
+    flex-wrap: wrap;
+  }
+  .directory .lookup {
+    max-width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inbox :is(.rows, .letterScroll, .inspector) {
+    transition: none;
+  }
+}

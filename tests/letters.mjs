@@ -1,0 +1,214 @@
+import { launch } from './browser.mjs'
+import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { strict as assert } from 'node:assert'
+import {
+  groupLetters,
+  calendarHint,
+  assignSides,
+  conversationInput,
+  artistFor,
+} from '../server/conversations.mjs'
+import { readText } from '../server/media.mjs'
+import { decode } from '../server/organize.mjs'
+// Uses only the isolated test instance.
+const testPair = [
+  {
+    id: 1,
+    stamp: '2026-12-11T00:00:00Z',
+    email: 'p@example.org',
+    subject: 'Konzert Test',
+    messageId: '<a>',
+    refs: [],
+    sent: false,
+    runs: [{ text: 'Wann ist das Konzert?' }],
+  },
+  {
+    id: 2,
+    stamp: '2026-12-13T00:00:00Z',
+    email: 'venue@example.org',
+    subject: 'AW: Konzert Test',
+    messageId: '<b>',
+    refs: ['<a>'],
+    to: 'p@example.org',
+    recipients: ['p@example.org'],
+    sent: false,
+    analysis: { type: 'confirmation', band: 'Test' },
+    runs: [
+      {
+        text: 'Der Auftritt am 9. Januar ist fix.\n\nFrom: P\nZitierter Text',
+      },
+    ],
+  },
+]
+const pair = assignSides(testPair, 'venue@example.org')
+assert.equal(groupLetters(pair).length, 1)
+assert.equal(conversationInput(pair)[1].from, 'venue')
+assert.ok(!conversationInput(pair)[1].body.includes('Zitierter'))
+assert.equal(
+  calendarHint(pair, null, new Date('2026-12-22')).date,
+  '2027-01-09',
+)
+assert.equal(calendarHint(pair, { status: 'cancelled' }), undefined)
+assert.equal(
+  artistFor(
+    [
+      { id: 0, group: 0, email: 'p@example.org' },
+      { id: 1, group: 1, email: 'p@example.org' },
+    ],
+    'p@example.org',
+  ),
+  undefined,
+)
+assert.equal(
+  readText(
+    '<script>alert(1)</script><a href="javascript:alert(1)">X</a><img src="https://invalid.example">',
+  ).filter((x) => x.url).length,
+  0,
+)
+const png = readFileSync('src-tauri/icons/icon.png')
+const id = randomUUID()
+const proposed = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10)
+const revised = new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10)
+const source = Buffer.from(
+  [
+    'From: Sam <sam@example.org>',
+    'To: venue@example.org',
+    'Subject: Booking: Nova ' + id.slice(0, 5),
+    'Message-ID: <' + id + '@example.org>',
+    'Date: ' + new Date().toUTCString(),
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary=TEST',
+    '',
+    '--TEST',
+    'Content-Type: text/html; charset=utf-8',
+    '',
+    '<div>Hallo!</div><p>Wir sind Nova aus Köln. Der Termin am ' +
+      proposed.split('-').reverse().join('.') +
+      ' ist fix.</p><p><a href="https://open.spotify.com/artist/sample">Spotify</a> · <a href="https://instagram.com/test">Instagram</a> · <a href="https://www.youtube.com/watch?v=abc">Live performance</a></p>',
+    '--TEST',
+    'Content-Type: image/png; name=Promo.png',
+    'Content-Disposition: inline; filename=Promo.png',
+    'Content-Transfer-Encoding: base64',
+    '',
+    png.toString('base64'),
+    '--TEST',
+    'Content-Type: application/pdf',
+    'Content-Disposition: attachment; filename=Kit.pdf',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from('%PDF-1.4\n%%EOF').toString('base64'),
+    '--TEST--',
+    '',
+  ].join('\r\n'),
+)
+const nested = await decode(
+  Buffer.from(
+    'Content-Type: multipart/alternative; boundary=OUT\r\n\r\n--OUT\r\n' +
+      source
+        .toString()
+        .replace(
+          '--TEST--',
+          '--TEST\r\nContent-Type: text/html\r\n\r\n<p>Vielen Dank</p>\r\n--TEST--',
+        ) +
+      '--OUT--\r\n',
+  ),
+)
+assert.equal(nested.detail.files.at(-1).name, 'ATT00001.htm')
+assert.match(nested.detail.files.at(-1).bytes.toString(), /Vielen Dank/)
+const m = await decode(source)
+assert.equal(m.detail.files.length, 2)
+assert.ok(m.detail.files[0].image)
+assert.equal(m.detail.runs.filter((r) => r.url).length, 3)
+const { browser, page: p } = await launch()
+const root = 'http://127.0.0.1:4897'
+const click = (name) =>
+  p.getByRole('button', { name, exact: true }).first().click()
+const shot = async (n) => {
+  await p.waitForTimeout(450)
+  await p.screenshot({ path: 'test-results/v5-' + n + '.png' })
+}
+p.setDefaultTimeout(7500)
+try {
+  await p.setViewportSize({ width: 1400, height: 840 })
+  await p.goto(root)
+  await p.getByLabel('Benutzername').fill(process.env.BUCKO_USER)
+  await p
+    .getByLabel('Passwort', { exact: true })
+    .fill(process.env.BUCKO_PASSWORD)
+  await click('Anmelden')
+  await p.locator('.reviewLink').waitFor()
+  const result = await p.evaluate(
+    async (source) =>
+      (
+        await fetch('/api/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source }),
+        })
+      ).status,
+    source.toString('base64'),
+  )
+  assert.equal(result, 200)
+  await p
+    .locator('.row')
+    .filter({ hasText: id.slice(0, 5) })
+    .first()
+    .click()
+  await p.locator('.imageStrip img').first().waitFor()
+  assert.equal(await p.locator('.smartLink').count(), 3)
+  const image = await p.locator('.imageStrip img').first().getAttribute('src')
+  assert.equal((await fetch(root + image)).status, 401)
+  assert.ok((await (await p.request.get(root + image)).body()).equals(png))
+  const pdf = await p.request.get(
+    root + (await p.locator('.downloads a').first().getAttribute('href')),
+  )
+  assert.match(pdf.headers()['content-disposition'], /attachment/)
+  assert.equal(await pdf.text(), '%PDF-1.4\n%%EOF')
+  await shot('reader')
+  await p.locator('.imageStrip button').first().click()
+  await click('Bild schließen')
+  await click('Artists')
+  await click('Band anlegen')
+  await p.getByLabel('Bandname', { exact: true }).fill('Nova')
+  await p.getByLabel('E-Mail für Zuordnung').fill('sam@example.org')
+  await click('Band speichern')
+  const portrait = p
+    .locator('.gallery .coverWrap')
+    .filter({ hasText: 'Nova' })
+    .last()
+  await portrait.hover()
+  await portrait.locator('input').setInputFiles('src-tauri/icons/icon.png')
+  await portrait.locator('img[src*="/covers/"]').waitFor()
+  await portrait.locator('.portrait').click()
+  await p.locator('.bandLinks').waitFor()
+  await shot('profile')
+  await click('Schließen')
+  await click('Kalender')
+  await click('Termin planen')
+  assert.match(await p.locator('select').first().innerText(), /Nova/)
+  await click('Abbrechen')
+  await p.locator('.proposalMenu').click()
+  await p.locator('.proposalBtn').first().click()
+  const date = p.locator('input[type=date]')
+  assert.equal(await date.inputValue(), proposed)
+  assert.equal(await p.locator('select option:checked').innerText(), 'Nova')
+  await date.fill(revised)
+  const sync = p.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/workspace') && r.request().method() === 'POST',
+  )
+  await click('Als Option speichern')
+  assert.equal((await sync).status(), 200)
+  const { state } = await (await p.request.get(root + '/api/workspace')).json()
+  const slot = state.events.find((e) => e.sourceMail)
+  assert.equal(slot.date, revised)
+  assert.equal(slot.kind, 1)
+  assert.equal(state.artists[slot.band].name, 'Nova')
+  assert.equal(await p.locator('.proposalMenu').count(), 0)
+  console.log(
+    'Private media, external links, threads, proposed year, upload and manual artist verified',
+  )
+} finally {
+  await browser.close()
+}

@@ -58,6 +58,7 @@ export async function collectSent(client, previous, own) {
     }
   }
   return {
+    folder: folder.path,
     state,
     contacts: [...contacts].map(([address, label]) => ({ address, label })),
   }

@@ -1,0 +1,305 @@
+import {
+  groupLetters,
+  signature,
+  judge,
+  calendarHint,
+  assignSides,
+} from './conversations.mjs'
+import { choosePhoto, imageInfo } from './media.mjs'
+import { relevance } from './mailbox.mjs'
+import { local, decode } from './organize.mjs'
+
+const filename = (s) =>
+  encodeURIComponent(s.toWellFormed()).replace(
+    /['()*]/g,
+    (x) => '%' + x.charCodeAt(0).toString(16),
+  )
+export function library({ db, config, changed, runInteractive, check }) {
+  const query = (text, values) => db.query(text, values)
+  let edition = Date.now(),
+    cache,
+    running = false
+  function invalidate() {
+    edition++
+    cache = undefined
+    changed()
+  }
+  async function save(m, inbound = null) {
+    if (!m.detail) return
+    const { files, runs, ...headers } = m.detail
+    const descriptors = files.map(({ bytes, ...f }) => f)
+    const stamp = Number.isFinite(Date.parse(m.received))
+      ? new Date(m.received)
+      : new Date()
+    const data = {
+      ...headers,
+      format: 2,
+      subject: m.subject,
+      sender: m.sender,
+      email: m.email,
+      to: m.to,
+      runs,
+      files: descriptors,
+      photo: choosePhoto(descriptors),
+      dates: local(m).dates,
+    }
+    const cx = await db.connect()
+    try {
+      await cx.query('BEGIN')
+      const {
+        rows: [row],
+      } = await cx.query(
+        "insert into letters(fingerprint,inbound_id,sent,stamp,data) values($1,$2,$3,$4,$5) on conflict(fingerprint) do update set data=excluded.data where letters.data->>'format' is null and letters.inbound_id=excluded.inbound_id returning id",
+        [(inbound ? 'in:' : 'sent:') + m.key, inbound, !inbound, stamp, data],
+      )
+      if (row)
+        for (const f of files)
+          await cx.query(
+            'insert into mail_files(letter,part,bytes) values($1,$2,$3) on conflict(letter,part) do update set bytes=excluded.bytes',
+            [row.id, f.part, f.bytes],
+          )
+      await cx.query('COMMIT')
+      if (row) invalidate()
+    } catch (e) {
+      await cx.query('ROLLBACK')
+      throw e
+    } finally {
+      cx.release()
+    }
+  }
+  async function repair(client) {
+    // A previous installation has no link/attachment metadata. Match by
+    // UIDVALIDITY, UID and fingerprint, without re-running inbound actions.
+    const validity = String(client.mailbox.uidValidity)
+    const { rows } = await query(
+      "select i.id,i.uid,i.fingerprint from inbound i left join letters l on l.inbound_id=i.id where i.validity=$1 and (l.id is null or (l.data->>'format' is null and jsonb_array_length(l.data->'files')>0)) and i.uid is not null order by i.id",
+      [validity],
+    )
+    if (!rows.length) return
+    for (let i = 0; i < rows.length; i += 100) {
+      const chunk = rows.slice(i, i + 100)
+      const sizes = await client.fetchAll(
+        chunk.map((x) => x.uid).join(','),
+        { size: true },
+        { uid: true },
+      )
+      const available = new Map(sizes.map((m) => [String(m.uid), m.size]))
+      for (const r of chunk) {
+        if (
+          !available.has(String(r.uid)) ||
+          available.get(String(r.uid)) > 32 * 1024 * 1024
+        )
+          continue
+        const msg = await client.fetchOne(
+          String(r.uid),
+          { source: true },
+          { uid: true },
+        )
+        if (!msg?.source) continue
+        try {
+          const m = await decode(msg.source)
+          if (m.key === r.fingerprint) await save(m, r.id)
+        } catch {
+          console.error('Could not restore a mail attachment')
+        }
+      }
+    }
+  }
+  async function catalogue() {
+    if (cache) return cache
+    const start = edition
+    const { rows } = await query(
+      "select l.id,l.inbound_id,l.sent,l.stamp,l.data, json_build_object('band',i.analysis->>'band','type',i.analysis->>'type') as analysis from letters l left join inbound i on i.id=l.inbound_id",
+    )
+    const messages = rows.map(
+      ({ id, inbound_id, sent, stamp, data, analysis }) => ({
+        id,
+        analysis,
+        inbound: inbound_id,
+        sent,
+        stamp: stamp.toISOString(),
+        ...data,
+      }),
+    )
+    const { model, mail } = await config()
+    const groups = groupLetters(assignSides(messages, mail?.user))
+    const { rows: results } = await query(
+      'select signature,result from conversation_results',
+    )
+    const verdicts = new Map(results.map((x) => [x.signature, x.result]))
+    const { rows: covers } = await query('select band,updated from covers')
+    const eligible = (group) =>
+      group.filter((m) => relevance({ received: m.stamp }, m).analyze)
+    const threads = groups.map((group) => {
+      const recent = eligible(group)
+      const sig = signature(recent, model)
+      return {
+        id: Math.min(...group.map((x) => x.id)),
+        group,
+        recent,
+        sig,
+        verdict: verdicts.get(sig),
+      }
+    })
+    const result = {
+      threads,
+      covers: Object.fromEntries(covers.map((c) => [c.band, +c.updated])),
+    }
+    if (start === edition) cache = result
+    return result
+  }
+  async function processThreads() {
+    if (running) return
+    running = true
+    try {
+      const c = await config()
+      if (!c.key || !c.autoAI) return
+      const { threads } = await catalogue()
+      for (const { recent, sig, verdict } of threads) {
+        if (
+          verdict ||
+          !recent.some((m) => m.sent) ||
+          !recent.some((m) => !m.sent)
+        )
+          continue
+        const now = await config()
+        if (!now.autoAI || !now.key || now.model !== c.model) return
+        let result
+        try {
+          result = await runInteractive(() => judge(now.key, now.model, recent))
+        } catch {
+          console.error('Conversation analysis unavailable')
+          continue
+        }
+        await query(
+          'insert into conversation_results(signature,result) values($1,$2) on conflict do nothing',
+          [sig, result],
+        )
+        invalidate()
+      }
+    } catch {
+      console.error('Conversation queue unavailable')
+    } finally {
+      running = false
+    }
+  }
+  async function route(path, get, body, res, reply) {
+    if (get && path === '/api/letters') {
+      const { threads, covers } = await catalogue()
+      return reply(200, {
+        covers,
+        threads: threads.map(({ id, verdict, group }) => ({
+          id,
+          verdict,
+          hint: calendarHint(group, verdict),
+          messages: group.map(
+            ({
+              id,
+              inbound,
+              sent,
+              stamp,
+              sender,
+              email,
+              to,
+              recipientName,
+              subject,
+              files,
+              photo,
+              runs,
+              limited,
+            }) => ({
+              id,
+              inbound,
+              sent,
+              stamp,
+              sender,
+              email,
+              to,
+              recipientName,
+              subject,
+              files,
+              photo,
+              limited,
+              links: runs.filter((x) => x.url).slice(0, 60),
+            }),
+          ),
+        })),
+      })
+    }
+    const detail = path.match(/^\/api\/letters\/(\d+)$/)
+    if (detail && get) {
+      const { threads } = await catalogue()
+      const thread = threads.find((t) => t.id === Number(detail[1]))
+      check(thread, 404)
+      return reply(
+        200,
+        thread.group.map(({ id, runs }) => ({ id, runs })),
+      )
+    }
+    const file = path.match(/^\/api\/files\/(\d+)\/(\d+)(\/preview)?$/)
+    const cover = path.match(/^\/api\/covers\/(\d+)$/)
+    function stream(bytes, mime, name) {
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; sandbox; frame-ancestors 'none'",
+      )
+      res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+      res.setHeader('Content-Type', mime || 'application/octet-stream')
+      res.setHeader(
+        'Content-Disposition',
+        mime ? 'inline' : "attachment; filename*=UTF-8''" + filename(name),
+      )
+      res.setHeader('Content-Length', bytes.length)
+      res.end(bytes)
+    }
+    if (get && file) {
+      const {
+        rows: [r],
+      } = await query(
+        "select f.bytes,l.data->'files'->($2::int) as info from mail_files f join letters l on f.letter=l.id where f.letter=$1 and f.part=$2",
+        [+file[1], +file[2]],
+      )
+      check(r && (!file[3] || r.info.image), 404)
+      return stream(r.bytes, file[3] ? r.info.image : null, r.info.name)
+    }
+    if (cover) {
+      const band = Number(cover[1])
+      if (get) {
+        const {
+          rows: [r],
+        } = await query('select bytes from covers where band=$1', [band])
+        check(r, 404)
+        return stream(r.bytes, imageInfo(r.bytes).image, 'Cover')
+      }
+      const {
+        rows: [existing],
+      } = await query(
+        "select 1 from bucko_workspace where state->'artists'->($1::int) is not null",
+        [band],
+      )
+      check(existing, 404)
+      if (body.reset) await query('delete from covers where band=$1', [band])
+      else {
+        const bytes = Buffer.from(body.source || '', 'base64')
+        check(bytes.length < 6 * 1024 * 1024 && imageInfo(bytes).image, 400)
+        await query(
+          'insert into covers(band,bytes) values($1,$2) on conflict(band) do update set bytes=$2,updated=now()',
+          [band, bytes],
+        )
+      }
+      invalidate()
+      return reply(200, { ok: true })
+    }
+    reply(404, {})
+  }
+  return {
+    save,
+    repair,
+    route,
+    processThreads,
+    invalidate,
+    get edition() {
+      return edition
+    },
+  }
+}

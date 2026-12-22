@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import type { Band } from './data'
+import { useCover } from './Correspondence'
 import { live } from './mode'
 export function Photo({ id }: { id: number }) {
+  const cover = useCover(id)
+  if (live && cover)
+    return <img className="photo bandPhoto" src={cover} alt="" loading="lazy" />
   if (live)
     return (
       <span
         className="photo livePhoto"
-        style={{ filter: 'hue-rotate(' + ((id * 47) % 360) + 'deg)' }}
+        style={{
+          filter: 'hue-rotate(' + ((id * 137 + 14) % 360) + 'deg)',
+          backgroundPosition:
+            ((id * 71) % 100) + '% ' + ((id * 31) % 100) + '%',
+          backgroundSize: 'auto, 175% 160%',
+        }}
       />
     )
   return (

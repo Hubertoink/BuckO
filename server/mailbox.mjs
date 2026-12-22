@@ -42,13 +42,22 @@ async function largeMail(client, uid, meta, decode) {
   }
   if (!msg.body)
     msg.body = '[Kein lesbarer Text · bitte Original im Postfach öffnen]'
+  msg.detail.runs = [{ text: msg.body }]
+  msg.detail.limited = true
   return msg
 }
 // High-water mark for new mail plus a descending UID cursor for historical mail.
 // Only advance cursors after the data is durably stored. Replays are deduplicated.
-export async function scanInbox(client, previous, decode, accept, checkpoint) {
+export async function scanInbox(
+  client,
+  previous,
+  decode,
+  accept,
+  checkpoint,
+  folder = 'INBOX',
+) {
   const started = Date.now()
-  const box = await client.mailboxOpen('INBOX', { readOnly: true })
+  const box = await client.mailboxOpen(folder, { readOnly: true })
   const validity = String(box.uidValidity)
   const high = Number(box.uidNext) - 1
   const same = previous?.validity === validity
@@ -94,7 +103,7 @@ export async function scanInbox(client, previous, decode, accept, checkpoint) {
       for (const uid of batch) {
         const meta = byId.get(uid)
         if (meta) {
-          const large = meta.size > 5 * 1024 * 1024
+          const large = meta.size > 32 * 1024 * 1024
           const row = await client.fetchOne(
             String(uid),
             large ? { headers: true, bodyStructure: true } : { source: true },

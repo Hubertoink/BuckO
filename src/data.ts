@@ -206,13 +206,26 @@ export const bands = info.map(
     history: [] as string[],
   }),
 )
-export type Band = (typeof bands)[number] & {
+export type Band = Omit<
+  (typeof bands)[number],
+  'city' | 'sender' | 'song' | 'body' | 'subject' | 'time'
+> & {
+  city: string
+  sender: string
+  song: string
+  body: string
+  subject: string
+  time: string
+  manual?: boolean
+  sourceThread?: number
   receivedId?: number
   receivedAt?: string
   source?: string
   category?: string
 }
 export type Slot = {
+  sourceThread?: number
+  sourceMail?: number
   id: string
   band: number
   date: string
