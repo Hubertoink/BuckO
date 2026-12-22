@@ -1,8 +1,42 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useLayoutEffect } from 'react'
 import { Popover } from '@mui/material'
 import { live } from './mode'
-import { Plus, Search, Send, Sparkles, Trash2, Users } from 'lucide-react'
+import DOMPurify from 'dompurify'
+import { useContacts } from './Contacts'
+import {
+  Bold,
+  Italic,
+  Underline,
+  List,
+  ListOrdered,
+  RemoveFormatting,
+  Plus,
+  Search,
+  Send,
+  Sparkles,
+  Trash2,
+  Users,
+} from 'lucide-react'
 import { pretty, useDB, type Draft, kinds } from './data'
+const safeHtml = (value: string) =>
+  DOMPurify.sanitize(value, {
+    ALLOWED_TAGS: [
+      'b',
+      'i',
+      'strong',
+      'em',
+      'u',
+      'ul',
+      'ol',
+      'li',
+      'div',
+      'br',
+      'p',
+    ],
+    ALLOWED_ATTR: [],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+  })
 export function Composer({
   draft,
   close,
@@ -20,27 +54,58 @@ export function Composer({
     [target, field] = useState<'to' | 'cc' | 'bcc'>('to')
   const [anchor, show] = useState<HTMLElement | null>(null)
   const [term, filter] = useState('')
-  const contacts = artists.filter(
-    (x, i) =>
-      x.email &&
-      artists.findIndex((a) => a.email === x.email) === i &&
+  const { contacts: all } = useContacts()
+  const [typing, complete] = useState(false),
+    [cursor, highlight] = useState(0)
+  const fragment = d[target].split(',').at(-1)?.trim() || ''
+  const contacts = all.filter(
+    (x) =>
       (x.name + ' ' + x.sender + ' ' + x.email)
         .toLowerCase()
-        .includes(term.toLowerCase()) &&
+        .includes((typing ? fragment : term).toLowerCase()) &&
       !d[target]
         .toLowerCase()
         .split(',')
         .some((s) => s.trim() === x.email.toLowerCase()),
   )
-  function choose(address: string) {
-    change({
-      [target]: [d[target].trim().replace(/,+$/, ''), address]
-        .filter(Boolean)
-        .join(', '),
-    })
+  function choose(address: string, replace = false) {
+    const parts = d[target].split(',').map((p) => p.trim())
+    if (replace || !parts.at(-1)?.includes('@')) parts.pop()
+    change({ [target]: [...parts, address].filter(Boolean).join(', ') })
     show(null)
+    complete(false)
   }
-  const input = useRef<HTMLTextAreaElement>(null)
+  const input = useRef<HTMLDivElement>(null)
+  const selection = useRef<Range | null>(null)
+  useLayoutEffect(() => {
+    const el = input.current!
+    if (draft.html) el.innerHTML = safeHtml(draft.html)
+    else el.textContent = draft.body
+  }, [draft.id])
+  function remember() {
+    const s = window.getSelection()
+    if (s?.rangeCount && input.current?.contains(s.anchorNode))
+      selection.current = s.getRangeAt(0).cloneRange()
+  }
+  function capture() {
+    const el = input.current!
+    change({ body: el.innerText, html: safeHtml(el.innerHTML) })
+    remember()
+  }
+  function format(cmd: string, value?: string) {
+    const el = input.current!,
+      s = window.getSelection()
+    el.focus()
+    if (
+      selection.current &&
+      el.contains(selection.current.commonAncestorContainer)
+    ) {
+      s?.removeAllRanges()
+      s?.addRange(selection.current)
+    }
+    document.execCommand(cmd, false, value)
+    capture()
+  }
   const b = artists[d.band]
   function change(p: Partial<Draft>) {
     const next = { ...d, ...p }
@@ -48,14 +113,8 @@ export function Composer({
     saveDraft(next)
   }
   function insert(text: string) {
-    const el = input.current!,
-      at = el.selectionStart
-    change({ body: d.body.slice(0, at) + text + d.body.slice(el.selectionEnd) })
+    format('insertText', text)
     toggle('')
-    requestAnimationFrame(() => {
-      el.focus()
-      el.setSelectionRange(at + text.length, at + text.length)
-    })
   }
   const suggestions = artists
     .flatMap((x) => [
@@ -144,11 +203,61 @@ export function Composer({
                 id={f}
                 type="email"
                 multiple
-                required={f === 'to'}
+                required={!live && f === 'to'}
+                autoComplete="off"
                 readOnly={d.sent}
                 value={d[f]}
-                onChange={(e) => change({ [f]: e.target.value })}
+                onChange={(e) => {
+                  change({ [f]: e.target.value })
+                  field(f)
+                  complete(true)
+                  highlight(0)
+                }}
+                onBlur={() => complete(false)}
+                onKeyDown={(e) => {
+                  if (!typing || target !== f || !fragment || !contacts.length)
+                    return
+                  if (e.key === 'Escape') {
+                    complete(false)
+                    e.stopPropagation()
+                  }
+                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    highlight((i) =>
+                      Math.max(
+                        0,
+                        Math.min(
+                          i + (e.key === 'ArrowDown' ? 1 : -1),
+                          Math.min(5, contacts.length - 1),
+                        ),
+                      ),
+                    )
+                  }
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    choose((contacts[cursor] || contacts[0]).email, true)
+                  }
+                }}
               />
+              {typing && target === f && fragment && contacts.length > 0 && (
+                <div className="autocomplete inserts" role="listbox">
+                  {contacts.slice(0, 6).map((x, i) => (
+                    <button
+                      type="button"
+                      key={x.email}
+                      role="option"
+                      aria-selected={cursor === i}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => choose(x.email, true)}
+                    >
+                      <strong>
+                        {x.sender} · {x.name}
+                      </strong>
+                      {x.email}
+                    </button>
+                  ))}
+                </div>
+              )}
               {!d.sent && (
                 <button
                   type="button"
@@ -243,21 +352,65 @@ export function Composer({
         <label htmlFor="subject">Betreff</label>
         <input
           id="subject"
-          required
+          required={!live}
           readOnly={d.sent}
           value={d.subject}
           onChange={(e) => change({ subject: e.target.value })}
         />
       </div>
-      <textarea
-        ref={input}
-        aria-label="Nachricht"
-        required
-        readOnly={d.sent}
-        value={d.body}
-        onChange={(e) => change({ body: e.target.value })}
-        placeholder="Nachricht schreiben …"
-      />
+      <div className="writeBox">
+        {!d.sent && (
+          <div
+            className="formatBar flex"
+            role="toolbar"
+            aria-label="Formatierung"
+          >
+            {(
+              [
+                ['bold', 'Fett', Bold],
+                ['italic', 'Kursiv', Italic],
+                ['underline', 'Unterstrichen', Underline],
+                ['insertUnorderedList', 'Aufzählung', List],
+                ['insertOrderedList', 'Nummerierung', ListOrdered],
+                ['removeFormat', 'Formatierung entfernen', RemoveFormatting],
+              ] as const
+            ).map(([cmd, title, Glyph]) => (
+              <button
+                type="button"
+                key={cmd}
+                className="icon"
+                title={title}
+                aria-label={title}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => format(cmd)}
+              >
+                <Glyph />
+              </button>
+            ))}
+          </div>
+        )}
+        <div
+          ref={input}
+          className="writeBody"
+          role="textbox"
+          aria-multiline
+          aria-label="Nachricht"
+          contentEditable={!d.sent}
+          onInput={capture}
+          onMouseUp={remember}
+          onKeyUp={remember}
+          onBlur={remember}
+          onDrop={(e) => e.preventDefault()}
+          onPaste={(e) => {
+            e.preventDefault()
+            document.execCommand(
+              'insertText',
+              false,
+              e.clipboardData.getData('text/plain'),
+            )
+          }}
+        />
+      </div>
       {!d.sent && (
         <>
           <div className="tools flex">

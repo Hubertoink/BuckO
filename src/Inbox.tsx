@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Genres } from './Genres'
 import { live } from './mode'
 import {
@@ -26,7 +26,17 @@ import {
   Undo2,
   Users,
 } from 'lucide-react'
-import { type Band, folders, pretty, useDB, type Draft, states } from './data'
+import { api, refresh, categories, useServer, type Entry } from './Workspace'
+import { ContactBook } from './Contacts'
+import {
+  emptyDraft,
+  type Band,
+  folders,
+  pretty,
+  useDB,
+  type Draft,
+  states,
+} from './data'
 import { Icon, Rating, Status, Tag, Menu, type Actions } from './shared'
 import { Photo, Player } from './Player'
 
@@ -268,6 +278,7 @@ function Letter({ b, a }: { b: Band; a: Actions }) {
 }
 
 export function Inbox({
+  incoming,
   review,
   count,
   context,
@@ -280,7 +291,8 @@ export function Inbox({
   back,
 }: {
   context: (id?: number) => void
-  review: () => void
+  incoming: (id: number) => void
+  review: (e?: Entry) => void
   count: number
   a: Actions
   id: number
@@ -294,37 +306,182 @@ export function Inbox({
   const [tab, setTab] = useState(0),
     [reverse, sort] = useState(false),
     [filter, setFilter] = useState(-1)
-  const items = artists.filter(
+  const config = useServer((s) => s.config)
+  const activity = useServer((s) => s.activity)
+  const [rows, setRows] = useState<Entry[]>([]),
+    [loadError, fail] = useState(false),
+    [limit, more] = useState(100),
+    [hasMore, setMore] = useState(false),
+    [category, choose] = useState(''),
+    [period, range] = useState('')
+  const initialId = useRef(id).current
+  const selectedId =
+    initialId < 0 &&
+    Number.isSafeInteger(-initialId) &&
+    initialId !== Number.MIN_SAFE_INTEGER
+      ? -initialId
+      : 0
+  useEffect(() => {
+    more(100)
+  }, [category, period, tab, folder, reverse])
+  useEffect(() => {
+    if (!live) return
+    if (config?.count === 0) {
+      setMore(false)
+      setRows([])
+      return
+    }
+    let current = true
+    async function readPages() {
+      const data: Entry[] = []
+      let page: Entry[] = []
+      for (let offset = 0; offset < limit && current; offset += 100) {
+        page = await api(
+          'review?' +
+            new URLSearchParams({
+              category,
+              period,
+              tab: String(tab),
+              asc: reverse ? '1' : '0',
+              offset: String(offset),
+            }),
+        )
+        data.push(...page)
+        if (page.length < 100) break
+      }
+      const extra =
+        selectedId &&
+        !data.some((r) => r.id === selectedId) &&
+        !category &&
+        !period &&
+        !tab
+          ? await api('review?one=' + selectedId)
+          : []
+      if (current) {
+        setRows([...data, ...extra])
+        setMore(page.length === 100 && data.length < count)
+        fail(false)
+      }
+    }
+    readPages().catch(() => {
+      if (current) fail(true)
+    })
+    return () => {
+      current = false
+    }
+  }, [
+    config?.version,
+    count,
+    limit,
+    category,
+    period,
+    tab,
+    reverse,
+    selectedId,
+  ])
+  async function flags(
+    row: Entry,
+    updates: { unread?: boolean; starred?: boolean },
+    action = 'flags',
+  ) {
+    try {
+      await api('review', { id: row.id, action, ...updates })
+      setRows((rs) =>
+        action === 'flags'
+          ? rs.map((x) => (x.id === row.id ? { ...x, ...updates } : x))
+          : rs.filter((x) => x.id !== row.id),
+      )
+      await refresh()
+    } catch {
+      a.toast('Änderung konnte nicht gespeichert werden.')
+    }
+  }
+  const queued = rows.map((row) => {
+    const time = new Date(row.message.received || row.received_at)
+    return {
+      id: -row.id,
+      receivedId: row.id,
+      receivedAt: row.received_at,
+      category: row.analysis.type,
+      star: row.starred,
+      unread: row.unread,
+      folder: 0,
+      status: 0,
+      name: row.analysis.band || row.message.sender,
+      subject: row.message.subject,
+      time: time.toLocaleDateString('de-DE', {
+        day: '2-digit',
+        month: '2-digit',
+      }),
+      row,
+    }
+  })
+  const older = (x: (typeof queued)[number] | Band) =>
+    'row' in x
+      ? !!x.row.historical
+      : !!x.receivedAt &&
+        Date.parse(x.receivedAt) < Date.now() - 30 * 86400000 &&
+        !x.dates.some((d) => d >= new Date().toISOString().slice(0, 10))
+  const items = [...artists, ...queued].filter(
     (x) =>
       x.folder === folder &&
+      (!category || x.category === category) &&
+      (!period || older(x) === (period === 'older')) &&
       (!tab || (tab === 1 ? x.unread : x.star)) &&
       (filter < 0 || filter === x.status),
   )
-  if (live ? !reverse : reverse) items.reverse()
-  const b = items.find((x) => x.id === id) ?? items[0] ?? artists[id]
-  id = b?.id ?? 0
-  const index = items.indexOf(b)
-  const read = (x: Band) => {
+  if (live)
+    items.sort(
+      (a, b) =>
+        Number(older(a)) - Number(older(b)) ||
+        (reverse ? -1 : 1) *
+          ((Date.parse(b.receivedAt || '') || 0) -
+            (Date.parse(a.receivedAt || '') || 0) ||
+            (b.receivedId || 0) - (a.receivedId || 0)),
+    )
+  else if (reverse) items.reverse()
+  const selected = items.find((x) => x.id === id) ?? items[0]
+  id = selected?.id ?? 0
+  const b = artists[id]
+  const entry = selected && 'row' in selected ? selected.row : undefined
+  useEffect(() => {
+    useServer.setState({ incoming: entry })
+    return () => useServer.setState({ incoming: undefined })
+  }, [entry])
+  const index = items.indexOf(selected)
+  const read = (x: (typeof items)[number]) => {
+    if ('row' in x) {
+      if (x.unread && tab !== 1) void flags(x.row, { unread: false })
+      incoming(x.id)
+      return
+    }
     if (x.unread && tab !== 1) patch(x.id, { unread: false })
     a.select(x.id)
   }
   const move = (f: number) => {
     patch(id, { folder: f })
     const next = items[index + 1] ?? items[index - 1]
-    if (next) a.select(next.id)
+    if (next) read(next)
     else back()
     a.toast('Verschoben in „' + folders[f] + '“')
   }
   const mail = folder === 1 || folder === 2
-  const active = !mail && items.length ? id : undefined
+  const active = !mail && items.length && b ? id : undefined
   useEffect(() => context(active), [active, context])
   const letters = drafts.filter((d) => d.sent === (folder === 2))
   const pick = (f: number) => {
     change(f)
     setTab(0)
+    choose('')
+    range('')
     setFilter(-1)
     back()
   }
+  const assigned = artists.filter((b) => !b.folder && b.category).length
+  const total = count + assigned
+  const analyzed =
+    (config?.classified || 0) +
+    artists.filter((b) => !b.folder && b.category && b.source === 'KI').length
   return (
     <div className={'inbox ' + (open && items.length ? 'reading' : '')}>
       <aside className="list">
@@ -338,15 +495,36 @@ export function Inbox({
             }
             items={folders.map((f, i) => [f, () => pick(i), folder === i])}
           />
-          <Icon label="Neue Nachricht" run={() => a.compose('new', id)}>
-            <SquarePen />
-          </Icon>
+          <div className="flex bookTools">
+            {live && (
+              <ContactBook
+                write={(email) => edit({ ...emptyDraft(), to: email })}
+              />
+            )}
+            <Icon label="Neue Nachricht" run={() => a.compose('new', id)}>
+              <SquarePen />
+            </Icon>
+          </div>
         </div>
         {live && (
-          <button onClick={review} className="reviewLink flex between">
-            Mail-Sichtung{' '}
+          <button onClick={() => review()} className="reviewLink flex between">
+            {activity?.busy ? 'Postfach abrufen …' : 'Mail-Sichtung'}
             <strong>
-              {count} offen <ChevronRight />
+              {config?.scan?.remaining && activity?.busy
+                ? config.scan.total -
+                  config.scan.remaining +
+                  ' / ' +
+                  config.scan.total
+                : config?.pending
+                  ? 'KI analysiert · ' + config.pending
+                  : config?.failed
+                    ? config.failed + ' KI-Fehler'
+                    : total
+                      ? analyzed
+                        ? 'KI fertig · ' + analyzed
+                        : total + ' im Eingang'
+                      : 'Import'}{' '}
+              <ChevronRight />
             </strong>
           </button>
         )}
@@ -374,7 +552,9 @@ export function Inbox({
             <Menu
               title={
                 <SlidersHorizontal
-                  className={filter >= 0 || reverse ? 'orange' : ''}
+                  className={
+                    filter >= 0 || reverse || category || period ? 'orange' : ''
+                  }
                 />
               }
               label="Filtern und sortieren"
@@ -383,15 +563,41 @@ export function Inbox({
                   reverse ? 'Neueste zuerst' : 'Älteste zuerst',
                   () => sort(!reverse),
                 ],
-                ['Alle Status', () => setFilter(-1), filter === -1],
+                [
+                  live ? 'Alle Filter entfernen' : 'Alle Status',
+                  () => {
+                    setFilter(-1)
+                    choose('')
+                    range('')
+                  },
+                  filter === -1 && !category && !period,
+                ],
+                ...(live && folder === 0
+                  ? Object.entries({
+                      ...categories,
+                      current: 'Aktuell',
+                      older: 'Früher',
+                    }).map(([k, label]): [string, () => void, boolean] => [
+                      label,
+                      () => {
+                        setFilter(-1)
+                        choose(k in categories ? k : '')
+                        range(k in categories ? '' : k)
+                        back()
+                      },
+                      k === category || k === period,
+                    ])
+                  : []),
                 ...states.map((s, i): [string, () => void, boolean] => [
                   s,
                   () => {
                     setFilter(i)
+                    choose('')
+                    range('')
                     const first =
                       items.find((x) => x.status === i) ??
                       artists.find((x) => x.folder === folder && x.status === i)
-                    if (first) a.select(first.id)
+                    if (first) read(first)
                     back()
                   },
                   filter === i,
@@ -400,7 +606,33 @@ export function Inbox({
             />
           </div>
         )}
-        <div className="rows">
+        {(category || period) && (
+          <button
+            className="activeType"
+            onClick={() => {
+              choose('')
+              range('')
+            }}
+          >
+            {categories[category] ||
+              (period === 'older' ? 'Früher' : 'Aktuell')}{' '}
+            ×
+          </button>
+        )}
+        <div
+          className="rows"
+          onScroll={(e) => {
+            const el = e.currentTarget
+            if (
+              folder === 0 &&
+              hasMore &&
+              el.scrollHeight - el.scrollTop - el.clientHeight < 240
+            ) {
+              setMore(false)
+              more(limit + 100)
+            }
+          }}
+        >
           {mail
             ? letters.map((d) => (
                 <button className="row" key={d.id} onClick={() => edit(d)}>
@@ -414,12 +646,22 @@ export function Inbox({
               ))
             : items.map((x) => (
                 <button
-                  className={'row ' + (id === x.id ? 'current' : '')}
+                  className={
+                    'row ' +
+                    (older(x) ? 'older ' : '') +
+                    (id === x.id ? 'current' : '')
+                  }
                   key={x.id}
                   onClick={() => read(x)}
                 >
                   <div className="thumb">
-                    <Photo id={x.id} />
+                    {'row' in x ? (
+                      <span className="avatar">
+                        {x.name.slice(0, 2).toUpperCase()}
+                      </span>
+                    ) : (
+                      <Photo id={x.id} />
+                    )}
                   </div>
                   <div className="summary">
                     <div className="flex">
@@ -427,16 +669,35 @@ export function Inbox({
                       {x.star && (
                         <Star className="orange" fill="currentColor" />
                       )}
-                      <small>{x.time}</small>
+                      <small>
+                        {older(x) ? 'Früher · ' : ''}
+                        {x.time}
+                      </small>
                     </div>
                     <p>{x.subject}</p>
                     <div className="flex between">
-                      <Tag value={x.status} />
+                      {x.category ? (
+                        <span className="kindBadge" data-kind={x.category}>
+                          {'row' in x && x.row.queued
+                            ? 'Analyse läuft …'
+                            : categories[x.category] || 'Sonstiges'}
+                        </span>
+                      ) : (
+                        <Tag value={x.status} />
+                      )}
                       {x.unread && <i className="unread" />}
                     </div>
                   </div>
                 </button>
               ))}
+          {folder === 0 && hasMore && (
+            <button className="btn full" onClick={() => more(limit + 100)}>
+              Weitere Nachrichten
+            </button>
+          )}
+          {loadError && (
+            <p role="alert">Nachrichten konnten nicht geladen werden.</p>
+          )}
           {!(mail ? letters : items).length && (
             <div className="empty">Keine Nachrichten</div>
           )}
@@ -444,14 +705,22 @@ export function Inbox({
       </aside>
       {mail || !items.length ? (
         <div className="empty wide">
-          {live && !artists.length && !mail ? (
+          {live && count > 0 && !mail ? (
+            tab || filter >= 0 || category || period || folder !== 0 ? (
+              'Keine passenden Nachrichten'
+            ) : loadError ? (
+              'Abruf fehlgeschlagen'
+            ) : (
+              'Nachrichten werden geladen …'
+            )
+          ) : live && !artists.length && !mail ? (
             <div className="onboard">
               <h1>Die erste Anfrage</h1>
               <p>
                 Verbinde dein IMAP-Postfach oder importiere eine EML-Datei.
                 Deine Mails bleiben im Original unverändert.
               </p>
-              <button className="btn primary" onClick={review}>
+              <button className="btn primary" onClick={() => review()}>
                 Mail-Sichtung öffnen
               </button>
             </div>
@@ -461,6 +730,25 @@ export function Inbox({
             'Keine Nachrichten in dieser Ansicht'
           )}
         </div>
+      ) : entry ? (
+        <Incoming
+          key={entry.id}
+          entry={entry}
+          back={back}
+          review={() => review(entry)}
+          flags={flags}
+          reply={() =>
+            edit({
+              ...emptyDraft(),
+              to: entry.message.email,
+              subject: 'Re: ' + entry.message.subject.replace(/^Re: /i, ''),
+            })
+          }
+          prev={index > 0 ? () => read(items[index - 1]) : undefined}
+          next={
+            index < items.length - 1 ? () => read(items[index + 1]) : undefined
+          }
+        />
       ) : (
         <>
           <main className="reader">
@@ -551,5 +839,170 @@ export function Inbox({
         </>
       )}
     </div>
+  )
+}
+
+function Incoming({
+  entry,
+  back,
+  review,
+  reply,
+  prev,
+  next,
+  flags,
+}: {
+  entry: Entry
+  back: () => void
+  review: () => void
+  reply: () => void
+  prev?: () => void
+  next?: () => void
+  flags: (
+    row: Entry,
+    updates: { unread?: boolean; starred?: boolean },
+    action?: string,
+  ) => Promise<void>
+}) {
+  const { message: m, analysis: a } = entry
+  const { artists, events } = useDB()
+  const candidates = artists.filter(
+    (x) => x.email && x.email.toLowerCase() === m.email.toLowerCase(),
+  )
+  const matches = events.filter(
+    (e) =>
+      e.kind > 0 &&
+      a.dates.includes(e.date) &&
+      candidates.some((x) => x.id === e.band) &&
+      (!a.band || artists[e.band].name.toLowerCase() === a.band.toLowerCase()),
+  )
+  const related = matches.length === 1 ? matches[0] : undefined
+  const reason = entry.queued
+    ? 'KI analysiert …'
+    : a.failed
+      ? 'KI-Fehler · vorläufig'
+      : a.source
+  return (
+    <>
+      <main className="reader">
+        <div className="toolbar flex">
+          <button className="icon mobile" aria-label="Zurück" onClick={back}>
+            <ArrowLeft />
+          </button>
+          <span className="kindBadge" data-kind={a.type}>
+            {categories[a.type]}
+          </span>
+          <span className="grow" />
+          <div className="mailTools flex">
+            <Icon
+              label={entry.starred ? 'Markierung entfernen' : 'Markieren'}
+              run={() => flags(entry, { starred: !entry.starred })}
+            >
+              <Star fill={entry.starred ? 'currentColor' : 'none'} />
+            </Icon>
+            <Icon label="Ablegen" run={() => flags(entry, {}, 'archived')}>
+              <Archive />
+            </Icon>
+            <Icon
+              label={
+                entry.unread
+                  ? 'Als gelesen markieren'
+                  : 'Als ungelesen markieren'
+              }
+              run={() => flags(entry, { unread: !entry.unread })}
+            >
+              {entry.unread ? <MailOpen /> : <Mail />}
+            </Icon>
+          </div>
+          <button
+            className="icon"
+            aria-label="Vorherige Nachricht"
+            disabled={!prev}
+            onClick={prev}
+          >
+            <ChevronLeft />
+          </button>
+          <button
+            className="icon"
+            aria-label="Nächste Nachricht"
+            disabled={!next}
+            onClick={next}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+        <div className="letterScroll">
+          <div className="letter enter inbound">
+            <h1>{m.subject}</h1>
+            <div className="flex sender">
+              <span className="avatar">
+                {m.sender.slice(0, 2).toUpperCase()}
+              </span>
+              <div className="senderName">
+                <strong>{m.sender}</strong>
+                <br />
+                <span>{m.email}</span>
+              </div>
+              <span className="when">
+                {new Date(m.received || entry.received_at).toLocaleString(
+                  'de-DE',
+                  { dateStyle: 'medium', timeStyle: 'short' },
+                )}
+              </span>
+            </div>
+            <div className="compactAnalysis">
+              <button onClick={review}>
+                {reason} · {a.band || 'Zuordnen'} <ChevronRight />
+              </button>
+            </div>
+            <p className="mailbody">{m.body}</p>
+            <div className="actions flex">
+              <button className="btn" onClick={reply}>
+                <Reply />
+                Antworten
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+      <aside className="inspector">
+        <div className="inside assistantSummary">
+          <div className="flex">
+            <Sparkles /> {reason}
+          </div>
+          <h3>{categories[a.type]}</h3>
+          {entry.historical && <p>Früher · Nach Datum zurückgestellt</p>}
+          {a.band && <b>{a.band}</b>}
+          <p>
+            {[a.city, ...a.genres, a.support ? 'Support' : '']
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          {a.evidence && <blockquote>{a.evidence}</blockquote>}
+          {a.dates.map((date) => (
+            <div key={date} className="matchedDate">
+              <CalendarDays />
+              {pretty(date)}
+            </div>
+          ))}
+          {related ? (
+            <p>
+              Absender und Datum passen zu {artists[related.band].name} ·{' '}
+              {related.kind === 2 ? 'bereits bestätigt' : 'vorgemerkt'}.
+            </p>
+          ) : (
+            a.type === 'confirmation' && (
+              <p>Kein eindeutiger Kalendereintrag zu dieser Zusage.</p>
+            )
+          )}
+          {['confirmation', 'cancellation'].includes(a.type) && (
+            <p>Der Kalender bleibt unverändert.</p>
+          )}
+          <button className="btn full" onClick={review}>
+            {a.type === 'booking' ? 'Anfrage zuordnen' : 'Zuordnung öffnen'}
+            <ChevronRight />
+          </button>
+        </div>
+      </aside>
+    </>
   )
 }

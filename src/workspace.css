@@ -207,3 +207,298 @@
 .onboard .btn {
   margin: auto;
 }
+
+.signin .remember {
+  margin: 20px 0 0;
+  font-size: 13px;
+  font-weight: 450;
+}
+.signin .form .remember input {
+  height: 16px;
+  width: 16px;
+}
+.keyDot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: #ff9588;
+  border-radius: 50%;
+  margin-left: 7px;
+}
+.keyDot.ok,
+.keyDot.verified {
+  background: #75e8ab;
+  box-shadow: 0 0 8px #74edaf66;
+}
+.keyDot.checking {
+  background: #cbbaff;
+}
+.checkKey {
+  font-size: 12px;
+  color: #c7c5ce;
+  line-height: 1.55;
+}
+.checkKey button {
+  color: var(--accent);
+  text-decoration: underline;
+  margin-left: 6px;
+}
+.chatLaunch.processing {
+  position: relative;
+  animation: think 1.65s ease-in-out infinite;
+}
+@keyframes think {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 #cbb3ff44,
+      0 0 16px #9576ff33;
+  }
+  60% {
+    box-shadow:
+      0 0 0 9px #cbb3ff09,
+      0 0 29px #bd94ff66;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chatLaunch.processing {
+    animation: none;
+  }
+}
+.aiLive {
+  position: absolute;
+  right: calc(100% + 15px);
+  background: #201c2b;
+  color: #e5d7ff;
+  font-size: 12px;
+  padding: 8px 11px;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+.bookTools {
+  gap: 7px;
+}
+.bookTools .icon:first-child svg {
+  width: 18px;
+}
+.book form {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.bookRow {
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding: 11px 0;
+  font-size: 12px;
+  color: var(--mute);
+}
+.bookRow button:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  text-align: left;
+}
+.bookRow b {
+  font-size: 14px;
+  color: var(--ink);
+}
+.bookRow .icon {
+  width: 26px;
+  height: 26px;
+}
+.field {
+  position: relative;
+}
+.autocomplete.inserts {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  box-shadow: 0 8px 36px #0009;
+  background: #222128;
+  border: 1px solid #ffffff20;
+  margin: 0;
+  padding: 5px;
+  max-height: min(350px, 37vh);
+}
+.autocomplete.inserts button {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.autocomplete [aria-selected='true'] {
+  background: #ffffff10;
+}
+.writeBox {
+  margin: 18px 0 12px;
+  border: 1px solid #ffffff1a;
+  border-radius: 5px;
+  background: #111115;
+}
+.writeBox:focus-within {
+  border-color: #c3a9ff88;
+}
+.writeBody {
+  resize: vertical;
+  overflow: auto;
+  min-height: 80px;
+  height: clamp(116px, 23vh, 320px);
+  padding: 12px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  outline: none;
+  font-size: 14px;
+}
+.writeBody:empty:before {
+  content: 'Nachricht schreiben …';
+  color: #88858f;
+  pointer-events: none;
+}
+.writeBody ul,
+.writeBody ol {
+  margin: 0;
+  padding-left: 22px;
+}
+.writeBody ul {
+  list-style: disc;
+}
+.writeBody ol {
+  list-style: decimal;
+}
+.formatBar {
+  background: #ffffff04;
+  border-bottom: 1px solid #ffffff10;
+  padding: 4px;
+  gap: 1px;
+}
+.formatBar .icon {
+  color: #ccc8d5;
+  width: 34px;
+  height: 32px;
+}
+.formatBar .icon svg {
+  width: 16px;
+  height: 16px;
+}
+.formatBar button:is(:nth-child(4), :nth-child(6)) {
+  margin-left: 12px;
+}
+.kindBadge {
+  font-size: 12px;
+  line-height: 18px;
+  color: #b4b1bf;
+  font-weight: 550;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.kindBadge:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.kindBadge[data-kind='confirmation'] {
+  color: #8ce4bb;
+}
+.kindBadge[data-kind='booking'] {
+  color: #c6a9ff;
+}
+.kindBadge[data-kind='reply'] {
+  color: #8cc9ff;
+}
+.kindBadge[data-kind='cancellation'],
+.kindBadge[data-kind='spam'] {
+  color: #f9a698;
+}
+.thumb .avatar {
+  width: 100%;
+  height: 100%;
+  font-size: 14px;
+  font-weight: 760;
+}
+.inbound h1,
+.inbound .senderName,
+.assistantSummary {
+  overflow-wrap: anywhere;
+}
+.inbound .senderName {
+  min-width: 0;
+}
+.inbound .senderName span {
+  font-size: 13px;
+}
+.inbound .when {
+  flex-shrink: 0;
+}
+.assistantSummary {
+  line-height: 1.55;
+  color: #c6c2ce;
+}
+.assistantSummary > .flex,
+.matchedDate {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--accent);
+  font-size: 13px;
+}
+.assistantSummary h3 {
+  margin: 22px 0 12px;
+  font-size: 23px;
+  color: var(--ink);
+}
+.assistantSummary p {
+  font-size: 14px;
+  margin: 6px 0;
+}
+.assistantSummary blockquote {
+  margin: 20px 0;
+  padding: 0 0 0 14px;
+  border-left: 2px solid #aa91ed;
+  font-size: 14px;
+  white-space: pre-line;
+}
+.matchedDate {
+  margin: 12px 0;
+}
+.assistantSummary .btn {
+  margin-top: 24px;
+}
+.compactAnalysis {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .compactAnalysis {
+    display: block;
+    color: var(--accent);
+    font-size: 13px;
+    margin: 0 0 22px;
+  }
+  .inbound .sender {
+    flex-wrap: wrap;
+  }
+}
+
+.tabs .options {
+  max-height: min(480px, 52vh);
+  overflow-y: auto;
+}
+.row.older:not(.current) .summary strong,
+.row.older small {
+  color: #aba7b6;
+}
+.activeType {
+  display: block;
+  color: var(--accent);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  text-align: left;
+  background: #c5abff0b;
+  padding: 9px var(--edge);
+}

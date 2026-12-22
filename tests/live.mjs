@@ -56,6 +56,9 @@ try {
     await p.evaluate(() => localStorage.getItem('bucko.study.1')),
     null,
   )
+  await p.route('**/api/check-key', (r) =>
+    r.fulfill({ json: { status: 'ok' } }),
+  )
   await click('Einstellungen')
   await p.locator('input[placeholder="Optional"]').fill('test-key-only')
   await click('Einstellungen speichern')
@@ -76,13 +79,11 @@ try {
     'From: Emilia <emilia@example.org>\r\nTo: venue@example.org\r\nSubject: Booking: Aster\r\nMessage-ID: <' +
     id +
     '@example.org>\r\n\r\nWir sind Aster aus Hamburg. Wir spielen Indie Rock am 2027-10-28.'
-  await p
-    .locator('.import input')
-    .setInputFiles({
-      name: 'mail.eml',
-      mimeType: 'message/rfc822',
-      buffer: Buffer.from(mail),
-    })
+  await p.locator('.import input').setInputFiles({
+    name: 'mail.eml',
+    mimeType: 'message/rfc822',
+    buffer: Buffer.from(mail),
+  })
   await p.locator('.reviewRow').first().click()
   await shot('review')
   assert.equal(await p.getByLabel('Bandname').inputValue(), 'Aster')

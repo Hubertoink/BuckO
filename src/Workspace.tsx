@@ -13,7 +13,23 @@ import {
 } from 'lucide-react'
 import './workspace.css'
 
+export type Activity = {
+  current: number
+  working: boolean
+  interactive: number
+  busy: boolean
+}
 type Config = {
+  activity: Activity
+  version: number
+  pending: number
+  classified: number
+  failed: number
+  unread: number
+  model: string
+  models: string[]
+  sentStatus?: string
+  scan?: { remaining: number; total: number }
   configured: boolean
   username: string
   user: string
@@ -26,9 +42,13 @@ type Config = {
   checked: string
   error: boolean
 }
-const useServer = create<{ config?: Config; error: string; saving: boolean }>(
-  () => ({ error: '', saving: false }),
-)
+export const useServer = create<{
+  config?: Config
+  activity?: Activity
+  incoming?: Entry
+  error: string
+  saving: boolean
+}>(() => ({ error: '', saving: false }))
 export const useCount = () => useServer((s) => s.config?.count ?? 0)
 let rev = -1,
   dirty = false,
@@ -37,7 +57,7 @@ let rev = -1,
   conflict = false,
   applying = false
 let timeout = 0
-async function api(path: string, body?: unknown) {
+export async function api(path: string, body?: unknown) {
   const r = await fetch(
     '/api/' + path,
     body
@@ -61,10 +81,10 @@ const message = (e: unknown) =>
     ? 'Änderung kollidiert mit einer anderen Sitzung. Bitte erneut prüfen.'
     : 'Vorgang fehlgeschlagen. Prüfe Verbindung und Zugangsdaten.'
 function applyConfig(config: Config) {
-  useServer.setState({ config })
+  useServer.setState({ config, activity: config.activity })
   useAI.setState({ online: config.configured, demo: false })
 }
-async function refresh() {
+export async function refresh() {
   if (loading || dirty || writing || conflict) return
   loading = true
   const before = rev
@@ -129,8 +149,10 @@ if (live) {
 }
 export function Workspace({ children }: { children: ReactNode }) {
   const { config, error, saving } = useServer()
+  const [ready, finish] = useState(!live)
   const [login, set] = useState(''),
     [pass, pw] = useState(''),
+    [remember, keep] = useState(true),
     [msg, notify] = useState(''),
     [start, boot] = useState(live)
   useEffect(() => {
@@ -138,16 +160,50 @@ export function Workspace({ children }: { children: ReactNode }) {
     api('session')
       .then((r) => (r.active ? refresh() : null))
       .catch(() => notify('Server nicht erreichbar'))
-      .finally(() => boot(false))
+      .finally(() => {
+        boot(false)
+        finish(true)
+      })
     const poll = window.setInterval(() => {
       if (rev >= 0) {
         if (dirty) void save()
         else void refresh()
       }
     }, 5000)
-    return () => clearInterval(poll)
+    let checking = false
+    const monitor = window.setInterval(async () => {
+      if (rev < 0 || checking || document.hidden) return
+      checking = true
+      try {
+        const data = await api('activity')
+        const s = useServer.getState()
+        if (data.version !== s.config?.version) await refresh()
+        else if (
+          data.current !== s.activity?.current ||
+          data.interactive !== s.activity?.interactive ||
+          data.busy !== s.activity?.busy ||
+          data.working !== s.activity?.working
+        )
+          useServer.setState({ activity: data })
+      } catch {
+      } finally {
+        checking = false
+      }
+    }, 1600)
+    return () => {
+      clearInterval(poll)
+      clearInterval(monitor)
+    }
   }, [])
   if (!live) return children
+  if (!ready)
+    return (
+      <main className="signin">
+        <div className="brand">
+          <Logowave /> BUCKO
+        </div>
+      </main>
+    )
   if (!config)
     return (
       <main className="signin">
@@ -159,7 +215,11 @@ export function Workspace({ children }: { children: ReactNode }) {
             boot(true)
             notify('')
             try {
-              await api('login', { user: login.trim(), password: pass })
+              await api('login', {
+                user: login.trim(),
+                password: pass,
+                remember,
+              })
               pw('')
               await refresh()
             } catch (e) {
@@ -197,6 +257,14 @@ export function Workspace({ children }: { children: ReactNode }) {
               value={pass}
               onChange={(e) => pw(e.target.value)}
             />
+          </label>
+          <label className="demoToggle remember">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => keep(e.target.checked)}
+            />
+            Auf diesem Gerät angemeldet bleiben
           </label>
           {(msg || error) && <p role="alert">{msg || error}</p>}
           <button disabled={start} className="btn primary full">
@@ -243,6 +311,44 @@ export function Preferences() {
     [auto, enable] = useState(c.autoBand)
   const [msg, note] = useState(''),
     [pending, wait] = useState(false)
+  const [model, chooseModel] = useState(c.model)
+  const [status, indicate] = useState(''),
+    [attempt, retry] = useState(0)
+  useEffect(() => {
+    if (!key.trim() && !c.configured) {
+      indicate('')
+      return
+    }
+    let current = true
+    indicate('checking')
+    const timer = setTimeout(
+      () => {
+        api('check-key', { key: key.trim(), model, test: attempt > 0 })
+          .then((r) => {
+            if (current) indicate(r.status)
+          })
+          .catch(() => {
+            if (current) indicate('offline')
+          })
+      },
+      attempt ? 0 : 700,
+    )
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [key, c.configured, model, attempt])
+  const hints: Record<string, string> = {
+    checking: 'Verbindung wird geprüft …',
+    ok: 'API erreichbar · Modell verfügbar',
+    verified: 'Testanalyse erfolgreich',
+    generation:
+      'Modell gefunden, Analyse fehlgeschlagen. Prüfe Kontingent und Berechtigungen.',
+    key: 'API-Key ungültig',
+    access: 'Kein Zugriff auf dieses Modell',
+    limit: 'API-Limit erreicht',
+    offline: 'OpenAI nicht erreichbar',
+  }
   async function savePrefs(removeKey = false, disconnect = false) {
     if (
       !disconnect &&
@@ -256,6 +362,7 @@ export function Preferences() {
     wait(true)
     try {
       const next = await api('settings', {
+        model,
         removeKey,
         disconnect,
         key,
@@ -265,6 +372,7 @@ export function Preferences() {
       })
       applyConfig(next)
       pw('')
+      retry(0)
       apiKey('')
       server(next.host)
       account(next.user)
@@ -293,8 +401,15 @@ export function Preferences() {
     <div className="prefs">
       <h3>Posteingang · IMAP</h3>
       <p>
-        Nur lesend über TLS auf Port 993. Zum Start werden die neuesten 20
-        E-Mails eingelesen, danach alle fünf Minuten neue Nachrichten.
+        Nur lesend über TLS auf Port 993. Bucko lädt den gesamten Posteingang ab
+        der neuesten Nachricht. Neue Mails werden alle fünf Minuten abgerufen.
+        {c.scan?.total != null && (
+          <>
+            <br />
+            {c.scan.total - c.scan.remaining} von {c.scan.total} Nachrichten
+            eingelesen
+          </>
+        )}
       </p>
       <label>
         Server
@@ -346,17 +461,53 @@ export function Preferences() {
             >
               Jetzt abrufen
             </button>
-            <button onClick={() => savePrefs(false, true)}>Trennen</button>
+            <button disabled={c.busy} onClick={() => savePrefs(false, true)}>
+              Trennen
+            </button>
           </div>
         </>
       )}
+      {c.mail && (
+        <p>
+          {c.sentStatus === 'ok'
+            ? 'Kontakte aus „Gesendet“ synchronisiert.'
+            : c.sentStatus === 'missing'
+              ? 'Kein Ordner für gesendete Nachrichten gefunden.'
+              : c.sentStatus === 'error'
+                ? 'Empfänger konnten nicht abgerufen werden.'
+                : ''}
+        </p>
+      )}
       <h3>KI & Routinen</h3>
+      <label>
+        Modell
+        <select
+          value={model}
+          onChange={(e) => {
+            retry(0)
+            chooseModel(e.target.value)
+          }}
+        >
+          {c.models.map((m) => (
+            <option key={m} value={m}>
+              {(
+                {
+                  'gpt-6.2-sol': 'GPT-6.2 Sol',
+                  'gpt-6.3-astra': 'GPT-6.3 Astra',
+                  'gpt-5.4-mini': 'GPT-5.4 mini',
+                } as Record<string, string>
+              )[m] || m}
+            </option>
+          ))}
+        </select>
+      </label>
       <p>
         API-Key und IMAP-Zugang werden verschlüsselt auf dem Server gespeichert.
         Die KI organisiert nur und schreibt keine E-Mails.
       </p>
       <label>
-        OpenAI API-Key
+        OpenAI API-Key{' '}
+        {status && <i aria-hidden className={'keyDot ' + status} />}
         <input
           type="password"
           autoComplete="new-password"
@@ -364,9 +515,26 @@ export function Preferences() {
             c.configured ? 'Gespeichert · zum Ersetzen eingeben' : 'Optional'
           }
           value={key}
-          onChange={(e) => apiKey(e.target.value)}
+          onChange={(e) => {
+            retry(0)
+            apiKey(e.target.value)
+          }}
         />
       </label>
+      {status && (
+        <div className="checkKey" role="status">
+          {hints[status]}{' '}
+          {status !== 'checking' && (
+            <button
+              type="button"
+              title="Kurzer kostenpflichtiger Test ohne persönliche Daten"
+              onClick={() => retry((n) => n + 1)}
+            >
+              Testanalyse
+            </button>
+          )}
+        </div>
+      )}
       {c.configured && (
         <button className="danger" onClick={() => savePrefs(true)}>
           API-Key entfernen
@@ -383,7 +551,9 @@ export function Preferences() {
       </label>
       <p>
         Sendet Betreff und bis zu 12.000 Zeichen Mailtext pro Nachricht an
-        OpenAI. Es können API-Kosten entstehen.
+        OpenAI. Beim Erstimport werden die letzten 30 Tage und ältere Mails mit
+        lokal erkanntem Zukunftstermin analysiert. Es können API-Kosten
+        entstehen.
       </p>
       <label className="demoToggle">
         <input
@@ -401,7 +571,11 @@ export function Preferences() {
       {msg && <p role="status">{msg}</p>}
       <button
         className="btn primary full"
-        disabled={pending || c.busy}
+        disabled={
+          pending ||
+          (c.busy && !!pass) ||
+          (!!key.trim() && !['ok', 'verified'].includes(status))
+        }
         onClick={() => savePrefs()}
       >
         Einstellungen speichern
@@ -413,13 +587,33 @@ export function Preferences() {
     </div>
   )
 }
-type Entry = {
+export const categories: Record<string, string> = {
+  booking: 'Anfrage',
+  reply: 'Rückmeldung',
+  confirmation: 'Terminbestätigung',
+  cancellation: 'Absage',
+  spam: 'Spamverdacht',
+  other: 'Sonstiges',
+}
+export type Entry = {
+  historical?: boolean
+  unread: boolean
+  starred: boolean
+  queued: boolean
+  received_at: string
   id: number
-  message: { subject: string; sender: string; body: string; email: string }
+  message: {
+    received: string
+    subject: string
+    sender: string
+    body: string
+    email: string
+  }
   analysis: {
     band: string
     city: string
     type: string
+    model?: string
     source: string
     genres: string[]
     dates: string[]
@@ -429,17 +623,19 @@ type Entry = {
   }
 }
 export function Review({
+  initial,
   close,
   settings,
 }: {
   close: () => void
+  initial?: Entry
   settings: () => void
 }) {
   const [rows, set] = useState<Entry[]>([]),
-    [item, select] = useState<Entry | null>(null),
+    [item, select] = useState<Entry | null>(initial ?? null),
     [archived, archive] = useState(false)
-  const [name, band] = useState(''),
-    [city, town] = useState(''),
+  const [name, band] = useState(initial?.analysis.band || ''),
+    [city, town] = useState(initial?.analysis.city || ''),
     [msg, note] = useState(''),
     [pending, wait] = useState(false)
   const c = useServer((s) => s.config)!
@@ -449,7 +645,7 @@ export function Review({
       .catch((e) => note(message(e)))
   useEffect(() => {
     void load()
-  }, [archived, c.count])
+  }, [archived, c.version])
   function pick(row: Entry) {
     select(row)
     band(row.analysis.band)
@@ -508,12 +704,7 @@ export function Review({
           </p>
           <div className="raw">{item.message.body}</div>
           <p>
-            {item.analysis.source} ·{' '}
-            {item.analysis.type === 'spam'
-              ? 'Spamverdacht'
-              : item.analysis.type === 'booking'
-                ? 'Booking-Anfrage'
-                : 'Sonstige'}{' '}
+            {item.analysis.source} · {categories[item.analysis.type]}{' '}
             {item.analysis.support ? '· Support' : ''}
           </p>
           <p>{[...item.analysis.genres, ...item.analysis.dates].join(' · ')}</p>
@@ -554,21 +745,16 @@ export function Review({
                   Ablegen
                 </button>
               </div>
-              {c.configured && (
-                <button
-                  disabled={pending}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        'Betreff und Mailtext an OpenAI zur Analyse senden?',
-                      )
-                    )
-                      void action('analyze')
-                  }}
-                >
-                  Mit KI analysieren
-                </button>
-              )}
+              {c.configured &&
+                !item.queued &&
+                (item.analysis.failed || item.analysis.source !== 'KI') && (
+                  <button
+                    disabled={pending}
+                    onClick={() => void action('analyze')}
+                  >
+                    Mit KI analysieren · Text an OpenAI senden
+                  </button>
+                )}
             </>
           )}
         </>
@@ -598,9 +784,24 @@ export function Review({
             {archived ? 'Offene Mails' : 'Abgelegte Mails'} anzeigen
           </button>
           <p>
-            {archived ? 'Abgelegt' : 'Zur Prüfung'} · {rows.length}{' '}
-            {c.autoAI && '· Automatische KI-Analyse aktiv'}
+            {archived ? 'Abgelegt' : 'Ohne Bandzuordnung'} · {rows.length}{' '}
+            {!archived &&
+              (c.pending
+                ? '· KI analysiert noch ' + c.pending
+                : '· ' + c.classified + ' mit KI eingeordnet')}
           </p>
+          {!archived && c.failed > 0 && c.autoAI && (
+            <button
+              disabled={!!c.pending}
+              onClick={() =>
+                api('reclassify', {})
+                  .then(refresh)
+                  .catch((e) => note(message(e)))
+              }
+            >
+              {c.failed} fehlgeschlagen · Erneut analysieren
+            </button>
+          )}
           {rows.map((x) => (
             <button
               className="reviewRow flex"
@@ -612,9 +813,7 @@ export function Review({
                 <strong>{x.message.subject}</strong>
                 <br />
                 {x.message.sender} ·{' '}
-                {x.analysis.type === 'spam'
-                  ? 'Spamverdacht'
-                  : x.analysis.band || 'Prüfen'}
+                {x.queued ? 'Analyse läuft' : categories[x.analysis.type]}
               </span>
               <ChevronRight />
             </button>

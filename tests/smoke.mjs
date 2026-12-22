@@ -54,7 +54,7 @@ try {
   await p.locator('.listtitle .menu>button').click()
   await click('Entwürfe')
   await p.locator('.row').first().click()
-  assert.match(await p.locator('.composer textarea').inputValue(), /Blue Hours/)
+  assert.match(await p.locator('.writeBody').innerText(), /Blue Hours/)
   await click('Versand simulieren')
   await p.locator('.dialog').waitFor({ state: 'detached' })
   assert.ok((await db()).drafts[0].sent)

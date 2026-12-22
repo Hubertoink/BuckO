@@ -2,13 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Minus, Sparkles, Trash2, Plus } from 'lucide-react'
 import { ask, type Turn, useAI } from './assistant'
 import { useDB } from './data'
+import { useServer, categories } from './Workspace'
 import { live } from './mode'
 export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
+  const active = useServer(
+    (s) => !!(s.activity?.current || s.activity?.interactive),
+  )
+  const pendingCount = useServer((s) => s.config?.pending || 0)
   const { online, demo } = useAI()
   const [open, toggle] = useState(false)
   const { artists, patch } = useDB()
   const b = band === undefined ? undefined : artists[band]
-  const id = b?.id ?? -1
+  const incoming = useServer((s) => s.incoming)
+  const id = b?.id ?? (incoming ? -incoming.id - 1 : -1)
   const [chats, set] = useState<Record<number, Turn[]>>({})
   const [inputs, edit] = useState<Record<number, string>>({})
   const [pending, busy] = useState<{ id: number; text: string } | null>(null)
@@ -30,6 +36,10 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
   useEffect(() => {
     if (open && !hidden) input.current?.focus()
   }, [open, hidden])
+  const processing = !!(pending || active || pendingCount)
+  const progress = pendingCount
+    ? 'KI analysiert · ' + pendingCount + ' verbleibend'
+    : 'KI arbeitet …'
   if ((!online && !demo) || hidden) return null
   async function send(question: string) {
     if (!question.trim() || pending) return
@@ -37,7 +47,35 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
     fail(null)
     edit((prev) => ({ ...prev, [id]: '' }))
     try {
-      const answer = await ask(question, b, turns)
+      // Imported messages already have an analysis. Reuse it for common questions.
+      const a = incoming?.analysis
+      const answer =
+        incoming && a
+          ? {
+              genres: [],
+              text: /schreib|entwurf|draft|verfass|formulier/i.test(question)
+                ? 'Ich organisiere Anfragen und schreibe keine E-Mails.'
+                : /genre|stil/i.test(question)
+                  ? a.genres.join(', ') || 'Kein Genre eindeutig belegt.'
+                  : /termin|wann|datum/i.test(question)
+                    ? a.dates.join(', ') ||
+                      'Keine konkreten Termine mit Jahresangabe.'
+                    : /spam/i.test(question)
+                      ? a.type === 'spam'
+                        ? 'Spamverdacht'
+                        : 'Kein eindeutiger Spamverdacht.'
+                      : [
+                          categories[a.type],
+                          a.band,
+                          a.city,
+                          a.genres.join(', '),
+                          a.dates.join(', '),
+                          a.evidence,
+                        ]
+                          .filter(Boolean)
+                          .join('\n'),
+            }
+          : await ask(question, b, turns)
       set((prev) => ({ ...prev, [id]: [...turns, { question, answer }] }))
     } catch {
       fail(id)
@@ -104,7 +142,9 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
             }}
           >
             <Sparkles />
-            <strong>Bucko {online ? 'KI' : 'Demo'}</strong>
+            <strong>
+              {processing ? progress : 'Bucko ' + (online ? 'KI' : 'Demo')}
+            </strong>
             <span className="grow" />
             <button
               className="icon"
@@ -123,7 +163,9 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
             </button>
           </div>
           <div className="chatContext">
-            {b ? b.name + ' · ' + b.subject : 'Konzertkalender'}
+            {b
+              ? b.name + ' · ' + b.subject
+              : incoming?.message.subject || 'Konzertkalender'}
           </div>
           <div className="chatList" ref={list} aria-live="polite">
             {!turns.length && !pending && (
@@ -131,9 +173,11 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                 <h3>
                   {b
                     ? 'Was möchtest du über ' + b.name + ' wissen?'
-                    : 'Wie kann ich bei der Planung helfen?'}
+                    : incoming
+                      ? 'Was möchtest du zur Mail wissen?'
+                      : 'Wie kann ich bei der Planung helfen?'}
                 </h3>
-                {(b
+                {(b || incoming
                   ? [
                       'Mail zusammenfassen',
                       'Genres erkennen',
@@ -151,7 +195,9 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                     ? live
                       ? b
                         ? 'Zur Analyse gehen deine Frage, der Betreff und bis zu 12.000 Zeichen Mailtext an OpenAI.'
-                        : 'Kalenderdaten werden lokal angezeigt.'
+                        : incoming
+                          ? 'Verwendet die vorhandene Einordnung.'
+                          : 'Kalenderdaten werden lokal angezeigt.'
                       : 'Beim Senden gehen deine Frage, der Chatverlauf und ' +
                         (b
                           ? 'die angezeigte Mail mit Booking-Daten'
@@ -233,12 +279,17 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
         </div>
       ) : (
         <button
-          className="chatLaunch"
-          title={online ? 'Bucko KI' : 'Chat-Demo'}
+          className={'chatLaunch' + (processing ? ' processing' : '')}
+          title={processing ? progress : online ? 'Bucko KI' : 'Chat-Demo'}
           aria-label="Chat öffnen"
           onClick={() => toggle(true)}
         >
           <Sparkles />
+          {processing && (
+            <span className="aiLive" role="status">
+              {progress}
+            </span>
+          )}
         </button>
       )}
     </div>

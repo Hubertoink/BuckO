@@ -8,3 +8,18 @@ CREATE TABLE IF NOT EXISTS inbound (
  id serial primary key, fingerprint text not null unique, message jsonb not null, analysis jsonb not null,
  validity text, uid bigint, received_at timestamptz not null default now(), decision text not null default 'review', booking_index int);
 CREATE INDEX IF NOT EXISTS inbound_review ON inbound(decision,id);
+
+ALTER TABLE inbound ADD COLUMN IF NOT EXISTS unread boolean NOT NULL DEFAULT true;
+ALTER TABLE inbound ADD COLUMN IF NOT EXISTS starred boolean NOT NULL DEFAULT false;
+ALTER TABLE bucko_settings ADD COLUMN IF NOT EXISTS sent_state jsonb;
+CREATE TABLE IF NOT EXISTS contacts (
+  address text PRIMARY KEY, label text NOT NULL, manual boolean NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE inbound ADD COLUMN IF NOT EXISTS queued boolean NOT NULL DEFAULT false;
+
+ALTER TABLE inbound ADD COLUMN IF NOT EXISTS historical boolean NOT NULL DEFAULT false;
+ALTER TABLE inbound ADD COLUMN IF NOT EXISTS eligible boolean NOT NULL DEFAULT true;
+ALTER TABLE inbound ADD COLUMN IF NOT EXISTS dated boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS inbox_order ON inbound(decision,historical,received_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS inbox_pending ON inbound(received_at DESC) WHERE queued;

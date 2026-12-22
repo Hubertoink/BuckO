@@ -22,7 +22,15 @@ import './flow.css'
 import { GrainFlow, Logowave, type Palette } from './GrainFlow'
 import { useAI } from './assistant'
 import { Chat } from './Chat'
-import { Workspace, Preferences, Review, useCount } from './Workspace'
+import {
+  Workspace,
+  Preferences,
+  Review,
+  useCount,
+  useServer,
+  type Entry,
+  api,
+} from './Workspace'
 import { live } from './mode'
 import { today } from './data'
 
@@ -35,7 +43,7 @@ const pages = ['Posteingang', 'Bookings', 'Kalender', 'Artists']
 const icons = [InboxIcon, Layers, CalendarDays, Users]
 const demo = live ? today : '2027-10-01'
 type Modal =
-  | { type: 'settings' | 'search' | 'review' }
+  | { type: 'settings' | 'search' | 'review'; initial?: Entry }
   | { type: 'artist'; id: number }
   | { type: 'draft'; draft: Draft }
   | { type: 'planner'; slot: Slot }
@@ -50,18 +58,49 @@ function App() {
   const [session, newSession] = useState(0)
   const [page, go] = useState(0),
     [folder, move] = useState(0),
-    [id, setId] = useState(0),
+    [id, setId] = useState(live ? Number.MIN_SAFE_INTEGER : 0),
     [reading, open] = useState(false),
     [revision, reload] = useState(0)
   const [month, showMonth] = useState(demo),
     [modal, show] = useState<Modal | null>(null),
     [msg, notify] = useState(''),
     [q, search] = useState('')
+  const [results, found] = useState<
+    { id: number; subject: string; sender: string }[]
+  >([])
+  useEffect(() => {
+    if (!live || modal?.type !== 'search' || !q.trim()) {
+      found([])
+      return
+    }
+    let current = true
+    const handle = setTimeout(
+      () =>
+        api('find', { term: q })
+          .then((r) => {
+            if (current) found(r)
+          })
+          .catch(() => {
+            if (current) found([])
+          }),
+      180,
+    )
+    return () => {
+      current = false
+      clearTimeout(handle)
+    }
+  }, [q, modal])
   const timer = useRef(0)
-  const unread = artists.filter((b) => !b.folder && b.unread).length
+  const unread =
+    useServer((s) => s.config?.unread ?? 0) +
+    artists.filter((b) => !b.folder && b.unread).length
   const close = () => show(null)
   function change(f: number) {
     move(f)
+    if (live && f === 0) {
+      setId(Number.MIN_SAFE_INTEGER)
+      return
+    }
     setId(
       (live ? [...artists].reverse() : artists).find((b) => b.folder === f)
         ?.id ?? 0,
@@ -230,7 +269,11 @@ function App() {
       </header>
       {page === 0 ? (
         <Inbox
-          review={() => show({ type: 'review' })}
+          incoming={(i) => {
+            setId(i)
+            open(true)
+          }}
+          review={(initial) => show({ type: 'review', initial })}
           count={count}
           context={context}
           key={'inbox-' + revision}
@@ -343,6 +386,7 @@ function App() {
         )}
         {modal?.type === 'review' && (
           <Review
+            initial={modal.initial}
             close={() => {
               close()
               navigate(0)
@@ -381,6 +425,25 @@ function App() {
                 onChange={(e) => search(e.target.value)}
               />
             </label>
+            {results.map((r) => (
+              <button
+                className="hit flex"
+                key={'incoming' + r.id}
+                onClick={() => {
+                  close()
+                  navigate(0)
+                  setId(-r.id)
+                  open(true)
+                }}
+              >
+                <div>
+                  <strong>{r.sender}</strong>
+                  <p>{r.subject}</p>
+                </div>
+                <span className="grow" />
+                <ArrowRight />
+              </button>
+            ))}
             {result.map((b) => (
               <button
                 key={b.id}
@@ -398,7 +461,7 @@ function App() {
                 <ArrowRight />
               </button>
             ))}
-            {!result.length && <p>Keine Ergebnisse</p>}
+            {!results.length && !result.length && <p>Keine Ergebnisse</p>}
           </div>
         )}
       </Dialog>

@@ -219,9 +219,7 @@ nav button:after,
 }
 @media (hover: hover) and (pointer: fine) {
   .toolbar:not(:hover, :focus-within, :has([aria-expanded='true'])) .mailTools,
-  .letter:not(:hover, :focus-within) .actions > .icon,
-  .list:not(:hover, :focus-within) .listtitle .icon,
-  .composer:not(:hover, :focus-within) :is(.tools, .hoverTool) {
+  .letter:not(:hover, :focus-within) .actions > .icon {
     opacity: 0;
   }
 }

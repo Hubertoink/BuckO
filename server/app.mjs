@@ -1,3 +1,4 @@
+import { relevance, day } from './mailbox.mjs'
 import { createServer } from 'node:http'
 import {
   createCipheriv,
@@ -7,7 +8,18 @@ import {
 } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import pg from 'pg'
-import { analyze, chat, decode, digest, local, readInbox } from './organize.mjs'
+import {
+  analyze,
+  chat,
+  decode,
+  digest,
+  local,
+  readInbox,
+  defaultModel,
+  models,
+  probe,
+} from './organize.mjs'
+import { address, collectSent } from './contacts.mjs'
 
 const {
   BUCKO_ORIGIN: origin,
@@ -60,7 +72,9 @@ async function config() {
     rows: [row],
   } = await query('SELECT * FROM bucko_settings WHERE id=1')
   return {
+    model: defaultModel,
     ...unseal(row.vault),
+    sent: row.sent_state,
     cursor: row.cursor_state,
     checked: row.last_check,
     error: row.sync_error,
@@ -69,13 +83,25 @@ async function config() {
 async function publicConfig() {
   const c = await config()
   const {
-    rows: [{ count }],
+    rows: [{ count, unread, pending, failed, classified }],
   } = await query(
-    "SELECT count(*)::int AS count FROM inbound WHERE decision='review'",
+    "SELECT count(*)::int AS count, count(*) filter(where unread)::int AS unread,count(*) filter(where queued)::int AS pending, count(*) filter(where analysis->>'failed'='true' and not queued)::int AS failed,count(*) filter(where analysis->>'source'='KI' and analysis->>'failed' is null and not queued)::int AS classified FROM inbound WHERE decision='review'",
   )
   return {
     username: user,
     configured: !!c.key,
+    model: c.model,
+    models,
+    unread,
+    pending,
+    failed,
+    classified,
+    activity: activity(),
+    version,
+    sentStatus: c.sent?.status,
+    scan: c.cursor
+      ? { total: c.cursor.total, remaining: c.cursor.remaining }
+      : null,
     mail: !!c.mail,
     host: c.mail?.host || '',
     user: c.mail?.user || '',
@@ -139,8 +165,12 @@ async function promote(id, details, automatic = false) {
       status: 0,
       dates: a.dates,
       folder: 0,
-      star: false,
-      unread: true,
+      star: row.starred,
+      unread: row.unread,
+      category: a.type,
+      receivedId: id,
+      receivedAt: row.received_at,
+      source: a.source,
       note: group?.note ?? '',
       history: [
         (automatic ? 'Automatisch zugeordnet' : 'Manuell übernommen') +
@@ -161,6 +191,7 @@ async function promote(id, details, automatic = false) {
       [index, id],
     )
     await cx.query('COMMIT')
+    version++
   } catch (e) {
     await cx.query('ROLLBACK')
     throw e
@@ -168,53 +199,143 @@ async function promote(id, details, automatic = false) {
     cx.release()
   }
 }
-async function ingest(m, c, validity = null, uid = null) {
-  const {
-    rows: [row],
-  } = await query(
-    'INSERT INTO inbound(fingerprint,message,analysis,validity,uid) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id',
-    [m.key, m, local(m), validity, uid],
+async function ingest(m, c, validity = null, uid = null, backfill = false) {
+  const a = local(m)
+  const { history, analyze: eligible } = relevance(m, a)
+  const when = Number.isFinite(Date.parse(m.received))
+    ? new Date(m.received)
+    : new Date()
+  const { rowCount } = await query(
+    'INSERT INTO inbound(fingerprint,message,analysis,validity,uid,queued,received_at,unread,starred,historical,eligible,dated) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true) ON CONFLICT DO NOTHING',
+    [
+      m.key,
+      m,
+      a,
+      validity,
+      uid,
+      !!(c.key && c.autoAI && (!backfill || eligible)),
+      when,
+      !m.seen,
+      !!m.flagged,
+      history,
+      eligible,
+    ],
   )
-  if (!row) return false
-  if (c.key && c.autoAI) {
-    try {
-      const a = await analyze(c.key, m)
-      if (local(m).type === 'spam') a.type = 'spam'
-      await query(
-        "UPDATE inbound SET analysis=$1 WHERE id=$2 AND decision='review'",
-        [a, row.id],
-      )
-      if (
-        c.autoBand &&
-        a.type === 'booking' &&
-        a.confidence >= 0.92 &&
-        a.band &&
-        a.evidence &&
-        m.email
-      ) {
-        await promote(row.id, { name: a.band, city: a.city }, true)
-      }
-    } catch {
-      await query(
-        "UPDATE inbound SET analysis=analysis || '{\"failed\":true}'::jsonb WHERE id=$1 AND decision='review'",
-        [row.id],
-      )
-    }
+  if (rowCount) {
+    version++
+    if (c.key && c.autoAI && (!backfill || eligible)) void work()
   }
-  return true
+  return !!rowCount
 }
-let busy = false
+let busy = false,
+  working = false,
+  automationEpoch = 0,
+  current = 0,
+  interactive = 0,
+  version = Date.now()
+const activity = () => ({ current, interactive, busy, working })
+async function runInteractive(fn) {
+  interactive++
+  try {
+    return await fn()
+  } finally {
+    interactive--
+  }
+}
+async function classify(row, c, automatic) {
+  const m = row.message
+  const a = await analyze(c.key, m, '', fetch, c.model)
+  if (local(m).type === 'spam') a.type = 'spam'
+  const rel = relevance(m, a)
+  const { rowCount } = await query(
+    "UPDATE inbound SET analysis=$1,queued=false,historical=$3,eligible=$4 WHERE id=$2 AND decision='review'",
+    [a, row.id, rel.history, rel.analyze],
+  )
+  version++
+  if (
+    rowCount &&
+    automatic &&
+    c.autoBand &&
+    !rel.history &&
+    a.type === 'booking' &&
+    a.confidence >= 0.92 &&
+    a.band &&
+    a.evidence &&
+    m.email
+  ) {
+    await promote(row.id, { name: a.band, city: a.city }, true)
+  }
+}
+// Single durable queue. Never promote a reply, confirmation or cancellation.
+async function work() {
+  if (working) return
+  working = true
+  try {
+    while (true) {
+      const c = await config()
+      if (!c.key || !c.autoAI) break
+      const {
+        rows: [row],
+      } = await query(
+        "SELECT id,message FROM inbound WHERE queued AND decision='review' ORDER BY received_at DESC,id DESC LIMIT 1",
+      )
+      if (!row) break
+      current = row.id
+      try {
+        await classify(row, c, true)
+      } catch {
+        await query(
+          "UPDATE inbound SET queued=false,analysis=analysis||$2::jsonb WHERE id=$1 AND decision='review' AND queued",
+          [row.id, { failed: true }],
+        )
+        version++
+      } finally {
+        current = 0
+      }
+    }
+  } catch {
+    console.error('Queue unavailable')
+  } finally {
+    working = false
+  }
+}
+async function syncContacts(client, c) {
+  if (!client) {
+    await query(
+      "UPDATE bucko_settings SET sent_state=coalesce(sent_state,'{}'::jsonb)||$1::jsonb WHERE id=1",
+      [{ status: 'error' }],
+    )
+    return
+  }
+  const { contacts, state } = await collectSent(client, c.sent, c.mail.user)
+  if (contacts.length) {
+    await query(
+      "INSERT INTO contacts(address,label,manual) SELECT address,label,false FROM jsonb_to_recordset($1::jsonb) AS x(address text,label text) ON CONFLICT(address) DO UPDATE SET label=coalesce(nullif(excluded.label,''),contacts.label),updated_at=now() WHERE NOT contacts.manual",
+      [JSON.stringify(contacts)],
+    )
+    version++
+  }
+  await query('UPDATE bucko_settings SET sent_state=$1 WHERE id=1', [state])
+}
 async function sync() {
   if (busy) return
   busy = true
   try {
-    const c = await config()
+    let c = await config(),
+      epoch = automationEpoch
     if (!c.mail) return
     await readInbox(
       c.mail,
       c.cursor,
-      (m, v, uid) => ingest(m, c, v, uid),
+      async (m, v, uid, back) => {
+        if (epoch !== automationEpoch) {
+          epoch = automationEpoch
+          c = await config()
+        }
+        return ingest(m, c, v, uid, back)
+      },
       (s) => query('UPDATE bucko_settings SET cursor_state=$1 WHERE id=1', [s]),
+      (client) => syncContacts(client, c),
     )
     await query(
       'UPDATE bucko_settings SET sync_error=false,last_check=now() WHERE id=1',
@@ -304,8 +425,8 @@ const app = createServer(async (req, res) => {
         cookie +
           '=' +
           value +
-          '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
-          ttl +
+          '; Path=/; HttpOnly; SameSite=Strict' +
+          (ttl === null ? '' : '; Max-Age=' + ttl) +
           (secure ? '; Secure' : ''),
       )
     if (login) {
@@ -322,10 +443,10 @@ const app = createServer(async (req, res) => {
         [account],
       )
       await query(
-        "INSERT INTO bucko_sessions(digest,expires,account) VALUES($1,now()+interval '30 days',$2)",
+        "INSERT INTO bucko_sessions(digest,expires,account) VALUES($1,now()+interval '180 days',$2)",
         [digest(token), account],
       )
-      setCookie(token, 2592000)
+      setCookie(token, body.remember === false ? null : 180 * 86400)
       return reply(200, { ok: true })
     }
     if (path === '/api/logout' && !get) {
@@ -344,6 +465,19 @@ const app = createServer(async (req, res) => {
           'SELECT revision, CASE WHEN revision=$1 THEN NULL ELSE state END AS state FROM bucko_workspace WHERE id=1',
           [Number(url.searchParams.get('rev') ?? -1)],
         )
+        if (w.state?.artists.some((b) => b.importId && !b.receivedAt)) {
+          const { rows } = await query(
+            "select id,received_at,analysis->>'source' as source from inbound where decision='accepted'",
+          )
+          const links = new Map(rows.map((row) => [row.id, row]))
+          for (const b of w.state.artists) {
+            const row = links.get(b.importId)
+            if (row) {
+              b.receivedAt = row.received_at
+              b.source = row.source
+            }
+          }
+        }
         return reply(200, { ...w, config: await publicConfig() })
       }
       const s = body.state
@@ -383,8 +517,64 @@ const app = createServer(async (req, res) => {
       check(rowCount, 409)
       return reply(200, { revision: body.revision + 1 })
     }
+    if (path === '/api/activity' && get)
+      return reply(200, { ...activity(), version })
+    if (path === '/api/contacts') {
+      if (get) {
+        const { rows } = await query(
+          'SELECT address,label,manual FROM contacts ORDER BY manual DESC,updated_at DESC,address',
+        )
+        return reply(200, rows)
+      }
+      const email = address(body.address)
+      check(email)
+      if (body.remove)
+        await query('DELETE FROM contacts WHERE address=$1', [email])
+      else
+        await query(
+          'INSERT INTO contacts(address,label,manual) VALUES ($1,$2,true) ON CONFLICT(address) DO UPDATE SET label=$2,manual=true,updated_at=now()',
+          [email, label(body.label, 120)],
+        )
+      version++
+      return reply(200, {})
+    }
+    if (path === '/api/check-key' && !get) {
+      const c = await config()
+      const model = body.model || c.model
+      const key = label(body.key, 512) || c.key
+      check(key && models.includes(model))
+      const status = await probe(key, model)
+      if (body.test && status === 'ok') {
+        try {
+          await runInteractive(() =>
+            analyze(
+              key,
+              { subject: 'Test', body: 'Systemtest ohne Maildaten.' },
+              '',
+              fetch,
+              model,
+            ),
+          )
+          return reply(200, { status: 'verified' })
+        } catch (e) {
+          return reply(200, { status: 'generation', apiStatus: e.apiStatus })
+        }
+      }
+      return reply(200, { status })
+    }
+    if (path === '/api/reclassify' && !get) {
+      const c = await config()
+      check(c.key && c.autoAI && !working, 409)
+      const { rowCount } = await query(
+        "UPDATE inbound SET queued=true WHERE decision='review' AND eligible AND NOT queued AND (analysis->>'model' IS DISTINCT FROM $1 OR analysis->>'failed'='true')",
+        [c.model],
+      )
+      version++
+      void work()
+      return reply(200, { added: rowCount })
+    }
     if (path === '/api/settings' && !get) {
-      check(!busy, 409)
+      check(!busy || (!body.mail && !body.disconnect), 409)
       const c = await config()
       const key = body.removeKey ? '' : label(body.key, 512) || c.key
       const mail = body.disconnect
@@ -403,7 +593,10 @@ const app = createServer(async (req, res) => {
             typeof mail.password === 'string' &&
             mail.password,
         )
+      const model = body.model || c.model
+      check(models.includes(model))
       const settings = {
+        model,
         key,
         mail,
         autoAI: !!key && body.autoAI === true,
@@ -411,9 +604,19 @@ const app = createServer(async (req, res) => {
       }
       const reset = mail?.host !== c.mail?.host || mail?.user !== c.mail?.user
       await query(
-        'UPDATE bucko_settings SET vault=$1,cursor_state=CASE WHEN $2 THEN NULL ELSE cursor_state END,sync_error=false WHERE id=1',
+        'UPDATE bucko_settings SET vault=$1,sent_state=CASE WHEN $2 THEN NULL ELSE sent_state END,cursor_state=CASE WHEN $2 THEN NULL ELSE cursor_state END,sync_error=false WHERE id=1',
         [seal(settings), reset],
       )
+      automationEpoch++
+      if (!settings.autoAI)
+        await query('UPDATE inbound SET queued=false WHERE queued')
+      else if (!c.autoAI || key !== c.key) {
+        await query(
+          "UPDATE inbound SET queued=true WHERE decision='review' AND eligible AND (analysis->>'source'<>'KI' OR analysis->>'failed'='true')",
+        )
+        void work()
+      }
+      version++
       if (body.mail) void sync()
       return reply(200, await publicConfig())
     }
@@ -432,12 +635,34 @@ const app = createServer(async (req, res) => {
           body.context,
         400,
       )
-      return reply(200, await chat(c.key, body))
+      return reply(200, await runInteractive(() => chat(c.key, body, c.model)))
+    }
+    if (path === '/api/find' && !get) {
+      const term = label(body.term, 160)
+      if (!term) return reply(200, [])
+      const { rows } = await query(
+        "SELECT id,message->>'sender' AS sender,message->>'subject' AS subject FROM inbound WHERE decision='review' AND strpos(lower(concat_ws(' ',message->>'subject',message->>'sender',message->>'email',message->>'body',analysis->>'band')),lower($1))>0 ORDER BY historical,received_at DESC,id DESC LIMIT 60",
+        [term],
+      )
+      return reply(200, rows)
     }
     if (path === '/api/review' && get) {
+      const p = url.searchParams
       const { rows } = await query(
-        'SELECT id,message,analysis,decision FROM inbound WHERE decision=$1 ORDER BY id DESC LIMIT 100',
-        [url.searchParams.get('archived') === '1' ? 'archived' : 'review'],
+        `SELECT id,message,analysis,decision,unread,starred,queued,received_at,historical FROM inbound
+       WHERE decision=$1 AND ($2='' OR analysis->>'type'=$2) AND ($3<>1 OR unread) AND ($3<>2 OR starred)
+       AND ($4='' OR historical=($4='older')) AND ($5=0 OR id=$5)
+       ORDER BY historical ASC,
+       CASE WHEN $6 THEN received_at END ASC, received_at DESC,id DESC LIMIT 100 OFFSET $7`,
+        [
+          p.get('archived') === '1' ? 'archived' : 'review',
+          p.get('category') || '',
+          Number(p.get('tab') || 0),
+          p.get('period') || '',
+          Number(p.get('one') || 0),
+          p.get('asc') === '1',
+          Math.max(0, Number(p.get('offset')) || 0),
+        ],
       )
       return reply(200, rows)
     }
@@ -457,14 +682,18 @@ const app = createServer(async (req, res) => {
         const {
           rows: [r],
         } = await query(
-          "SELECT message FROM inbound WHERE id=$1 AND decision='review'",
+          "SELECT id,message FROM inbound WHERE id=$1 AND decision='review' AND NOT queued",
           [id],
         )
         check(r)
-        const a = await analyze(c.key, r.message)
+        await runInteractive(() => classify(r, c, false))
+      } else if (body.action === 'flags') {
+        check(
+          typeof body.unread === 'boolean' || typeof body.starred === 'boolean',
+        )
         await query(
-          "UPDATE inbound SET analysis=$1 WHERE id=$2 AND decision='review'",
-          [a, id],
+          "UPDATE inbound SET unread=coalesce($2,unread),starred=coalesce($3,starred) WHERE id=$1 AND decision='review'",
+          [id, body.unread, body.starred],
         )
       } else {
         check(['archived', 'review'].includes(body.action))
@@ -473,6 +702,7 @@ const app = createServer(async (req, res) => {
           [body.action, id],
         )
       }
+      version++
       return reply(200, {})
     }
     reply(404, {})
@@ -486,8 +716,47 @@ await query(
   [seal({ key: '', mail: null })],
 )
 await config()
+// Re-date old snapshots from their Date headers, then age items daily in Berlin.
+async function updateDates(initial) {
+  let last = 0
+  for (;;) {
+    const { rows } = await query(
+      "SELECT id,message->>'received' AS received,received_at,analysis FROM inbound WHERE id>$1 AND (NOT dated OR ($2 AND NOT historical)) ORDER BY id LIMIT 500",
+      [last, !initial],
+    )
+    if (!rows.length) break
+    for (const row of rows) {
+      const when = Number.isFinite(Date.parse(row.received))
+        ? new Date(row.received)
+        : row.received_at
+      const r = relevance({ received: when }, row.analysis)
+      if (initial || r.history)
+        await query(
+          'UPDATE inbound SET historical=$1,eligible=$2,received_at=$3,dated=true WHERE id=$4',
+          [r.history, r.analyze, when, row.id],
+        )
+      last = row.id
+    }
+  }
+  version++
+}
+await updateDates(true)
+let lastDay = ''
+setInterval(async () => {
+  if (lastDay !== day())
+    try {
+      await updateDates(false)
+      lastDay = day()
+    } catch {}
+}, 60000).unref()
 app.listen(Number(process.env.PORT || 8080), '0.0.0.0', () =>
   console.log('Bucko ready'),
 )
+process.on('SIGTERM', () => {
+  app.close(() => db.end().then(() => process.exit(0)))
+  setTimeout(() => process.exit(0), 10000).unref()
+})
+setInterval(work, 15000).unref()
+void work()
 setInterval(sync, 300000).unref()
 void sync()

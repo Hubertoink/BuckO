@@ -206,7 +206,12 @@ export const bands = info.map(
     history: [] as string[],
   }),
 )
-export type Band = (typeof bands)[number]
+export type Band = (typeof bands)[number] & {
+  receivedId?: number
+  receivedAt?: string
+  source?: string
+  category?: string
+}
 export type Slot = {
   id: string
   band: number
@@ -232,6 +237,7 @@ export type Draft = {
   bcc: string
   subject: string
   body: string
+  html?: string
   band: number
   sent: boolean
 }
