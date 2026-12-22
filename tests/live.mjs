@@ -124,6 +124,87 @@ try {
     { mail, info },
   )
   assert.deepEqual(verdicts, [false, 409])
+  async function followup(text) {
+    const raw = [
+      'From: Emilia <emilia@example.org>',
+      'To: venue@example.org',
+      'Subject: Re: Booking: Aster',
+      'Message-ID: <' + randomUUID() + '@example.org>',
+      'In-Reply-To: <' + id + '@example.org>',
+      'Date: ' + new Date().toUTCString(),
+      '',
+      'Hallo,',
+      text,
+      '',
+      'On Wed, Alex wrote:',
+      'Alte Nachricht',
+    ].join('\r\n')
+    const added = await p.evaluate(
+      async (source) =>
+        (
+          await (
+            await fetch('/api/import', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ source }),
+            })
+          ).json()
+        ).added,
+      Buffer.from(raw).toString('base64'),
+    )
+    assert(added)
+    await p.reload()
+    await p.locator('.row').first().waitFor()
+  }
+  await followup('Wann beginnt der Soundcheck?')
+  await click('Artists')
+  await p
+    .locator('.gallery .portrait')
+    .filter({ hasText: 'Aster' })
+    .first()
+    .click()
+  await click('Antworten')
+  const preview = p.locator('.replyScroll .richMail')
+  await preview.waitFor()
+  assert.match(await preview.innerText(), /Wann beginnt der Soundcheck/)
+  assert.equal(await p.locator('.writeBody').innerText(), '')
+  assert.equal(await p.locator('#subject').inputValue(), 'Re: Booking: Aster')
+  await shot('replyPreview')
+  await click('Bezugsnachricht einklappen')
+  assert.equal(await preview.count(), 0)
+  await click('Bezugsnachricht ausklappen')
+  await p.locator('.replyHeading .sourceMail').click()
+  await p.locator('.mailModal .sourceCard .richMail').waitFor()
+  await click('Mail schließen')
+  await p.setViewportSize({ width: 390, height: 770 })
+  await shot('replyMobile')
+  assert(
+    await p
+      .locator('.composer')
+      .evaluate((e) => e.scrollWidth <= e.clientWidth),
+  )
+  await p.setViewportSize({ width: 1360, height: 860 })
+  await p.locator('.writeBody').fill('Um 17 Uhr.')
+  const saved = p.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/workspace') && r.request().method() === 'POST',
+  )
+  await click('Entwurf speichern')
+  await saved
+  const draft = (await (await p.request.get(root + '/api/workspace')).json())
+    .state.drafts[0]
+  assert.equal(draft.body, 'Um 17 Uhr.')
+  assert(!JSON.stringify(draft).includes('Soundcheck'))
+  await followup('Noch eine andere Frage')
+  await p.locator('.listtitle .menu>button').click()
+  await click('Entwürfe')
+  await p.locator('.row').first().click()
+  await preview.waitFor()
+  assert.match(await preview.innerText(), /Wann beginnt der Soundcheck/)
+  await click('Schließen')
+  console.log(
+    'Reply preview, source, mobile, pinned draft and separated content OK',
+  )
   await click('Einstellungen')
   await click('Alle Geräte abmelden')
   await p.getByLabel('Benutzername').waitFor()

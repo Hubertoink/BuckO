@@ -53,6 +53,7 @@ import { Icon, Rating, Status, Tag, Menu, type Actions } from './shared'
 import { AddBand, matchArtist } from './Bands'
 import {
   Conversation,
+  replyDraft,
   SourceMail,
   loadLetters,
   type Thread,
@@ -1039,13 +1040,7 @@ export function Inbox({
           flags={flags}
           notify={a.toast}
           folder={folder}
-          reply={() =>
-            edit({
-              ...emptyDraft(),
-              to: entry.message.email,
-              subject: 'Re: ' + entry.message.subject.replace(/^Re: /i, ''),
-            })
-          }
+          reply={() => edit(replyDraft(entry.message, entry.id))}
           prev={index > 0 ? () => read(items[index - 1]) : undefined}
           next={
             index < items.length - 1 ? () => read(items[index + 1]) : undefined

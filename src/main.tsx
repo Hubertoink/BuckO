@@ -23,7 +23,7 @@ import { GrainFlow, Logowave, type Palette } from './GrainFlow'
 import { useAI } from './assistant'
 import { BandForm } from './Bands'
 import { ProfileFrame } from './ProfileFrame'
-import { useLibrary, useLetters } from './Correspondence'
+import { replyDraft, useLibrary, useLetters } from './Correspondence'
 import { Chat } from './Chat'
 import {
   Workspace,
@@ -220,12 +220,12 @@ function App() {
       show({ type: 'planner', slot })
     },
     compose(mode, i) {
-      const b = artists[i],
-        d = emptyDraft(mode === 'new' ? -1 : i)
-      if (mode === 'reply') {
-        d.to = b.email
-        d.subject = b.manual ? '' : 'Re: ' + b.subject.replace(/^Re: /, '')
-      }
+      const b = artists[i]
+      const d =
+        mode === 'reply' && !b.manual
+          ? replyDraft(b, b.receivedId, b, modal?.type === 'artist')
+          : emptyDraft(mode === 'new' ? -1 : i)
+      if (mode === 'reply' && b.manual) d.to = b.email
       if (mode === 'forward') {
         d.subject = 'Fwd: ' + b.subject
         d.body =

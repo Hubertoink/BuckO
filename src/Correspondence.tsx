@@ -32,7 +32,7 @@ import {
   FaYoutube,
 } from 'react-icons/fa6'
 import { api, useServer, flushWorkspace } from './Workspace'
-import { useDB, kinds, pretty, type Band } from './data'
+import { emptyDraft, useDB, kinds, pretty, type Band, type Draft } from './data'
 import { Proposal, matchArtist, type Hint } from './Bands'
 import { live } from './mode'
 import './correspondence.css'
@@ -239,7 +239,39 @@ function bandLetters(b: Band, artists: Band[], catalogue: Catalogue) {
   return [...threads]
     .flatMap((t) => t.messages)
     .filter((m) => !m.sent)
-    .sort((a, c) => c.stamp.localeCompare(a.stamp))
+    .sort((a, c) => c.stamp.localeCompare(a.stamp) || c.id - a.id)
+}
+// Pin the incoming message when composing. A later reply must not silently
+// change the context of a saved draft.
+export function replyDraft(
+  source: { email: string; subject: string },
+  inbound?: number,
+  band?: Band,
+  profile = false,
+): Draft {
+  const cat = useLetters.getState()
+  const thread = inbound ? cat.inbox.get(inbound) : undefined
+  const messages =
+    profile && band
+      ? bandLetters(band, useDB.getState().artists, cat)
+      : [...(thread?.messages || [])].reverse()
+  const latest = messages.find(
+    (m) =>
+      !m.sent &&
+      m.inbound &&
+      m.email.toLowerCase() === source.email.toLowerCase(),
+  )
+  return {
+    ...emptyDraft(band?.id),
+    to: source.email,
+    subject:
+      'Re: ' +
+      (latest?.subject || source.subject).replace(
+        /^(?:(?:re|aw|sv):\s*)+/i,
+        '',
+      ),
+    replyTo: latest?.inbound ?? inbound,
+  }
 }
 export function useCover(id: number) {
   const artists = useDB((s) => s.artists)
@@ -615,6 +647,100 @@ function MailText({ runs, full }: { runs: Run[]; full: boolean }) {
           <summary>Zitierter Verlauf</summary>
           {range(boundary, text.length)}
         </details>
+      )}
+    </div>
+  )
+}
+export function ReplyContext({ draft, band }: { draft: Draft; band?: Band }) {
+  const inbound = draft.replyTo
+  const thread = useLetters((s) => s.inbox.get(inbound || 0))
+  const removed = useLetters((s) => s.deleted.has(inbound || 0))
+  const source = thread?.messages.find((m) => m.inbound === inbound && !m.sent)
+  const original =
+    band && (!inbound || band.receivedId === inbound) ? band : undefined
+  const [runs, set] = useState<Run[]>()
+  const [failed, fail] = useState(false)
+  const [open, expand] = useState(true)
+  const id = thread?.id,
+    messageId = source?.id
+  useEffect(() => {
+    if (!id || !messageId) return
+    let active = true
+    fail(false)
+    api('letters/' + id)
+      .then((rows: { id: number; runs: Run[] }[]) => {
+        if (!active) return
+        const match = rows.find((m) => m.id === messageId)
+        if (!match) fail(true)
+        else set(match.runs)
+      })
+      .catch(() => {
+        if (active) fail(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [id, messageId])
+  if (removed)
+    return (
+      <div className="replyMissing">
+        Die ursprüngliche Nachricht liegt im Papierkorb.
+      </div>
+    )
+  const sender = source?.sender || source?.email || original?.sender || draft.to
+  const stamp = source?.stamp || original?.receivedAt
+  const body =
+    runs || ((!source || failed) && original?.body && [{ text: original.body }])
+  return (
+    <div className="replyContext">
+      <div className="flex replyHeading">
+        <button
+          type="button"
+          className="flex grow"
+          aria-expanded={open}
+          aria-label={
+            open ? 'Bezugsnachricht einklappen' : 'Bezugsnachricht ausklappen'
+          }
+          onClick={() => expand(!open)}
+        >
+          <ChevronDown />
+          <span>
+            Nachricht von <strong>{sender}</strong>
+          </span>
+          {stamp && (
+            <time dateTime={stamp}>
+              {new Date(stamp).toLocaleString('de-DE', {
+                dateStyle: 'short',
+                timeStyle: 'short',
+              })}
+            </time>
+          )}
+        </button>
+        {thread && source && (
+          <SourceMail thread={thread} source={source.id} history />
+        )}
+      </div>
+      {open && (
+        <div
+          className="replyScroll"
+          role="region"
+          aria-label="Ursprüngliche Nachricht"
+          tabIndex={0}
+        >
+          {body ? (
+            body.some((r) => r.text.trim()) ? (
+              <MailText runs={body} full={false} />
+            ) : (
+              <small>Diese Nachricht enthält keinen Text.</small>
+            )
+          ) : (
+            <small>
+              {failed || !id
+                ? 'Ursprüngliche Nachricht nicht verfügbar.'
+                : 'Nachricht wird geladen …'}
+            </small>
+          )}
+        </div>
       )}
     </div>
   )

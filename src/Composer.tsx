@@ -2,6 +2,7 @@ import { useRef, useState, useLayoutEffect } from 'react'
 import { Popover } from '@mui/material'
 import { live } from './mode'
 import DOMPurify from 'dompurify'
+import { ReplyContext } from './Correspondence'
 import { useContacts } from './Contacts'
 import {
   Bold,
@@ -107,6 +108,8 @@ export function Composer({
     capture()
   }
   const b = artists[d.band]
+  const replying =
+    !!draft.replyTo || !!(b && !b.manual && draft.subject.startsWith('Re:'))
   function change(p: Partial<Draft>) {
     const next = { ...d, ...p }
     set(next)
@@ -191,7 +194,7 @@ export function Composer({
       <h2>
         {d.sent
           ? 'Gesendete Nachricht'
-          : d.subject.startsWith('Re:')
+          : replying
             ? 'Antworten'
             : 'Neue Nachricht'}
       </h2>
@@ -485,6 +488,7 @@ export function Composer({
               )}
             </div>
           )}
+          {replying && <ReplyContext draft={draft} band={b} />}
           <div className="flex bottom">
             <button
               className="icon hoverTool"

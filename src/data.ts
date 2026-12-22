@@ -249,6 +249,7 @@ const slots: Slot[] = bands.flatMap((b) =>
   })),
 )
 export type Draft = {
+  replyTo?: number
   id: string
   to: string
   cc: string

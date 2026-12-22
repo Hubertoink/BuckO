@@ -80,6 +80,13 @@ try {
   await p.locator('.inbound').waitFor()
   await shot('inbox')
   assert.match(await p.locator('.mailbody').innerText(), /Hamburg/)
+  await click('Antworten')
+  await p.locator('.replyScroll .richMail').waitFor()
+  assert.match(
+    await p.locator('.replyScroll .richMail').innerText(),
+    /Komet aus Hamburg/,
+  )
+  await click('Schließen')
   await click('Markieren')
   await p.locator('[aria-label="Markierung entfernen"]').waitFor()
   await click('Markiert')
@@ -91,6 +98,7 @@ try {
   await p.locator('.bookRow').filter({ hasText: 'Mara' }).waitFor()
   await click('Schließen')
   await click('Neue Nachricht')
+  assert.equal(await p.locator('.replyContext').count(), 0)
   await p.locator('#to').fill('mar')
   await p.getByRole('option').filter({ hasText: 'Mara' }).waitFor()
   await p.locator('#to').press('Enter')
