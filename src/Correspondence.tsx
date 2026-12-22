@@ -774,10 +774,12 @@ export function SourceMail({
   thread,
   source,
   history = false,
+  children,
 }: {
   thread: Thread
   source: number
   history?: boolean
+  children?: ReactNode
 }) {
   const [open, show] = useState(false)
   const label = history ? 'Zum Mailverlauf' : 'Originalmail öffnen'
@@ -787,13 +789,13 @@ export function SourceMail({
   return (
     <>
       <button
-        className="icon sourceMail"
+        className={children ? 'hit mailSearchHit' : 'icon sourceMail'}
         type="button"
-        aria-label={label}
+        aria-label={children ? undefined : label}
         title={label}
         onClick={() => show(true)}
       >
-        <Glyph />
+        {children || <Glyph />}
       </button>
       <Dialog
         open={open}

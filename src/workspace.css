@@ -640,3 +640,21 @@
     margin-left: auto;
   }
 }
+
+.prefs .historyScope {
+  display: block;
+  margin: 16px 0 8px;
+}
+.prefs .historyScope select {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  min-width: 0;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.prefs .historyScopeInfo {
+  border-left: 2px solid var(--accent);
+  padding: 3px 0 3px 12px;
+  color: var(--ink);
+}

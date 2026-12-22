@@ -23,7 +23,12 @@ import { GrainFlow, Logowave, type Palette } from './GrainFlow'
 import { useAI } from './assistant'
 import { BandForm } from './Bands'
 import { ProfileFrame } from './ProfileFrame'
-import { replyDraft, useLibrary, useLetters } from './Correspondence'
+import {
+  replyDraft,
+  SourceMail,
+  useLibrary,
+  useLetters,
+} from './Correspondence'
 import { Chat } from './Chat'
 import {
   Workspace,
@@ -51,6 +56,96 @@ type Modal =
   | { type: 'artist'; id: number }
   | { type: 'draft'; draft: Draft }
   | { type: 'planner'; slot: Slot }
+type MailHit = {
+  thread: number
+  message: number
+  stamp: string
+  sent: boolean
+  subject: string
+  sender: string
+  excerpt: string
+}
+function MailResults({ term }: { term: string }) {
+  const threads = useLetters((s) => s.threads)
+  const [hits, setHits] = useState<MailHit[]>([])
+  const [total, count] = useState<number>()
+  const [error, warn] = useState(false)
+  const [offset, more] = useState(0)
+  const [loading, wait] = useState(true)
+  useEffect(() => {
+    let active = true
+    wait(true)
+    warn(false)
+    const timer = setTimeout(
+      () =>
+        api('find', { term, offset })
+          .then((data) => {
+            if (!active) return
+            count(data.total)
+            setHits((prev) => [...prev.slice(0, offset), ...data.rows])
+            wait(false)
+          })
+          .catch(() => {
+            if (active) {
+              warn(true)
+              wait(false)
+            }
+          }),
+      offset ? 0 : 180,
+    )
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [term, offset])
+  return (
+    <div className="mailResults">
+      <h3 aria-live="polite">
+        {total === undefined
+          ? 'Nachrichten'
+          : total + ' ' + (total === 1 ? 'Nachricht' : 'Nachrichten')}
+      </h3>
+      {hits.map((r) => {
+        const thread = threads.find((t) => t.id === r.thread)
+        return (
+          thread && (
+            <SourceMail
+              key={r.message}
+              thread={thread}
+              source={r.message}
+              history
+            >
+              <span className="flex between">
+                <strong>
+                  {r.sent ? 'An ' : ''}
+                  {r.sender}
+                </strong>
+                <time>{new Date(r.stamp).toLocaleDateString('de-DE')}</time>
+              </span>
+              <span className="mailSubject">{r.subject}</span>
+              <span className="mailExcerpt">
+                {r.sent ? 'Gesendet · ' : ''}
+                {r.excerpt}
+              </span>
+            </SourceMail>
+          )
+        )
+      })}
+      {loading ? (
+        <p role="status">Durchsuche Mails …</p>
+      ) : error ? (
+        <p role="alert">Mails konnten nicht durchsucht werden.</p>
+      ) : (
+        !!total &&
+        hits.length < total && (
+          <button className="btn" onClick={() => more(hits.length)}>
+            Weitere Treffer anzeigen
+          </button>
+        )
+      )}
+    </div>
+  )
+}
 function App() {
   useLibrary()
   const deleted = useLetters((s) => s.deleted)
@@ -74,31 +169,6 @@ function App() {
     [modal, show] = useState<Modal | null>(null),
     [msg, notify] = useState(''),
     [q, search] = useState('')
-  const [results, found] = useState<
-    { id: number; subject: string; sender: string }[]
-  >([])
-  useEffect(() => {
-    if (!live || modal?.type !== 'search' || !q.trim()) {
-      found([])
-      return
-    }
-    let current = true
-    const handle = setTimeout(
-      () =>
-        api('find', { term: q })
-          .then((r) => {
-            if (current) found(r)
-          })
-          .catch(() => {
-            if (current) found([])
-          }),
-      180,
-    )
-    return () => {
-      current = false
-      clearTimeout(handle)
-    }
-  }, [q, modal])
   const timer = useRef(0)
   const username = useServer((s) => s.config?.username)
   const unread =
@@ -245,11 +315,17 @@ function App() {
     },
   }
   const profile = modal?.type === 'artist' ? artists[modal.id] : null
+  const tokens = q.trim().toLowerCase().split(/\s+/)
+  const matchBand = (fields: string[]) => {
+    const text = fields.join(' ').toLowerCase()
+    return tokens.every((word) => text.includes(word))
+  }
   const result = artists.filter(
     (x) =>
+      (!live || x.group === x.id) &&
       !x.deleted &&
       !deleted.has(x.receivedId || 0) &&
-      [
+      matchBand([
         x.name,
         ...x.bandTags,
         ...x.mailTags,
@@ -261,10 +337,7 @@ function App() {
         x.body,
         x.note,
         ...events.filter((e) => e.band === x.id).map((e) => pretty(e.date)),
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(q.toLowerCase()),
+      ]),
   )
   return (
     <>
@@ -349,7 +422,7 @@ function App() {
         maxWidth={
           modal?.type === 'settings' && live
             ? 'md'
-            : modal?.type === 'draft'
+            : modal?.type === 'draft' || (live && modal?.type === 'search')
               ? 'sm'
               : 'xs'
         }
@@ -481,31 +554,13 @@ function App() {
                 onChange={(e) => search(e.target.value)}
               />
             </label>
-            {results.map((r) => (
-              <button
-                className="hit flex"
-                key={'incoming' + r.id}
-                onClick={() => {
-                  close()
-                  navigate(0)
-                  move(inbox.get(r.id)?.folder ?? 0)
-                  setId(-r.id)
-                  open(true)
-                }}
-              >
-                <div>
-                  <strong>{r.sender}</strong>
-                  <p>{r.subject}</p>
-                </div>
-                <span className="grow" />
-                <ArrowRight />
-              </button>
-            ))}
+            {live && q.trim() && <MailResults key={q.trim()} term={q.trim()} />}
+            {live && result.length > 0 && <h3>Bands und Termine</h3>}
             {result.map((b) => (
               <button
                 key={b.id}
                 className="hit flex"
-                onClick={() => (b.manual ? a.profile(b.id) : a.select(b.id))}
+                onClick={() => (live ? a.profile(b.id) : a.select(b.id))}
               >
                 <div className="thumb">
                   <Photo id={b.id} />
@@ -518,7 +573,7 @@ function App() {
                 <ArrowRight />
               </button>
             ))}
-            {!results.length && !result.length && <p>Keine Ergebnisse</p>}
+            {!result.length && (!live || !q.trim()) && <p>Keine Ergebnisse</p>}
           </div>
         )}
       </Dialog>

@@ -130,7 +130,7 @@ export function library({ db, config, changed, runInteractive, check }) {
     const { rows } = await query(
       "select l.id,l.inbound_id,l.sent,l.stamp,l.data,l.trash_origin,l.manual_tag,l.manual_folder,i.unread, json_build_object('band',i.analysis->>'band','city',i.analysis->>'city','genres',i.analysis->'genres','type',i.analysis->>'type','hits',i.analysis->'ruleHits') as analysis from letters l left join inbound i on i.id=l.inbound_id",
     )
-    const { model, mail, rules, promptRules } = await config()
+    const { model, mail, rules, promptRules, fullHistory } = await config()
     const active = new Set(activePrompts(promptRules).map(ruleId))
     const messages = rows.map(
       ({
@@ -171,7 +171,9 @@ export function library({ db, config, changed, runInteractive, check }) {
     const verdicts = new Map(results.map((x) => [x.signature, x.result]))
     const { rows: covers } = await query('select band,updated from covers')
     const eligible = (group) =>
-      group.filter((m) => relevance({ received: m.stamp }, m).analyze)
+      fullHistory
+        ? group
+        : group.filter((m) => relevance({ received: m.stamp }, m).analyze)
     const threads = groups.map((group) => {
       const recent = eligible(group)
       const sig = signature(recent, model)
@@ -228,7 +230,13 @@ export function library({ db, config, changed, runInteractive, check }) {
         )
           continue
         const now = await config()
-        if (!now.autoAI || !now.key || now.model !== c.model) return
+        if (
+          !now.autoAI ||
+          !now.key ||
+          now.model !== c.model ||
+          !!now.fullHistory !== !!c.fullHistory
+        )
+          return
         let result
         try {
           result = await runInteractive(() =>
@@ -425,10 +433,10 @@ export function library({ db, config, changed, runInteractive, check }) {
             [m.inbound_id],
           )
           prior = i.decision
-          await cx.query('update inbound set decision=$2 where id=$1', [
-            m.inbound_id,
-            body.restore ? m.trash_origin : 'trash',
-          ])
+          await cx.query(
+            "update inbound set decision=$2,queued=case when $2='trash' then false else queued end where id=$1",
+            [m.inbound_id, body.restore ? m.trash_origin : 'trash'],
+          )
         }
         await cx.query('update letters set trash_origin=$2 where id=$1', [
           body.id,

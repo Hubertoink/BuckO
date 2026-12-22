@@ -1,3 +1,4 @@
+import { findMail } from './mail-search.mjs'
 import { workspaceChat } from './workspace-chat.mjs'
 import { artistResearch } from './research.mjs'
 import { artistFor } from './conversations.mjs'
@@ -93,10 +94,17 @@ async function publicConfig() {
     .filter(([, r]) => r.folder !== 0)
     .map(([id]) => id)
   const {
-    rows: [{ count, unread, pending, failed, classified }],
+    rows: [{ count, unread, pending, failed, classified, historyRemaining }],
   } = await query(
-    "SELECT count(*)::int AS count, count(*) filter(where unread and id<>all($1::int[]))::int AS unread,count(*) filter(where queued)::int AS pending, count(*) filter(where analysis->>'failed'='true' and not queued)::int AS failed,count(*) filter(where analysis->>'source'='KI' and analysis->>'failed' is null and not queued)::int AS classified FROM inbound WHERE decision='review'",
-    [moved],
+    `SELECT
+       count(*) FILTER(WHERE decision='review')::int AS count,
+       count(*) FILTER(WHERE decision='review' AND unread AND id<>all($1::int[]))::int AS unread,
+       count(*) FILTER(WHERE queued)::int AS pending,
+       count(*) FILTER(WHERE analysis->>'failed'='true' AND NOT queued AND ($2 OR (decision='review' AND eligible)))::int AS failed,
+       count(*) FILTER(WHERE decision='review' AND analysis->>'source'='KI' AND analysis->>'failed' IS NULL AND NOT queued)::int AS classified,
+       count(*) FILTER(WHERE (NOT eligible OR decision<>'review') AND (analysis->>'source' IS DISTINCT FROM 'KI' OR analysis->>'failed'='true') AND NOT queued)::int AS "historyRemaining"
+     FROM inbound WHERE decision IN ('review','archived','accepted')`,
+    [moved, !!c.fullHistory],
   )
   return {
     build,
@@ -121,6 +129,8 @@ async function publicConfig() {
     host: c.mail?.host || '',
     user: c.mail?.user || '',
     autoAI: !!c.autoAI,
+    fullHistory: !!c.fullHistory,
+    historyRemaining,
     autoBand: !!c.autoBand,
     checked: c.checked,
     error: c.error,
@@ -216,7 +226,7 @@ async function promote(id, details, automatic = false) {
       [state],
     )
     await cx.query(
-      "UPDATE inbound SET decision='accepted',booking_index=$1 WHERE id=$2",
+      "UPDATE inbound SET decision='accepted',queued=false,booking_index=$1 WHERE id=$2",
       [index, id],
     )
     await cx.query('COMMIT')
@@ -246,7 +256,7 @@ async function ingest(m, c, validity = null, uid = null, backfill = false) {
       a,
       validity,
       uid,
-      !!(c.key && c.autoAI && (!backfill || eligible)),
+      !!(c.key && c.autoAI && (!backfill || eligible || c.fullHistory)),
       when,
       !m.seen,
       !!m.flagged,
@@ -258,7 +268,8 @@ async function ingest(m, c, validity = null, uid = null, backfill = false) {
     await letters.save(m, added.id)
     if (!validity) void letters.processThreads()
     version++
-    if (c.key && c.autoAI && (!backfill || eligible)) void work()
+    if (c.key && c.autoAI && (!backfill || eligible || c.fullHistory))
+      void work()
   }
   return !!rowCount
 }
@@ -309,13 +320,14 @@ async function classify(row, c, automatic) {
   const a = await analyzeIncoming(row, c)
   const rel = relevance(m, a)
   const { rowCount } = await query(
-    "UPDATE inbound SET analysis=$1,queued=false,historical=$3,eligible=$4 WHERE id=$2 AND decision='review'",
-    [a, row.id, rel.history, rel.analyze],
+    "UPDATE inbound SET analysis=$1,queued=false,historical=$3,eligible=$4 WHERE id=$2 AND (decision='review' OR ($5 AND decision IN ('accepted','archived')))",
+    [a, row.id, rel.history, rel.analyze, !!c.fullHistory],
   )
   letters.invalidate()
   if (
     rowCount &&
     automatic &&
+    row.decision === 'review' &&
     c.autoBand &&
     !rel.history &&
     a.type === 'booking' &&
@@ -338,7 +350,8 @@ async function work() {
       const {
         rows: [row],
       } = await query(
-        "SELECT id,message FROM inbound WHERE queued AND decision='review' ORDER BY received_at DESC,id DESC LIMIT 1",
+        "SELECT id,message,decision FROM inbound WHERE queued AND (decision='review' OR ($1 AND decision IN ('accepted','archived'))) ORDER BY received_at DESC,id DESC LIMIT 1",
+        [!!c.fullHistory],
       )
       if (!row) break
       current = row.id
@@ -346,7 +359,7 @@ async function work() {
         await classify(row, c, true)
       } catch {
         await query(
-          "UPDATE inbound SET queued=false,analysis=analysis||$2::jsonb WHERE id=$1 AND decision='review' AND queued",
+          "UPDATE inbound SET queued=false,analysis=analysis||$2::jsonb WHERE id=$1 AND decision<>'trash' AND queued",
           [row.id, { failed: true }],
         )
         version++
@@ -690,8 +703,8 @@ const app = createServer(async (req, res) => {
       const c = await config()
       check(c.key && c.autoAI && !working, 409)
       const { rowCount } = await query(
-        "UPDATE inbound SET queued=true WHERE decision='review' AND eligible AND NOT queued AND (analysis->>'model' IS DISTINCT FROM $1 OR analysis->>'failed'='true')",
-        [c.model],
+        "UPDATE inbound SET queued=true WHERE decision IN ('review','accepted','archived') AND ($2 OR (decision='review' AND eligible)) AND NOT queued AND (analysis->>'model' IS DISTINCT FROM $1 OR analysis->>'failed'='true')",
+        [c.model, !!c.fullHistory],
       )
       version++
       void work()
@@ -749,7 +762,11 @@ const app = createServer(async (req, res) => {
           promptRules.reduce((total, r) => total + r.prompt.length, 0) <= 12000,
         )
       }
+      check(
+        body.fullHistory === undefined || typeof body.fullHistory === 'boolean',
+      )
       const settings = {
+        fullHistory: body.fullHistory ?? !!c.fullHistory,
         promptRules,
         memory: body.memory?.trim() ?? c.memory,
         model,
@@ -759,19 +776,36 @@ const app = createServer(async (req, res) => {
         autoBand: !!key && body.autoAI === true && body.autoBand === true,
       }
       const reset = mail?.host !== c.mail?.host || mail?.user !== c.mail?.user
+      // Commit the scope and the durable backfill queue together. A restart
+      // must not lose requested work or resume a cancelled backfill.
+      const enqueue =
+        settings.autoAI &&
+        (!c.autoAI || key !== c.key || (settings.fullHistory && !c.fullHistory))
+      const narrow = !!c.fullHistory && !settings.fullHistory
       await query(
-        'UPDATE bucko_settings SET vault=$1,outbox_state=CASE WHEN $2 THEN NULL ELSE outbox_state END,sent_state=CASE WHEN $2 THEN NULL ELSE sent_state END,cursor_state=CASE WHEN $2 THEN NULL ELSE cursor_state END,sync_error=false WHERE id=1',
-        [seal(settings), reset],
+        `WITH prefs AS (
+        UPDATE bucko_settings SET vault=$1,
+          outbox_state=CASE WHEN $2 THEN NULL ELSE outbox_state END,
+          sent_state=CASE WHEN $2 THEN NULL ELSE sent_state END,
+          cursor_state=CASE WHEN $2 THEN NULL ELSE cursor_state END,
+          sync_error=false WHERE id=1 RETURNING id
+      )
+      UPDATE inbound SET queued=NOT queued FROM prefs
+      WHERE (queued AND (NOT $3 OR ($4 AND (NOT eligible OR decision<>'review'))))
+        OR (NOT queued AND $5 AND decision IN ('review','accepted','archived')
+            AND ($6 OR (decision='review' AND eligible))
+            AND (analysis->>'source' IS DISTINCT FROM 'KI' OR analysis->>'failed'='true'))`,
+        [
+          seal(settings),
+          reset,
+          settings.autoAI,
+          narrow,
+          enqueue,
+          settings.fullHistory,
+        ],
       )
       automationEpoch++
-      if (!settings.autoAI)
-        await query('UPDATE inbound SET queued=false WHERE queued')
-      else if (!c.autoAI || key !== c.key) {
-        await query(
-          "UPDATE inbound SET queued=true WHERE decision='review' AND eligible AND (analysis->>'source'<>'KI' OR analysis->>'failed'='true')",
-        )
-        void work()
-      }
+      if (enqueue) void work()
       version++
       letters.invalidate()
       if (body.mail) void sync()
@@ -841,12 +875,15 @@ const app = createServer(async (req, res) => {
     }
     if (path === '/api/find' && !get) {
       const term = label(body.term, 160)
-      if (!term) return reply(200, [])
-      const { rows } = await query(
-        "SELECT id,message->>'sender' AS sender,message->>'subject' AS subject FROM inbound WHERE decision='review' AND strpos(lower(concat_ws(' ',message->>'subject',message->>'sender',message->>'email',message->>'body',analysis->>'band')),lower($1))>0 ORDER BY historical,received_at DESC,id DESC LIMIT 60",
-        [term],
+      const offset = body.offset ?? 0
+      check(Number.isSafeInteger(offset) && offset >= 0)
+      const found = term
+        ? findMail((await letters.catalogue()).threads, term, offset)
+        : { rows: [], total: 0 }
+      return reply(
+        200,
+        body.offset === undefined ? found.rows.filter((r) => r.id) : found,
       )
-      return reply(200, rows)
     }
     if (path === '/api/review' && get) {
       const p = url.searchParams
@@ -914,7 +951,7 @@ const app = createServer(async (req, res) => {
       } else {
         check(['archived', 'review'].includes(body.action))
         await query(
-          "UPDATE inbound SET decision=$1 WHERE id=$2 AND decision in ('archived','review')",
+          "UPDATE inbound SET decision=$1,queued=false WHERE id=$2 AND decision in ('archived','review')",
           [body.action, id],
         )
       }

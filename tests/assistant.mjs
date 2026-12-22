@@ -125,8 +125,11 @@ try {
   await click('KI & Routinen')
   await p.getByPlaceholder('Optional').fill('dummy')
   await p.locator('.keyDot.ok').waitFor()
-  assert.equal(await p.locator('.prefs select').inputValue(), 'gpt-6.2-sol')
-  await p.locator('.prefs select').scrollIntoViewIfNeeded()
+  assert.equal(
+    await p.getByLabel('Modell', { exact: true }).inputValue(),
+    'gpt-6.2-sol',
+  )
+  await p.getByLabel('Modell', { exact: true }).scrollIntoViewIfNeeded()
   await shot('key')
   await click('Profil')
   await click('Abmelden')

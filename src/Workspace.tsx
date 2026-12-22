@@ -44,6 +44,8 @@ type Config = {
   host: string
   mail: boolean
   autoAI: boolean
+  fullHistory: boolean
+  historyRemaining: number
   autoBand: boolean
   busy: boolean
   count: number
@@ -406,6 +408,7 @@ export function Preferences({ children }: { children: ReactNode }) {
     [host, server] = useState(c.host),
     [user, account] = useState(c.user),
     [pass, pw] = useState('')
+  const [fullHistory, includeHistory] = useState(!!c.fullHistory)
   const [ai, setAI] = useState(c.autoAI),
     [auto, enable] = useState(c.autoBand)
   const [msg, note] = useState(''),
@@ -477,6 +480,7 @@ export function Preferences({ children }: { children: ReactNode }) {
         disconnect,
         key,
         autoAI: ai,
+        fullHistory,
         autoBand: auto,
         mail: pass ? { host, user, password: pass } : null,
       })
@@ -491,6 +495,7 @@ export function Preferences({ children }: { children: ReactNode }) {
       server(next.host)
       account(next.user)
       setAI(next.autoAI)
+      includeHistory(next.fullHistory)
       enable(next.autoBand)
       note('Einstellungen gespeichert.')
     } catch (e) {
@@ -652,6 +657,7 @@ export function Preferences({ children }: { children: ReactNode }) {
                 <label>
                   Modell
                   <select
+                    aria-label="Modell"
                     value={model}
                     onChange={(e) => {
                       retry(0)
@@ -725,15 +731,42 @@ export function Preferences({ children }: { children: ReactNode }) {
                   />
                   Neue Mails automatisch analysieren
                 </label>
+                <label className="historyScope">
+                  Zeitraum für die KI
+                  <select
+                    aria-label="Zeitraum für die KI"
+                    value={fullHistory ? 'all' : 'recent'}
+                    disabled={!ai}
+                    onChange={(e) => includeHistory(e.target.value === 'all')}
+                  >
+                    <option value="recent">
+                      30 Tage und ältere Mails mit Zukunftstermin
+                    </option>
+                    <option value="all">Gesamter Mailverlauf</option>
+                  </select>
+                </label>
+                {ai && fullHistory && (
+                  <p className="historyScopeInfo">
+                    {c.fullHistory && c.autoAI
+                      ? (c.pending
+                          ? 'In der Warteschlange · ' + c.pending
+                          : 'Nachanalyse der Eingänge abgeschlossen.') +
+                        (c.failed ? ' Fehlgeschlagen · ' + c.failed : '')
+                      : 'Zusätzliche Eingänge · ' +
+                        c.historyRemaining +
+                        '. Nach dem Speichern startet die Analyse im Hintergrund. Es können zusätzliche API-Kosten entstehen.'}
+                  </p>
+                )}
                 <p>
-                  Sendet Betreff und bis zu 12.000 Zeichen Mailtext pro
-                  Nachricht an OpenAI. Für Zusagen wertet die KI auch die
-                  zugehörigen gesendeten Mails aus (bis zu 12.000 Zeichen Text
-                  pro Verlauf, ohne Anhänge). Bei eindeutiger E-Mail-Adresse
-                  werden Bandname und Stadt aus deinem manuell angelegten Profil
-                  berücksichtigt. Beim Erstimport werden die letzten 30 Tage und
-                  ältere Mails mit lokal erkanntem Zukunftstermin analysiert. Es
-                  können API-Kosten entstehen.
+                  Die Suche umfasst immer alle synchronisierten Mails außer dem
+                  Papierkorb.
+                </p>
+                <p>
+                  OpenAI erhält Betreff, bis zu 12.000 Zeichen Mailtext pro
+                  Eingang und ggf. Bandname und Stadt. Für Zusagen werden auch
+                  gesendete Mails einbezogen (bis zu zehn Nachrichten und 12.000
+                  Zeichen je Verlauf, ohne Anhänge). Es können API-Kosten
+                  entstehen.
                 </p>
                 <label className="demoToggle">
                   <input

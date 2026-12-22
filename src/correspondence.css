@@ -1488,3 +1488,45 @@
     opacity: 1;
   }
 }
+
+.mailResults {
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+}
+.mailResults h3,
+.modal-search .form > h3 {
+  font-size: 14px;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.mailSearchHit {
+  display: block;
+  padding: 14px 0;
+}
+.mailSearchHit strong {
+  font-size: 14px;
+}
+.mailSearchHit time {
+  font:
+    11px 'JetBrains Mono Variable',
+    monospace;
+  color: var(--mute);
+  flex-shrink: 0;
+  margin-left: 10px;
+}
+.mailSubject,
+.mailExcerpt {
+  display: block;
+  line-height: 1.45;
+  margin-top: 5px;
+}
+.mailSubject {
+  font-size: 13px;
+}
+.mailExcerpt {
+  font-size: 12px;
+  color: var(--mute);
+}
+.mailResults .btn {
+  margin-top: 14px;
+}
