@@ -10,9 +10,76 @@ import {
   artistFor,
   replyAcceptance,
 } from '../server/conversations.mjs'
-import { readText } from '../server/media.mjs'
-import { decode } from '../server/organize.mjs'
+import { readText, artistLinkFilter } from '../server/media.mjs'
+import { decode, analyze } from '../server/organize.mjs'
 // Uses only the isolated test instance.
+const filterLinks = artistLinkFilter(
+  [
+    {
+      sent: true,
+      email: 'me@venue.example',
+      runs: readText('', 'https://club.example/'),
+    },
+  ],
+  'me@venue.example',
+)
+const candidate = readText(
+  '<a href="https://artist.example">Nova</a><a href="https://venue.example">Venue</a><a href="https://club.example">Club</a><blockquote><a href="https://spotify.com/fake">Quote</a></blockquote><p>On Sunday, Alex wrote:</p><a href="https://youtube.com/other">Other</a>',
+)
+assert.equal(candidate.filter((r) => r.url).length, 5)
+assert.deepEqual(
+  filterLinks(candidate).map((r) => r.text),
+  ['Nova'],
+)
+const prompt = 'Tagge akustische Konzerte als Akustik.'
+const extracted = await analyze(
+  'mock',
+  {
+    subject: 'Anfrage',
+    body: 'Wir spielen akustisch',
+    promptRules: [
+      { enabled: false, prompt: 'Pausiert' },
+      { enabled: true, prompt },
+    ],
+  },
+  '',
+  async (_url, opts) => {
+    const payload = JSON.parse(opts.body)
+    assert.deepEqual(JSON.parse(payload.input).promptRules, [
+      { rule: 1, prompt },
+    ])
+    assert(payload.text.format.schema.required.includes('ruleHits'))
+    const result = {
+      type: 'booking',
+      band: '',
+      city: '',
+      genres: [],
+      dates: [],
+      evidence: 'akustisch',
+      confidence: 0.92,
+      support: false,
+      intent: 'overview',
+      ruleHits: [
+        { rule: 1, tag: 'Falsch', quote: 'erfunden' },
+        { rule: 1, tag: 'Akustik', quote: 'akustisch' },
+        { rule: 3, tag: 'Fremd', quote: 'akustisch' },
+      ],
+    }
+    return Response.json({
+      status: 'completed',
+      output: [
+        {
+          type: 'message',
+          content: [{ type: 'output_text', text: JSON.stringify(result) }],
+        },
+      ],
+    })
+  },
+)
+assert.deepEqual(
+  extracted.ruleHits.map((r) => r.tag),
+  ['Akustik'],
+)
 const testPair = [
   {
     id: 1,
@@ -301,13 +368,43 @@ try {
   await mail.locator('.row').click()
   assert.match(await tag.innerText(), /Rückmeldung/)
   await click('Einstellungen')
+  await click('E-Mail · IMAP')
+  await p.getByLabel('IMAP-Benutzer').waitFor()
+  await click('KI & Routinen')
   const memory = p.locator('.memory textarea')
+  assert.equal(await p.locator('.promptRule').count(), 0)
+  await click('KI-Regel hinzufügen')
+  const rule = p.getByLabel('Regel 1', { exact: true })
+  await rule.fill(prompt)
+  await shot('prefs')
+  await p.setViewportSize({ width: 390, height: 770 })
+  await shot('prefsMobile')
+  assert(
+    await p
+      .locator('.prefBody')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth),
+  )
+  await p.setViewportSize({ width: 1400, height: 840 })
   await memory.fill('Kleine Bühne im Testclub')
   await click('Einstellungen speichern')
   await p.getByText('Einstellungen gespeichert.').waitFor()
   await p.reload()
   await click('Einstellungen')
+  await click('KI & Routinen')
   assert.equal(await memory.inputValue(), 'Kleine Bühne im Testclub')
+  assert.equal(await rule.inputValue(), prompt)
+  await p.locator('.promptRule input').uncheck()
+  await click('Einstellungen speichern')
+  await p.getByText('Einstellungen gespeichert.').waitFor()
+  assert.equal(
+    (await (await p.request.get(root + '/api/workspace')).json()).config
+      .promptRules[0].enabled,
+    false,
+  )
+  await click('Regel 1 löschen')
+  const remove = p.waitForResponse((r) => r.url().endsWith('/api/settings'))
+  await click('Einstellungen speichern')
+  assert.equal((await remove).status(), 200)
   await click('Schließen')
   await click('Artists')
   await click('Band anlegen')
@@ -339,6 +436,14 @@ try {
     .filter({ hasText: 'Dresden' })
     .waitFor()
   await shot('profile')
+  const modal = p.locator('.modal-artist')
+  const frame = await modal.locator('.MuiDialog-paper').boundingBox()
+  const cover = await modal.locator('.coverWrap').boundingBox()
+  assert.ok(
+    Math.abs(frame.x - cover.x) < 1.5 &&
+      Math.abs(frame.x + frame.width - cover.x - cover.width) < 1.5,
+    JSON.stringify({ frame, cover }),
+  )
   await click('Schließen')
   await click('Kalender')
   await click('Termin planen')
@@ -377,6 +482,31 @@ try {
   await p.locator('.mailModal .sourceCard .richMail').waitFor()
   await click('Mail schließen')
   await click('Abbrechen')
+  await click('Artists')
+  await portrait.locator('.portrait').click()
+  await modal.locator('.removeBand').click()
+  await p
+    .locator('.slotDecision')
+    .getByRole('button', { name: 'Abbrechen' })
+    .click()
+  await p.locator('.slotDecision').waitFor({ state: 'detached' })
+  await modal.locator('.removeBand').click()
+  const savedRemoval = p.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/workspace') && r.request().method() === 'POST',
+  )
+  await p.locator('.slotDecision .removeSlot').click()
+  assert.equal((await savedRemoval).status(), 200)
+  await p.reload()
+  await click('Artists')
+  await click('Gelöschte Bands')
+  assert.equal(await portrait.count(), 0)
+  const after = (await (await p.request.get(root + '/api/workspace')).json())
+    .state
+  assert.deepEqual(after.events, state.events)
+  assert.equal(after.artists[slot.band].deleted, true)
+  await click('Wiederherstellen')
+  await portrait.waitFor()
   console.log(
     'Private media, external links, threads, proposed year, upload and manual artist verified',
   )

@@ -97,6 +97,7 @@ async function publicConfig() {
   )
   return {
     memory: c.memory || '',
+    promptRules: c.promptRules || [],
     username: user,
     configured: !!c.key,
     model: c.model,
@@ -148,6 +149,20 @@ async function promote(id, details, automatic = false) {
     const name = label(details.name)
     check(name)
     const candidate = artistFor(state.artists, m.email, name)
+    // Keep an intentionally deleted profile out of automatic re-imports.
+    if (
+      automatic &&
+      !candidate &&
+      state.artists.some(
+        (b) =>
+          b.deleted &&
+          b.name.trim().toLowerCase() === name.toLowerCase() &&
+          b.email.trim().toLowerCase() === m.email.trim().toLowerCase(),
+      )
+    ) {
+      await cx.query('ROLLBACK')
+      return
+    }
     const group =
       candidate && candidate.name.toLowerCase() === name.toLowerCase()
         ? candidate
@@ -258,7 +273,7 @@ async function runInteractive(fn) {
     interactive--
   }
 }
-async function classify(row, c, automatic) {
+async function analyzeIncoming(row, c) {
   const m = row.message
   const {
     rows: [workspace],
@@ -271,6 +286,7 @@ async function classify(row, c, automatic) {
     {
       ...m,
       memory: c.memory,
+      promptRules: c.promptRules,
       known:
         known?.manual || known?.cityEdited
           ? { name: known.name, city: known.city }
@@ -282,6 +298,11 @@ async function classify(row, c, automatic) {
   )
   if (known?.manual && !a.band && a.type === 'booking') a.band = known.name
   if (local(m).type === 'spam') a.type = 'spam'
+  return a
+}
+async function classify(row, c, automatic) {
+  const m = row.message
+  const a = await analyzeIncoming(row, c)
   const rel = relevance(m, a)
   const { rowCount } = await query(
     "UPDATE inbound SET analysis=$1,queued=false,historical=$3,eligible=$4 WHERE id=$2 AND decision='review'",
@@ -625,6 +646,29 @@ const app = createServer(async (req, res) => {
       }
       return reply(200, { status })
     }
+    if (path === '/api/apply-prompts' && !get) {
+      const c = await config()
+      check(
+        c.key &&
+          c.promptRules?.some((r) => r.enabled) &&
+          Number.isInteger(body.id),
+      )
+      const {
+        rows: [row],
+      } = await query(
+        "select id,message from inbound where id=$1 and not queued and decision in ('review','accepted','archived')",
+        [body.id],
+      )
+      check(row, 409)
+      const result = await runInteractive(() => analyzeIncoming(row, c))
+      // Only refresh additional labels. Preserve classification, folders and the calendar.
+      await query(
+        'update inbound set analysis=analysis||$2::jsonb where id=$1',
+        [row.id, { ruleHits: result.ruleHits }],
+      )
+      letters.invalidate()
+      return reply(200, { count: result.ruleHits.length })
+    }
     if (path === '/api/reclassify' && !get) {
       const c = await config()
       check(c.key && c.autoAI && !working, 409)
@@ -664,7 +708,32 @@ const app = createServer(async (req, res) => {
       )
       if (body.memory !== undefined)
         check((c.memory || '') === (body.previousMemory || ''), 409)
+      let promptRules = c.promptRules || []
+      if (body.promptRules !== undefined) {
+        check(
+          JSON.stringify(body.previousRules || []) ===
+            JSON.stringify(promptRules),
+          409,
+        )
+        check(Array.isArray(body.promptRules) && body.promptRules.length <= 20)
+        promptRules = body.promptRules.map((r) => {
+          check(
+            typeof r?.prompt === 'string' &&
+              r.prompt.trim() &&
+              r.prompt.length <= 1600 &&
+              typeof r.enabled === 'boolean',
+          )
+          return { prompt: r.prompt.trim(), enabled: r.enabled }
+        })
+        check(
+          new Set(promptRules.map((r) => r.prompt)).size === promptRules.length,
+        )
+        check(
+          promptRules.reduce((total, r) => total + r.prompt.length, 0) <= 12000,
+        )
+      }
       const settings = {
+        promptRules,
         memory: body.memory?.trim() ?? c.memory,
         model,
         key,
@@ -712,7 +781,14 @@ const app = createServer(async (req, res) => {
         await runInteractive(() =>
           chat(
             c.key,
-            { ...body, context: { ...body.context, memory: c.memory } },
+            {
+              ...body,
+              context: {
+                ...body.context,
+                memory: c.memory,
+                promptRules: c.promptRules,
+              },
+            },
             c.model,
           ),
         ),

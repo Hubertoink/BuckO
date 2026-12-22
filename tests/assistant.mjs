@@ -114,11 +114,13 @@ try {
     r.fulfill({ json: { status: 'ok' } }),
   )
   await click('Einstellungen')
+  await click('KI & Routinen')
   await p.getByPlaceholder('Optional').fill('dummy')
   await p.locator('.keyDot.ok').waitFor()
   assert.equal(await p.locator('.prefs select').inputValue(), 'gpt-6.2-sol')
-  await p.locator('.signout').scrollIntoViewIfNeeded()
+  await p.locator('.prefs select').scrollIntoViewIfNeeded()
   await shot('key')
+  await click('Profil')
   await click('Abmelden')
   console.log(
     'Sent recipients, session restore, inbox without approval, flags, contacts, completion, rich drafts and model status OK',

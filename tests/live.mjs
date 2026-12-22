@@ -60,6 +60,7 @@ try {
     r.fulfill({ json: { status: 'ok' } }),
   )
   await click('Einstellungen')
+  await click('KI & Routinen')
   await p.locator('input[placeholder="Optional"]').fill('test-key-only')
   await click('Einstellungen speichern')
   await p.getByText('Einstellungen gespeichert.').waitFor()
@@ -70,6 +71,7 @@ try {
   )
   assert.ok(!data.includes('test-key-only'))
   await click('Einstellungen')
+  await click('KI & Routinen')
   await click('API-Key entfernen')
   await p.getByText('Einstellungen gespeichert.').waitFor()
   await click('Schließen')

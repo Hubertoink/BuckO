@@ -6,9 +6,9 @@ import {
   replyAcceptance,
   assignSides,
 } from './conversations.mjs'
-import { choosePhoto, imageInfo } from './media.mjs'
+import { choosePhoto, imageInfo, artistLinkFilter } from './media.mjs'
 import { relevance } from './mailbox.mjs'
-import { local, decode } from './organize.mjs'
+import { local, decode, activePrompts, ruleId } from './organize.mjs'
 
 const filename = (s) =>
   encodeURIComponent(s.toWellFormed()).replace(
@@ -120,8 +120,10 @@ export function library({ db, config, changed, runInteractive, check }) {
     if (cache) return cache
     const start = edition
     const { rows } = await query(
-      "select l.id,l.inbound_id,l.sent,l.stamp,l.data,l.trash_origin,l.manual_tag,l.manual_folder,i.unread, json_build_object('band',i.analysis->>'band','type',i.analysis->>'type') as analysis from letters l left join inbound i on i.id=l.inbound_id",
+      "select l.id,l.inbound_id,l.sent,l.stamp,l.data,l.trash_origin,l.manual_tag,l.manual_folder,i.unread, json_build_object('band',i.analysis->>'band','type',i.analysis->>'type','hits',i.analysis->'ruleHits') as analysis from letters l left join inbound i on i.id=l.inbound_id",
     )
+    const { model, mail, rules, promptRules } = await config()
+    const active = new Set(activePrompts(promptRules).map(ruleId))
     const messages = rows.map(
       ({
         id,
@@ -135,6 +137,7 @@ export function library({ db, config, changed, runInteractive, check }) {
         manual_folder,
         unread,
       }) => ({
+        ruleHits: (analysis.hits || []).filter((hit) => active.has(hit.id)),
         manualTag: manual_tag,
         manualFolder: manual_folder,
         unread,
@@ -147,8 +150,9 @@ export function library({ db, config, changed, runInteractive, check }) {
         ...data,
       }),
     )
-    const { model, mail, rules } = await config()
     const visible = assignSides(messages, mail?.user)
+    const filterLinks = artistLinkFilter(visible, mail?.user)
+    for (const m of visible) m.links = m.sent ? [] : filterLinks(m.runs)
     const groups = groupLetters(visible.filter((m) => !m.trashed))
     const trash = visible
       .filter((m) => m.trashed)
@@ -220,7 +224,14 @@ export function library({ db, config, changed, runInteractive, check }) {
         let result
         try {
           result = await runInteractive(() =>
-            judge(now.key, now.model, recent, fetch, now.memory),
+            judge(
+              now.key,
+              now.model,
+              recent,
+              fetch,
+              now.memory,
+              activePrompts(now.promptRules),
+            ),
           )
         } catch {
           console.error('Conversation analysis unavailable')
@@ -363,7 +374,8 @@ export function library({ db, config, changed, runInteractive, check }) {
                 subject,
                 files,
                 photo,
-                runs,
+                links,
+                ruleHits,
                 limited,
               }) => ({
                 id,
@@ -377,8 +389,9 @@ export function library({ db, config, changed, runInteractive, check }) {
                 subject,
                 files,
                 photo,
+                ruleHits,
                 limited,
-                links: runs.filter((x) => x.url).slice(0, 60),
+                links,
               }),
             ),
           }),

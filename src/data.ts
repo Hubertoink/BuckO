@@ -212,6 +212,7 @@ export type Band = Omit<
 > & {
   city: string
   cityEdited?: boolean
+  deleted?: boolean
   sender: string
   song: string
   body: string
@@ -309,6 +310,7 @@ export const useDB = create<DB>()(
                           'name',
                           'city',
                           'cityEdited',
+                          'deleted',
                         ].includes(k),
                       ),
                     ),

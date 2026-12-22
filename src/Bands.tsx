@@ -19,6 +19,7 @@ export type Hint = {
 export function matchArtist(artists: Band[], email: string, name = '') {
   const same = artists.filter(
     (b) =>
+      !b.deleted &&
       b.id === b.group &&
       email &&
       b.email.toLowerCase() === email.trim().toLowerCase(),
@@ -83,6 +84,7 @@ export function BandForm({
   const { artists, patch } = useDB()
   const duplicate = artists.some(
     (x) =>
+      !x.deleted &&
       x.group !== b?.group &&
       x.name.toLowerCase() === name.trim().toLowerCase() &&
       x.email.toLowerCase() === email.trim().toLowerCase(),
@@ -287,6 +289,7 @@ function ProposalForm({
     (selected === -1 &&
       artists.some(
         (b) =>
+          !b.deleted &&
           b.name.toLowerCase() === name.trim().toLowerCase() &&
           b.email.toLowerCase() === email.toLowerCase(),
       ))
@@ -333,7 +336,7 @@ function ProposalForm({
         <select value={selected} onChange={(e) => pick(+e.target.value)}>
           <option value="-1">Neue Band anlegen</option>
           {artists
-            .filter((b) => b.id === b.group)
+            .filter((b) => !b.deleted && b.id === b.group)
             .map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}

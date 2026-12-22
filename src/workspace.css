@@ -485,3 +485,164 @@
   background: #c5abff0b;
   padding: 9px var(--edge);
 }
+
+.modal-settings .MuiDialog-paper:has(.prefs) {
+  overflow: hidden;
+  background: #17171b;
+}
+.form.prefs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+.prefs .prefHead {
+  display: flex;
+  align-items: center;
+  gap: 12px 50px;
+  flex-wrap: wrap;
+  padding: 12px 60px 0 30px;
+  background: linear-gradient(112deg, #30273f55, transparent);
+  border-bottom: 1px solid var(--line);
+}
+.prefs .prefTabs {
+  display: flex;
+  gap: 28px;
+}
+.prefs .prefTabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mute);
+  padding: 16px 0;
+  border-bottom: 2px solid transparent;
+}
+.prefs .prefTabs svg {
+  width: 16px;
+  height: 16px;
+}
+.prefs .prefTabs button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.prefs .prefTabs button:hover {
+  color: white;
+}
+.prefs h2,
+.prefs h3 {
+  margin: 0;
+}
+.prefBody {
+  padding: 25px 30px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.prefGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+.prefGrid section {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.prefGrid h3,
+.prefGrid .memory label strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  display: block;
+  line-height: 24px;
+  letter-spacing: -0.3px;
+}
+.prefGrid .memory label {
+  margin: 0;
+}
+.prefGrid .memory textarea {
+  min-height: 155px;
+  margin-top: 12px;
+}
+.prefGrid .memory,
+.prefGrid .promptEditor {
+  margin: 0;
+  background: transparent;
+  padding: 0;
+  border: 0;
+}
+.prefGrid p,
+.prefGrid .memory small {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #b8b6c1;
+  margin: 10px 0 16px;
+}
+.prefGrid .promptRule textarea {
+  color: var(--ink);
+}
+.prefGrid .palettes {
+  flex-wrap: wrap;
+}
+.prefGrid.connection,
+.prefs .signout {
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding-top: 22px;
+}
+.prefUser {
+  margin-top: 18px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.prefUser span {
+  padding: 12px;
+  border-radius: 50%;
+  background: #c8abfe18;
+  color: var(--accent);
+}
+.prefs footer {
+  padding: 15px 30px;
+  border-top: 1px solid var(--line);
+  gap: 10px;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--accent);
+}
+.prefs footer button {
+  flex-shrink: 0;
+}
+@media (max-width: 740px) {
+  .prefGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .prefs .prefTabs {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .prefs .prefTabs button {
+    font-size: 12px;
+  }
+  .prefs .prefTabs svg {
+    display: none;
+  }
+  .prefBody,
+  .prefs footer {
+    padding: 16px;
+  }
+  .prefs footer {
+    flex-wrap: wrap;
+  }
+  .prefs .prefHead {
+    padding: 18px 16px 0;
+    gap: 4px;
+    display: block;
+  }
+  .prefs footer button {
+    margin-left: auto;
+  }
+}

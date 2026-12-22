@@ -8,6 +8,7 @@ import {
   MailRules,
   mailFolders,
 } from './MailOrganization'
+import { RemoveBand, RestoreBand } from './BandRemoval'
 import { Genres } from './Genres'
 import { live } from './mode'
 import {
@@ -55,6 +56,8 @@ import {
   loadLetters,
   type Thread,
   BandLinks,
+  BandRuleTags,
+  uniqueTags,
   CoverPicker,
   useLetters,
   statusOf,
@@ -66,15 +69,27 @@ export function Inspector({
   b,
   a,
   profile = false,
+  dismiss,
 }: {
   b: Band
   a: Actions
   profile?: boolean
+  dismiss?: () => void
 }) {
   const { events, patch, artists } = useDB()
   const [history, show] = useState(false)
+  if (b.deleted)
+    return (
+      <aside className="inspector">
+        <div className="inside">
+          <h3>{b.name}</h3>
+          <p className="muted">Bandprofil im Papierkorb</p>
+          <RestoreBand band={b} />
+        </div>
+      </aside>
+    )
   const dates = events
-    .filter((s) => s.band === b.id)
+    .filter((s) => artists[s.band]?.group === b.group)
     .sort((a, b) => a.date.localeCompare(b.date))
   return (
     <aside className="inspector">
@@ -161,6 +176,7 @@ export function Inspector({
           )
         )}
         {!profile && live && <BandLinks b={b} />}
+        {live && <BandRuleTags band={b} />}
         <Genres b={b} />
         <div className="flex between">
           <span className="muted">Bewertung</span>
@@ -258,6 +274,7 @@ export function Inspector({
             onChange={(e) => patch(b.id, { note: e.target.value })}
           />
         </section>
+        {profile && live && <RemoveBand band={b} dismiss={dismiss} />}
       </div>
     </aside>
   )
@@ -851,7 +868,8 @@ export function Inbox({
               : items.map((x) => {
                   const t = threadOf(x),
                     m = t?.messages.find((m) => m.inbound === x.receivedId),
-                    latest = t?.messages.at(-1)
+                    latest = t?.messages.at(-1),
+                    tags = t ? uniqueTags(t.messages) : []
                   return (
                     <div className="mailRow" key={x.id}>
                       <button
@@ -919,6 +937,14 @@ export function Inbox({
                               </span>
                             ) : (
                               <Tag value={x.status} />
+                            )}
+                            {tags.length > 0 && (
+                              <span
+                                className="threadRuleTag"
+                                title={tags.map((h) => h.tag).join(', ')}
+                              >
+                                {tags[0].tag}
+                              </span>
                             )}
                             {x.unread && <i className="unread" />}
                           </div>
@@ -1089,7 +1115,14 @@ export function Inbox({
                     ['Allen antworten', () => a.compose('reply', b.id)],
                     ['Weiterleiten', () => a.compose('forward', b.id)],
                     ['Bandprofil anzeigen', () => a.profile(id)],
-                    ['Termin planen', () => a.plan(undefined, undefined, id)],
+                    ...(!b.deleted
+                      ? [
+                          [
+                            'Termin planen',
+                            () => a.plan(undefined, undefined, id),
+                          ] as [string, () => void],
+                        ]
+                      : []),
                   ]}
                 />
               </div>
@@ -1162,7 +1195,8 @@ function Incoming({
   const source = thread?.messages.find((x) => x.inbound === entry.id)
   const known = matchArtist(artists, m.email, a.band)
   const candidates = artists.filter(
-    (x) => x.email && x.email.toLowerCase() === m.email.toLowerCase(),
+    (x) =>
+      !x.deleted && x.email && x.email.toLowerCase() === m.email.toLowerCase(),
   )
   const matches = events.filter(
     (e) =>

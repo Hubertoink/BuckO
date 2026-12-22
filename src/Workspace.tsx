@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { GrainFlow, Logowave } from './GrainFlow'
 import { useDB } from './data'
+import { PromptEditor, type PromptRule } from './PromptEditor'
 import { useAI } from './assistant'
 import { live } from './mode'
 import {
@@ -10,6 +11,9 @@ import {
   ChevronRight,
   ChevronLeft,
   Settings2,
+  UserRound,
+  Mail,
+  Sparkles,
 } from 'lucide-react'
 import './workspace.css'
 
@@ -20,6 +24,7 @@ export type Activity = {
   busy: boolean
 }
 type Config = {
+  promptRules?: PromptRule[]
   memory?: string
   edition: number
   activity: Activity
@@ -327,7 +332,7 @@ function Memory({ value, set }: { value: string; set: (s: string) => void }) {
   return (
     <section className="memory">
       <label>
-        Booking-Wissen
+        <strong>Booking-Wissen</strong>
         <textarea
           rows={4}
           maxLength={1600}
@@ -366,9 +371,17 @@ function Memory({ value, set }: { value: string; set: (s: string) => void }) {
     </section>
   )
 }
-export function Preferences() {
+export function Preferences({ children }: { children: ReactNode }) {
+  const [page, go] = useState(0)
+  const sections = [
+    ['Profil', UserRound],
+    ['E-Mail · IMAP', Mail],
+    ['KI & Routinen', Sparkles],
+  ] as const
   const c = useServer((s) => s.config)!
   const [memory, remember] = useState(c.memory || '')
+  const [promptRules, editPrompts] = useState(c.promptRules || [])
+  const [previousRules, rememberRules] = useState(c.promptRules || [])
   const [previousMemory, saved] = useState(c.memory || '')
   const [key, apiKey] = useState(''),
     [host, server] = useState(c.host),
@@ -426,9 +439,18 @@ export function Preferences() {
       note('Bitte Host, Benutzername und App-Passwort angeben.')
       return
     }
+    const prompts = promptRules.map((r) => ({ ...r, prompt: r.prompt.trim() }))
+    if (prompts.some((r) => !r.prompt))
+      return note('Bitte leere KI-Regeln ausfüllen oder löschen.')
+    if (new Set(prompts.map((r) => r.prompt)).size !== prompts.length)
+      return note('Bitte doppelte KI-Regeln entfernen.')
+    if (prompts.reduce((n, r) => n + r.prompt.length, 0) > 12000)
+      return note('Die Regeln dürfen zusammen bis zu 12.000 Zeichen enthalten.')
     wait(true)
     try {
       const next = await api('settings', {
+        promptRules: prompts,
+        previousRules,
         memory,
         previousMemory,
         model,
@@ -440,6 +462,8 @@ export function Preferences() {
         mail: pass ? { host, user, password: pass } : null,
       })
       applyConfig(next)
+      rememberRules(next.promptRules || [])
+      editPrompts(next.promptRules || [])
       saved(next.memory || '')
       remember(next.memory || '')
       pw('')
@@ -469,197 +493,266 @@ export function Preferences() {
     }
   }
   return (
-    <div className="prefs">
-      <h3>Posteingang · IMAP</h3>
-      <p>
-        Nur lesend über TLS auf Port 993. Bucko lädt den Posteingang und
-        gesendete Nachrichten mit Anhängen. Neue Mails werden alle fünf Minuten
-        abgerufen.
-        {c.scan?.total != null && (
+    <div className="form prefs">
+      <div className="prefHead">
+        <h2>Dein Workspace</h2>
+        <div className="prefTabs" role="group" aria-label="Einstellungsbereich">
+          {sections.map(([title, Icon], i) => (
+            <button key={title} aria-pressed={page === i} onClick={() => go(i)}>
+              <Icon />
+              {title}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="prefBody" key={page}>
+        {page === 0 && (
           <>
-            <br />
-            {c.scan.total - c.scan.remaining} von {c.scan.total} Nachrichten
-            eingelesen
+            <div className="prefGrid">
+              <section>
+                <h3>Dein Profil</h3>
+                <div className="prefUser flex">
+                  <span>{c.username.slice(0, 2).toUpperCase()}</span>
+                  <strong>{c.username}</strong>
+                </div>
+                <p>Privater Workspace · Synchronisierung aktiv</p>
+              </section>
+              <section>
+                {children}
+                <p>Das Farbschema gilt auf diesem Gerät.</p>
+              </section>
+            </div>
+            <div className="flex between signout">
+              <button onClick={() => logout(false)}>Abmelden</button>
+              <button onClick={() => logout(true)}>Alle Geräte abmelden</button>
+            </div>
           </>
         )}
-      </p>
-      <label>
-        Server
-        <input
-          placeholder="imap.example.org"
-          value={host}
-          onChange={(e) => server(e.target.value)}
-        />
-      </label>
-      <label>
-        IMAP-Benutzer
-        <input
-          autoComplete="off"
-          value={user}
-          onChange={(e) => account(e.target.value)}
-        />
-      </label>
-      <label>
-        App-Passwort
-        <input
-          type="password"
-          autoComplete="new-password"
-          value={pass}
-          placeholder={c.mail ? 'Gespeichert' : ''}
-          onChange={(e) => pw(e.target.value)}
-        />
-      </label>
-      {c.mail && (
-        <>
-          <p>
-            {c.busy
-              ? 'Abruf läuft …'
-              : c.error
-                ? 'Abruf fehlgeschlagen. Bitte Zugang prüfen.'
-                : c.checked
-                  ? 'Letzter Abruf · ' +
-                    new Date(c.checked).toLocaleString('de-DE')
-                  : 'Abruf steht aus'}
-          </p>
-          <div className="flex pair">
-            <button
-              className="btn"
-              disabled={c.busy}
-              onClick={() =>
-                api('sync', {})
-                  .then(() => note('Abruf gestartet.'))
-                  .catch((e) => note(message(e)))
-              }
-            >
-              Jetzt abrufen
-            </button>
-            <button disabled={c.busy} onClick={() => savePrefs(false, true)}>
-              Trennen
-            </button>
+        {page === 1 && (
+          <div className="prefGrid">
+            <section>
+              <h3>Posteingang · IMAP</h3>
+              <p>
+                Nur lesend über TLS auf Port 993. Bucko lädt den Posteingang und
+                gesendete Nachrichten mit Anhängen. Neue Mails werden alle fünf
+                Minuten abgerufen.
+                {c.scan?.total != null && (
+                  <>
+                    <br />
+                    {c.scan.total - c.scan.remaining} von {c.scan.total}{' '}
+                    Nachrichten eingelesen
+                  </>
+                )}
+              </p>
+              <label>
+                Server
+                <input
+                  placeholder="imap.example.org"
+                  value={host}
+                  onChange={(e) => server(e.target.value)}
+                />
+              </label>
+              <label>
+                IMAP-Benutzer
+                <input
+                  autoComplete="off"
+                  value={user}
+                  onChange={(e) => account(e.target.value)}
+                />
+              </label>
+              <label>
+                App-Passwort
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={pass}
+                  placeholder={c.mail ? 'Gespeichert' : ''}
+                  onChange={(e) => pw(e.target.value)}
+                />
+              </label>
+            </section>
+            <section>
+              <h3>Synchronisierung</h3>
+              {c.mail && (
+                <>
+                  <p>
+                    {c.busy
+                      ? 'Abruf läuft …'
+                      : c.error
+                        ? 'Abruf fehlgeschlagen. Bitte Zugang prüfen.'
+                        : c.checked
+                          ? 'Letzter Abruf · ' +
+                            new Date(c.checked).toLocaleString('de-DE')
+                          : 'Abruf steht aus'}
+                  </p>
+                  <div className="flex pair">
+                    <button
+                      className="btn"
+                      disabled={c.busy}
+                      onClick={() =>
+                        api('sync', {})
+                          .then(() => note('Abruf gestartet.'))
+                          .catch((e) => note(message(e)))
+                      }
+                    >
+                      Jetzt abrufen
+                    </button>
+                    <button
+                      disabled={c.busy}
+                      onClick={() => savePrefs(false, true)}
+                    >
+                      Trennen
+                    </button>
+                  </div>
+                </>
+              )}
+              {c.mail && (
+                <p>
+                  {c.sentStatus === 'ok'
+                    ? 'Kontakte und „Gesendet“ synchronisiert.'
+                    : c.sentStatus === 'missing'
+                      ? 'Kein Ordner für gesendete Nachrichten gefunden.'
+                      : c.sentStatus === 'error'
+                        ? 'Empfänger konnten nicht abgerufen werden.'
+                        : ''}
+                </p>
+              )}
+              {!c.mail && <p>Noch kein Postfach verbunden.</p>}
+            </section>
           </div>
-        </>
-      )}
-      {c.mail && (
-        <p>
-          {c.sentStatus === 'ok'
-            ? 'Kontakte und „Gesendet“ synchronisiert.'
-            : c.sentStatus === 'missing'
-              ? 'Kein Ordner für gesendete Nachrichten gefunden.'
-              : c.sentStatus === 'error'
-                ? 'Empfänger konnten nicht abgerufen werden.'
-                : ''}
-        </p>
-      )}
-      <h3>KI & Routinen</h3>
-      <Memory value={memory} set={remember} />
-      <label>
-        Modell
-        <select
-          value={model}
-          onChange={(e) => {
-            retry(0)
-            chooseModel(e.target.value)
-          }}
-        >
-          {c.models.map((m) => (
-            <option key={m} value={m}>
-              {(
-                {
-                  'gpt-6.2-sol': 'GPT-6.2 Sol',
-                  'gpt-6.3-astra': 'GPT-6.3 Astra',
-                  'gpt-5.4-mini': 'GPT-5.4 mini',
-                } as Record<string, string>
-              )[m] || m}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p>
-        API-Key und IMAP-Zugang werden verschlüsselt auf dem Server gespeichert.
-        Die KI organisiert nur und schreibt keine E-Mails.
-      </p>
-      <label>
-        OpenAI API-Key{' '}
-        {status && <i aria-hidden className={'keyDot ' + status} />}
-        <input
-          type="password"
-          autoComplete="new-password"
-          placeholder={
-            c.configured ? 'Gespeichert · zum Ersetzen eingeben' : 'Optional'
-          }
-          value={key}
-          onChange={(e) => {
-            retry(0)
-            apiKey(e.target.value)
-          }}
-        />
-      </label>
-      {status && (
-        <div className="checkKey" role="status">
-          {hints[status]}{' '}
-          {status !== 'checking' && (
+        )}
+        {page === 2 && (
+          <>
+            <div className="prefGrid">
+              <Memory value={memory} set={remember} />
+              <PromptEditor rules={promptRules} change={editPrompts} />
+            </div>
+            <div className="prefGrid connection">
+              <section>
+                <h3>OpenAI</h3>
+                <label>
+                  Modell
+                  <select
+                    value={model}
+                    onChange={(e) => {
+                      retry(0)
+                      chooseModel(e.target.value)
+                    }}
+                  >
+                    {c.models.map((m) => (
+                      <option key={m} value={m}>
+                        {(
+                          {
+                            'gpt-6.2-sol': 'GPT-6.2 Sol',
+                            'gpt-6.3-astra': 'GPT-6.3 Astra',
+                            'gpt-5.4-mini': 'GPT-5.4 mini',
+                          } as Record<string, string>
+                        )[m] || m}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p>
+                  API-Key und IMAP-Zugang werden verschlüsselt auf dem Server
+                  gespeichert. Die KI organisiert nur und schreibt keine
+                  E-Mails.
+                </p>
+                <label>
+                  OpenAI API-Key{' '}
+                  {status && <i aria-hidden className={'keyDot ' + status} />}
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder={
+                      c.configured
+                        ? 'Gespeichert · zum Ersetzen eingeben'
+                        : 'Optional'
+                    }
+                    value={key}
+                    onChange={(e) => {
+                      retry(0)
+                      apiKey(e.target.value)
+                    }}
+                  />
+                </label>
+                {status && (
+                  <div className="checkKey" role="status">
+                    {hints[status]}{' '}
+                    {status !== 'checking' && (
+                      <button
+                        type="button"
+                        title="Kurzer kostenpflichtiger Test ohne persönliche Daten"
+                        onClick={() => retry((n) => n + 1)}
+                      >
+                        Testanalyse
+                      </button>
+                    )}
+                  </div>
+                )}
+                {c.configured && (
+                  <button className="danger" onClick={() => savePrefs(true)}>
+                    API-Key entfernen
+                  </button>
+                )}
+              </section>
+              <section>
+                <h3>Automatische Abläufe</h3>
+                <label className="demoToggle">
+                  <input
+                    type="checkbox"
+                    checked={ai}
+                    disabled={!key && !c.configured}
+                    onChange={(e) => setAI(e.target.checked)}
+                  />
+                  Neue Mails automatisch analysieren
+                </label>
+                <p>
+                  Sendet Betreff und bis zu 12.000 Zeichen Mailtext pro
+                  Nachricht an OpenAI. Für Zusagen wertet die KI auch die
+                  zugehörigen gesendeten Mails aus (bis zu 12.000 Zeichen Text
+                  pro Verlauf, ohne Anhänge). Bei eindeutiger E-Mail-Adresse
+                  werden Bandname und Stadt aus deinem manuell angelegten Profil
+                  berücksichtigt. Beim Erstimport werden die letzten 30 Tage und
+                  ältere Mails mit lokal erkanntem Zukunftstermin analysiert. Es
+                  können API-Kosten entstehen.
+                </p>
+                <label className="demoToggle">
+                  <input
+                    type="checkbox"
+                    checked={auto && ai}
+                    disabled={!ai}
+                    onChange={(e) => enable(e.target.checked)}
+                  />
+                  Eindeutige Bands automatisch anlegen
+                </label>
+                <p>
+                  Nur bei belegtem Bandnamen, Textbeleg und KI-Konfidenz ab 92
+                  %. Spamverdacht bleibt zur Sichtung. Termine werden nie
+                  gebucht.
+                </p>
+              </section>
+            </div>
+          </>
+        )}
+      </div>
+      {(page !== 0 || msg) && (
+        <footer className="flex">
+          <span role="status">{msg}</span>
+          {page !== 0 && (
             <button
-              type="button"
-              title="Kurzer kostenpflichtiger Test ohne persönliche Daten"
-              onClick={() => retry((n) => n + 1)}
+              className="btn primary"
+              disabled={
+                pending ||
+                (c.busy && !!pass) ||
+                (!!key.trim() && !['ok', 'verified'].includes(status))
+              }
+              onClick={() => savePrefs()}
             >
-              Testanalyse
+              Einstellungen speichern
             </button>
           )}
-        </div>
+        </footer>
       )}
-      {c.configured && (
-        <button className="danger" onClick={() => savePrefs(true)}>
-          API-Key entfernen
-        </button>
-      )}
-      <label className="demoToggle">
-        <input
-          type="checkbox"
-          checked={ai}
-          disabled={!key && !c.configured}
-          onChange={(e) => setAI(e.target.checked)}
-        />
-        Neue Mails automatisch analysieren
-      </label>
-      <p>
-        Sendet Betreff und bis zu 12.000 Zeichen Mailtext pro Nachricht an
-        OpenAI. Für Zusagen wertet die KI auch die zugehörigen gesendeten Mails
-        aus (bis zu 12.000 Zeichen Text pro Verlauf, ohne Anhänge). Bei
-        eindeutiger E-Mail-Adresse werden Bandname und Stadt aus deinem manuell
-        angelegten Profil berücksichtigt. Beim Erstimport werden die letzten 30
-        Tage und ältere Mails mit lokal erkanntem Zukunftstermin analysiert. Es
-        können API-Kosten entstehen.
-      </p>
-      <label className="demoToggle">
-        <input
-          type="checkbox"
-          checked={auto && ai}
-          disabled={!ai}
-          onChange={(e) => enable(e.target.checked)}
-        />
-        Eindeutige Bands automatisch anlegen
-      </label>
-      <p>
-        Nur bei belegtem Bandnamen, Textbeleg und KI-Konfidenz ab 92 %.
-        Spamverdacht bleibt zur Sichtung. Termine werden nie gebucht.
-      </p>
-      {msg && <p role="status">{msg}</p>}
-      <button
-        className="btn primary full"
-        disabled={
-          pending ||
-          (c.busy && !!pass) ||
-          (!!key.trim() && !['ok', 'verified'].includes(status))
-        }
-        onClick={() => savePrefs()}
-      >
-        Einstellungen speichern
-      </button>
-      <div className="flex between signout">
-        <button onClick={() => logout(false)}>Abmelden</button>
-        <button onClick={() => logout(true)}>Alle Geräte abmelden</button>
-      </div>
     </div>
   )
 }

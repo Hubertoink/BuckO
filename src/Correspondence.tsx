@@ -46,7 +46,9 @@ type Attachment = {
   width?: number
   height?: number
 }
+type RuleHit = { id: string; tag: string; quote: string }
 type Letter = {
+  ruleHits?: RuleHit[]
   id: number
   inbound?: number
   sent: boolean
@@ -254,11 +256,88 @@ export function useCover(id: number) {
     ms.find((x) => x.photo != null)
   return m && m.photo != null ? fileURL(m.id, m.photo, true) : undefined
 }
+export function uniqueTags(messages: Letter[]) {
+  return [
+    ...new Map(
+      messages.flatMap((m) =>
+        (m.ruleHits || []).map((h) => [h.tag, h] as const),
+      ),
+    ).values(),
+  ]
+}
+function RuleTags({ hits }: { hits: RuleHit[] }) {
+  return hits.length ? (
+    <div className="ruleTags">
+      {hits.map((h) => (
+        <details key={h.tag}>
+          <summary>
+            <Sparkles />
+            {h.tag}
+          </summary>
+          <p>Beleg · „{h.quote}“</p>
+        </details>
+      ))}
+    </div>
+  ) : null
+}
+export function BandRuleTags({ band }: { band: Band }) {
+  const artists = useDB((s) => s.artists)
+  const cat = useLetters()
+  const hits = uniqueTags(bandLetters(band, artists, cat))
+  return <RuleTags hits={hits} />
+}
+function CheckRules({ mail }: { mail: Letter }) {
+  const configured = useServer(
+    (s) => s.config?.configured && s.config.promptRules?.some((r) => r.enabled),
+  )
+  const [busy, wait] = useState(false)
+  const [message, set] = useState('')
+  if (!configured || !mail.inbound || mail.sent) return null
+  return (
+    <div className="checkRules">
+      <button
+        type="button"
+        disabled={busy}
+        title="Betreff und Mailtext an OpenAI senden. Es können API-Kosten entstehen."
+        onClick={async () => {
+          wait(true)
+          try {
+            const result = await api('apply-prompts', { id: mail.inbound })
+            await loadLetters()
+            set(
+              result.count
+                ? 'Tags aktualisiert'
+                : 'Keine passende Regel erkannt',
+            )
+          } catch {
+            set('Prüfung fehlgeschlagen. Bitte später erneut versuchen.')
+          } finally {
+            wait(false)
+          }
+        }}
+      >
+        <Sparkles />
+        {busy ? 'Regeln werden geprüft …' : 'KI-Regeln prüfen · OpenAI'}
+      </button>
+      <small role="status">{message}</small>
+    </div>
+  )
+}
 export function BandLinks({ b }: { b: Band }) {
   const artists = useDB((s) => s.artists)
   const cat = useLetters()
   const links = new Map<string, Run>()
-  for (const m of bandLetters(b, artists, cat))
+  const correspondents = new Set(
+    artists
+      .filter((x) => x.group === b.group && x.email)
+      .map((x) => x.email.trim().toLowerCase()),
+  )
+  for (const m of bandLetters(b, artists, cat)) {
+    if (
+      correspondents.size &&
+      !correspondents.has(m.email.trim().toLowerCase())
+    )
+      continue
     for (const item of m.links) {
       if (
         !item.url ||
@@ -269,10 +348,32 @@ export function BandLinks({ b }: { b: Band }) {
       )
         continue
       const dest = new URL(item.url)
+      // A generic website needs a connection to this artist, not just a mention.
+      const norm = (s: string) =>
+        s
+          .toLowerCase()
+          .normalize('NFKD')
+          .replace(/[^\p{L}\d]/gu, '')
+      const name = norm(b.name)
+      const domain = dest.hostname.replace(/^www\./, '')
+      const related =
+        name.length >= 3 &&
+        [domain.split('.').slice(0, -1).join(''), item.text].some((s) =>
+          norm(s).includes(name),
+        )
+      if (
+        !related &&
+        !site(item.url)?.brand &&
+        !/^(?:(?:our|unsere|official|offizielle)\s+)?(?:website|homepage|press\s*kit|epk|bandseite|bandwebsite|musikvideo|music video)$/i.test(
+          item.text.trim(),
+        )
+      )
+        continue
       for (const k of [...dest.searchParams.keys()])
         if (/^utm_|^si$|^fbclid$|^igsh/i.test(k)) dest.searchParams.delete(k)
       if (!links.has(dest.href)) links.set(dest.href, item)
     }
+  }
   if (!links.size) return null
   return (
     <section className="bandLinks">
@@ -716,6 +817,7 @@ export function Conversation({
               <span className="when">{time(m.stamp)}</span>
               {all.length > 1 && <ChevronDown />}
             </summary>
+            <RuleTags hits={uniqueTags([m])} />
             <Files message={m} />
             {rows[m.id] ? (
               <MailText runs={rows[m.id]} full={mode === 'original'} />
@@ -726,6 +828,7 @@ export function Conversation({
                   : 'Mail wird geladen …'}
               </p>
             )}
+            {normal && !thread.trashed && <CheckRules mail={m} />}
           </details>
         </div>
       ))}

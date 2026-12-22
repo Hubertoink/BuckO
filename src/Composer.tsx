@@ -117,6 +117,7 @@ export function Composer({
     toggle('')
   }
   const suggestions = artists
+    .filter((x) => !x.deleted)
     .flatMap((x) => [
       {
         name: x.name + ' · Band',

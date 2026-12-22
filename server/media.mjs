@@ -18,14 +18,15 @@ function web(value) {
 // A mail can supply text and explicit web links, never DOM nodes or remote images.
 export function readText(html, plain = '') {
   const runs = []
-  let size = 0
+  let size = 0,
+    quoted = false
   function push(text, url) {
     if (!text || size >= 24000) return
     text = text.replaceAll('\0', '').slice(0, 24000 - size)
     if (!text) return
     const prev = runs.at(-1)
-    if (prev && prev.url === url) prev.text += text
-    else runs.push({ text, url })
+    if (prev && prev.url === url && !!prev.quoted === quoted) prev.text += text
+    else runs.push({ text, url, ...(quoted ? { quoted: true } : {}) })
     size += text.length
   }
   function line(n = 1) {
@@ -80,10 +81,19 @@ export function readText(html, plain = '') {
     if (tag === 'li') push('• ')
     if (tag === 'a') href = web(attr('href'))
     if (tag === 'img' && href && attr('alt')) push(safe(attr('alt'), 90), href)
+    const wasQuoted = quoted
+    if (
+      tag === 'blockquote' ||
+      /gmail_quote|yahoo_quoted|divRplyFwdMsg|moz-cite-prefix/i.test(
+        [attr('class'), attr('id')].join(' '),
+      )
+    )
+      quoted = true
     const start = size
     for (const child of node.childNodes || []) walk(child, depth + 1, href)
     if (tag === 'a' && href && start === size)
       push(new URL(href).hostname, href)
+    quoted = wasQuoted
     if (tag === 'td') push(' ')
     if (block) line(block)
   }
@@ -107,12 +117,57 @@ export function readText(html, plain = '') {
       const url = web(text)
       if (!url) continue
       if (match.index > pos) rich.push({ text: r.text.slice(pos, match.index) })
-      rich.push({ text, url })
+      rich.push({ text, url, ...(r.quoted ? { quoted: true } : {}) })
       pos = match.index + text.length
     }
     if (pos < r.text.length) rich.push({ text: r.text.slice(pos) })
   }
   return rich
+}
+// Expose the author's links separately. Keep the complete message for the reader.
+export function authoredLinks(runs) {
+  const text = runs.map((r) => r.text).join('')
+  const end = text.search(
+    /(?:^|\n)[ \t]*(?:On\s[^\n]{1,420}(?:\n[^\n]{1,160})?\s+wrote\s*:|Am\s[^\n]{1,420}(?:\n[^\n]{1,160})?\s+schrieb[^\n]{0,180}:|(?:Von|From|Gesendet|Sent)\s*:|_{6,}|-{3,}\s*(?:Original|Weitergeleitet|Forwarded)|>|Begin forwarded message:)/i,
+  )
+  let pos = 0
+  return runs
+    .filter((r) => {
+      const start = pos
+      pos += r.text.length
+      return r.url && !r.quoted && (end < 0 || start < end)
+    })
+    .slice(0, 60)
+}
+export function artistLinkFilter(messages, account) {
+  const domains = new Set()
+  const sentLinks = new Set()
+  function own(address) {
+    if (address?.includes('@'))
+      domains.add(address.split('@').at(-1).toLowerCase())
+  }
+  own(account)
+  const target = (url) => {
+    const u = new URL(url)
+    return (
+      u.hostname.replace(/^www\./, '') +
+      u.pathname.replace(/\/$/, '') +
+      (u.searchParams.get('v') || '')
+    )
+  }
+  for (const m of messages)
+    if (m.sent) {
+      own(m.email)
+      for (const r of authoredLinks(m.runs)) sentLinks.add(target(r.url))
+    }
+  return (runs) =>
+    authoredLinks(runs).filter(({ url }) => {
+      const host = new URL(url).hostname
+      return (
+        !sentLinks.has(target(url)) &&
+        ![...domains].some((d) => host === d || host.endsWith('.' + d))
+      )
+    })
 }
 export function imageInfo(bytes) {
   try {

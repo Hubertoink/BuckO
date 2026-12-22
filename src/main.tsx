@@ -22,6 +22,7 @@ import './flow.css'
 import { GrainFlow, Logowave, type Palette } from './GrainFlow'
 import { useAI } from './assistant'
 import { BandForm } from './Bands'
+import { ProfileFrame } from './ProfileFrame'
 import { useLibrary, useLetters } from './Correspondence'
 import { Chat } from './Chat'
 import {
@@ -99,11 +100,33 @@ function App() {
     }
   }, [q, modal])
   const timer = useRef(0)
+  const username = useServer((s) => s.config?.username)
   const unread =
     useServer((s) => s.config?.unread ?? 0) +
     artists.filter(
       (b) => !locationOf(b) && b.unread && !deleted.has(b.receivedId || 0),
     ).length
+  const palettePicker = (
+    <>
+      {' '}
+      <h3>Grain Flow</h3>
+      <div className="palettes">
+        {(['iris', 'sun'] as const).map((p) => (
+          <button
+            key={p}
+            aria-pressed={palette === p}
+            onClick={() => {
+              localStorage.setItem('bucko.palette', p)
+              setPalette(p)
+            }}
+          >
+            <i data-tone={p} />
+            {p === 'sun' ? 'Pfirsich & Gold' : 'Iris & Pink'}
+          </button>
+        ))}
+      </div>
+    </>
+  )
   const close = () => show(null)
   function change(f: number) {
     move(f)
@@ -157,7 +180,8 @@ function App() {
       show({ type: 'artist', id: i })
     },
     plan(date, eventId, artist) {
-      if (!artists.length) {
+      const available = artists.filter((b) => !b.deleted)
+      if (!eventId && !available.length) {
         show({ type: 'newArtist', date })
         return
       }
@@ -173,12 +197,12 @@ function App() {
               ),
           )
       const preferred =
-        artists.find(
+        available.find(
           (b) =>
             b.id === id &&
             !events.some((e) => e.band === id && e.date === date),
         ) ??
-        artists.find(
+        available.find(
           (b) => !events.some((e) => e.band === b.id && e.date === date),
         )
       const slot =
@@ -188,7 +212,7 @@ function App() {
           : {
               id: crypto.randomUUID(),
               date: date ?? month,
-              band: artist ?? preferred?.id ?? id,
+              band: artist ?? preferred?.id ?? available[0].id,
               time: '20:00',
               role: 'Headliner',
               kind: 1,
@@ -213,6 +237,7 @@ function App() {
   const profile = modal?.type === 'artist' ? artists[modal.id] : null
   const result = artists.filter(
     (x) =>
+      !x.deleted &&
       !deleted.has(x.receivedId || 0) &&
       [
         x.name,
@@ -274,7 +299,7 @@ function App() {
             }
             onClick={() => show({ type: 'settings' })}
           >
-            NK
+            {live ? username?.slice(0, 2).toUpperCase() : 'NK'}
           </button>
         </div>
       </header>
@@ -310,7 +335,13 @@ function App() {
         open={!!modal}
         onClose={close}
         fullWidth
-        maxWidth={modal?.type === 'draft' ? 'sm' : 'xs'}
+        maxWidth={
+          modal?.type === 'settings' && live
+            ? 'md'
+            : modal?.type === 'draft'
+              ? 'sm'
+              : 'xs'
+        }
         aria-label="Bucko"
         className={'dialog modal-' + modal?.type}
       >
@@ -319,34 +350,19 @@ function App() {
             <X />
           </Icon>
         </div>
-        {modal?.type === 'settings' && (
+        {modal?.type === 'settings' && live && (
+          <Preferences>{palettePicker}</Preferences>
+        )}
+        {modal?.type === 'settings' && !live && (
           <div className="form">
             <h2>Dein Workspace</h2>
             <h3>Kesselhaus · Nikolas</h3>
             <p>
-              {live
-                ? 'Privater Workspace · Synchronisierung aktiv'
-                : 'Interaktive Designstudie mit fiktiven Anfragen und Hörproben. Der Kalender startet im Oktober 2027.'}
+              Interaktive Designstudie mit fiktiven Anfragen und Hörproben. Der
+              Kalender startet im Oktober 2027.
             </p>
-            <h3>Grain Flow</h3>
-            <div className="palettes">
-              {(['iris', 'sun'] as const).map((p) => (
-                <button
-                  key={p}
-                  aria-pressed={palette === p}
-                  onClick={() => {
-                    localStorage.setItem('bucko.palette', p)
-                    setPalette(p)
-                  }}
-                >
-                  <i data-tone={p} />
-                  {p === 'sun' ? 'Pfirsich & Gold' : 'Iris & Pink'}
-                </button>
-              ))}
-            </div>
-            {live ? (
-              <Preferences />
-            ) : (
+            {palettePicker}
+            {
               <>
                 <h3>Booking-Assistenz</h3>
                 {online ? (
@@ -392,7 +408,7 @@ function App() {
                   Beispieldaten zurücksetzen
                 </button>
               </>
-            )}
+            }
           </div>
         )}
         {modal?.type === 'review' && (
@@ -438,9 +454,9 @@ function App() {
           <Composer draft={modal.draft} close={close} toast={a.toast} />
         )}
         {profile && (
-          <div className="profile">
-            <Inspector b={profile} a={a} profile />
-          </div>
+          <ProfileFrame key={profile.id + (profile.deleted ? '-bin' : '')}>
+            <Inspector b={profile} a={a} profile dismiss={close} />
+          </ProfileFrame>
         )}
         {modal?.type === 'search' && (
           <div className="form">

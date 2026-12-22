@@ -23,6 +23,7 @@ import {
   type Slot,
 } from './data'
 import { live } from './mode'
+import { BandBin } from './BandRemoval'
 import { AddBand, SuggestionMenu, Proposal, pendingHint } from './Bands'
 import { CoverPicker, useLetters, SourceMail } from './Correspondence'
 import { Photo } from './Player'
@@ -198,7 +199,7 @@ export function Planner({
           onChange={(e) => set({ ...s, band: +e.target.value })}
         >
           {artists
-            .filter((x) => x.group === x.id || s.band === x.id)
+            .filter((x) => (!x.deleted && x.group === x.id) || s.band === x.id)
             .map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
@@ -376,6 +377,7 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
   const [q, set] = useState('')
   const filtered = artists.filter(
     (b) =>
+      !b.deleted &&
       (bookings || b.group === b.id) &&
       [b.name, ...b.bandTags, b.city]
         .join(' ')
@@ -387,6 +389,7 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
       <div className="viewtitle flex">
         <h1>{bookings ? 'Bookings' : 'Artists'}</h1>
         <AddBand />
+        {!bookings && live && <BandBin />}
         <span className="grow" />
         <label className="lookup">
           <Search />
