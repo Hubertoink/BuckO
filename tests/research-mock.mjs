@@ -1,0 +1,34 @@
+// Load with node --import only in the isolated integration test container.
+import assert from 'node:assert/strict'
+globalThis.fetch = async (url, opts) => {
+  assert.equal(url, 'https://api.openai.com/v1/responses')
+  const payload = JSON.parse(opts.body)
+  assert.deepEqual(JSON.parse(payload.input), {
+    name: 'Nova',
+    city: '',
+    website: 'https://nova.example/',
+  })
+  assert.equal(payload.tools[0].type, 'web_search')
+  assert(!opts.body.includes('sam@example.org'))
+  const source = 'https://nova.example/'
+  const results = [
+    { name: 'Nova', url: source, city: 'Berlin', genres: ['Rock'] },
+    { name: 'Nova', url: 'https://invented.example/', genres: ['Falsch'] },
+    { name: 'Other', url: 'https://other.example/', genres: ['Fremd'] },
+  ]
+  return Response.json({
+    status: 'completed',
+    output: [
+      {
+        type: 'web_search_call',
+        action: {
+          sources: [{ url: source }, { url: 'https://other.example/' }],
+        },
+      },
+      {
+        type: 'message',
+        content: [{ type: 'output_text', text: JSON.stringify(results) }],
+      },
+    ],
+  })
+}

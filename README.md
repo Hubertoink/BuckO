@@ -49,3 +49,9 @@ Diese erste Version ist für einen Benutzer und einen kleinen Datenbestand ausge
 Über das Profil oder die Einstellungen erreichst du die Bereiche „Profil“, „E-Mail · IMAP“ und „KI & Routinen“. Unter „Booking-Wissen“ beschreibst du deine Arbeit und den Club. Mit „KI-Regel hinzufügen“ formulierst du eigene Vorgaben für die Einordnung von Anfragen. Es gibt keine voreingestellte KI-Regel. Nach dem Speichern berücksichtigt Bucko aktive Regeln bei künftigen Analysen. Bei einem Treffer kannst du das Tag aufklappen und den Textbeleg prüfen. Eine ältere eingegangene Mail kannst du einzeln über „KI-Regeln prüfen · OpenAI“ neu auswerten. Dabei können API-Kosten entstehen.
 
 Bandprofile zeigen eine gefilterte Auswahl von Links der zugeordneten Absender. Die Originalnachricht enthält weiterhin alle unterstützten Weblinks. „Band löschen“ verschiebt das Profil in den Papierkorb unter „Artists“. Verknüpfte Mails und Kalendereinträge bleiben erhalten.
+
+## Bandrecherche
+
+Beim manuellen Anlegen einer Band kannst du ihre öffentliche Website eintragen. Mit hinterlegtem OpenAI-Key ist „Im Web recherchieren“ zunächst angehakt. Entferne den Haken, wenn du für diese Band keine kostenpflichtige Suche starten möchtest. Bereits angelegte Bands kannst du einzeln im Bandprofil recherchieren.
+
+„Bandrecherche“ im Profil zeigt passende eingegangene Mails mit einem Link zur Originalnachricht. Die lokale Suche funktioniert ohne OpenAI. Die Websuche erhält nur Bandname, Stadt und die angegebene öffentliche Website. Für die Suche können API-Kosten anfallen. Bei einer exakten Übereinstimmung von Name und angegebener Webadresse kann Bucko leere Felder für Stadt und Genres im manuell angelegten Profil ergänzen. Prüfe die Quellen im Profil. Andere Funde kannst du einzeln übernehmen.

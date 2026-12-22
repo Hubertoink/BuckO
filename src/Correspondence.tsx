@@ -187,7 +187,7 @@ function site(url?: string) {
     return
   }
 }
-function SmartLink({
+export function SmartLink({
   item,
   compact = false,
 }: {

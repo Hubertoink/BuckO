@@ -306,7 +306,7 @@ export function Planner({
         aria-describedby="slot-summary slot-result"
       >
         {action && (
-          <div className="form">
+          <div className="form" data-slot-action={action}>
             <div className="flex between">
               <h2 id="slot-question">
                 {removing ? 'Termin entfernen?' : 'Termin bestätigen?'}

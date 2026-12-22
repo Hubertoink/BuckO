@@ -125,17 +125,21 @@ export function readText(html, plain = '') {
   return rich
 }
 // Expose the author's links separately. Keep the complete message for the reader.
-export function authoredLinks(runs) {
+export function authoredText(runs) {
   const text = runs.map((r) => r.text).join('')
   const end = text.search(
     /(?:^|\n)[ \t]*(?:On\s[^\n]{1,420}(?:\n[^\n]{1,160})?\s+wrote\s*:|Am\s[^\n]{1,420}(?:\n[^\n]{1,160})?\s+schrieb[^\n]{0,180}:|(?:Von|From|Gesendet|Sent)\s*:|_{6,}|-{3,}\s*(?:Original|Weitergeleitet|Forwarded)|>|Begin forwarded message:)/i,
   )
+  return text.slice(0, end < 0 ? text.length : end)
+}
+export function authoredLinks(runs) {
+  const limit = authoredText(runs).length
   let pos = 0
   return runs
     .filter((r) => {
       const start = pos
       pos += r.text.length
-      return r.url && !r.quoted && (end < 0 || start < end)
+      return r.url && !r.quoted && start < limit
     })
     .slice(0, 60)
 }

@@ -46,3 +46,12 @@ ALTER TABLE letters ADD COLUMN IF NOT EXISTS trash_origin text;
 ALTER TABLE letters ADD COLUMN IF NOT EXISTS manual_tag text;
 ALTER TABLE letters ADD COLUMN IF NOT EXISTS manual_folder smallint;
 ALTER TABLE bucko_settings ADD COLUMN IF NOT EXISTS mail_rules jsonb NOT NULL DEFAULT '{"done":5}'::jsonb;
+
+CREATE TABLE IF NOT EXISTS artist_research (
+ band integer PRIMARY KEY,
+ identity_key text NOT NULL,
+ supplement jsonb,
+ status text NOT NULL,
+ result jsonb,
+ updated timestamptz NOT NULL DEFAULT now()
+);

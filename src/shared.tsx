@@ -1,3 +1,4 @@
+import { Dialog } from '@mui/material'
 import { useState, type ReactNode } from 'react'
 import { Star, ChevronDown, Check } from 'lucide-react'
 import { colors, states, useDB, type Band } from './data'
@@ -53,32 +54,69 @@ export function Tag({ value }: { value: number }) {
 }
 export function Status({ b }: { b: Band }) {
   const patch = useDB((s) => s.patch)
+  const [confirming, show] = useState(false)
+  const change = (status: number) =>
+    patch(b.id, { status }, states[b.status] + ' → ' + states[status])
   return (
-    <label className="status">
-      <Tag value={b.status} />
-      <ChevronDown />
-      <select
-        value={b.status}
-        aria-label="Booking-Status"
-        onChange={(e) => {
-          const status = Number(e.target.value)
-          if (
-            status === 6 &&
-            !window.confirm(
-              'Booking als zugesagt markieren? Die Kalendertermine bleiben unverändert.',
-            )
-          )
-            return
-          patch(b.id, { status }, states[b.status] + ' → ' + states[status])
-        }}
+    <>
+      <label className="status">
+        <Tag value={b.status} />
+        <ChevronDown />
+        <select
+          value={b.status}
+          aria-label="Booking-Status"
+          onChange={(e) => {
+            const status = Number(e.target.value)
+            if (status === 6) show(true)
+            else change(status)
+          }}
+        >
+          {states.map((s, i) => (
+            <option value={i} key={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Dialog
+        open={confirming}
+        onClose={() => show(false)}
+        fullWidth
+        maxWidth="xs"
+        className="dialog slotDecision"
+        aria-labelledby="booking-decision"
       >
-        {states.map((s, i) => (
-          <option value={i} key={s}>
-            {s}
-          </option>
-        ))}
-      </select>
-    </label>
+        <div className="form">
+          <h2 id="booking-decision">Booking zusagen?</h2>
+          <p>
+            <strong>{b.name}</strong> erhält den Status „Zugesagt“. Die
+            Kalendertermine bleiben unverändert. Es wird keine E-Mail
+            verschickt.
+          </p>
+          <div className="flex bottom">
+            <button
+              className="btn"
+              type="button"
+              autoFocus
+              onClick={() => show(false)}
+            >
+              Abbrechen
+            </button>
+            <button
+              className="btn primary"
+              type="button"
+              onClick={() => {
+                show(false)
+                change(6)
+              }}
+            >
+              <Check />
+              Booking zusagen
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    </>
   )
 }
 export function Menu({

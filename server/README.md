@@ -27,3 +27,11 @@ Starte `docker compose up -d --build` und öffne [den lokalen Dienst](http://127
 Bucko speichert bis zu 20 frei formulierte Regeln mit bis zu 1.600 Zeichen je Regel und insgesamt 12.000 Zeichen im verschlüsselten Einstellungsbereich. Nur aktive Regeln gehen als zusätzlicher Kontext an OpenAI. Die Analyse übernimmt Tags mit überprüfbarem Textausschnitt aus Betreff, Mailtext oder bekanntem Profil. Diese Prüfung garantiert keine inhaltlich korrekte Zuordnung. Das Pausieren, Ändern oder Entfernen einer Regel blendet bisherige Treffer dieser Regel aus. Das Speichern der Regeln startet keine erneute Analyse des gesamten Postfachs.
 
 Die Einzelprüfung über `POST /api/apply-prompts` aktualisiert ausschließlich die zusätzlichen Tags einer eingegangenen Nachricht. Ordnerregeln, manuelle Kategorien und Termine bleiben unverändert. Der Papierkorb für Bands markiert die zusammengehörigen Profile im Workspace als gelöscht. Daten und Cover bleiben zur Wiederherstellung gespeichert.
+
+## Bandrecherche
+
+Die Websuche läuft über das konfigurierte Modell mit dem [Websuchwerkzeug der Responses API](https://developers.openai.com/api/docs/guides/tools-web-search/). Die lokale Suche gleicht bei Aufruf des Bandprofils den aktuellen Mailbestand ab. In die Webanfrage gelangen keine Mailtexte, Kontaktadressen oder privaten Notizen. Der Server gleicht die zurückgegebenen Webadressen mit den von der Suche gelieferten Quellen ab. Ein passender Link allein garantiert keine sachlich korrekte Angabe. Der Client zeigt die Quelle und erlaubt Korrekturen.
+
+Der Server speichert Aufträge und Ergebnisse in `artist_research`. Eine App-Instanz arbeitet die Warteschlange nacheinander ab, auch wenn der Client geschlossen ist. Ein beim Neustart unterbrochener Aufruf wird als fehlgeschlagen markiert, um doppelte Kosten zu vermeiden. Er kann im Bandprofil erneut gestartet werden. Automatische Ergänzungen bleiben getrennt vom Workspace gespeichert, erscheinen beim nächsten Abruf und werden mit der nächsten Bearbeitung in den Workspace übernommen. Änderungen im Profil haben Vorrang.
+
+Für den isolierten Testcontainer kann Node mit `--import ./tests/research-mock.mjs` im Serverprozess und `BUCKO_MOCK_WEB=yes` im Testprozess gestartet werden. Der Mock ersetzt die externe Anfrage vollständig und ist ausschließlich für Tests mit fiktiven Daten vorgesehen.

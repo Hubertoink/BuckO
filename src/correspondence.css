@@ -1024,3 +1024,90 @@
   align-items: center;
   gap: 10px;
 }
+
+.researchChoice small,
+.research small {
+  display: block;
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 6px 0;
+}
+.form .researchChoice label {
+  margin-bottom: 4px;
+}
+.researchChoice {
+  margin-bottom: 15px;
+}
+.research {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.research h3.flex,
+.research .flex {
+  gap: 8px;
+}
+.research svg {
+  width: 16px;
+  height: 16px;
+}
+.research h3 svg,
+.research summary,
+.researchLink button,
+.factChoices button {
+  color: var(--accent);
+}
+.research summary {
+  cursor: pointer;
+  padding: 7px 0;
+}
+.research .finding {
+  border-left: 2px solid #ba9de555;
+  padding: 4px 11px;
+  margin: 6px 0 14px;
+}
+.research .finding .grow {
+  min-width: 0;
+  line-height: 1.45;
+}
+.researchLink,
+.factChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+.researchLink a.smartLink {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 13px;
+}
+.researchLink button {
+  font-size: 12px;
+  margin-left: auto;
+}
+.factChoices button {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.research .btn {
+  margin-top: 9px;
+}
+.research [role='status'] span {
+  color: var(--accent);
+  margin-top: 10px;
+}
+.research [role='status'] svg {
+  animation: searching 1.5s linear infinite;
+}
+@keyframes searching {
+  to {
+    transform: rotate(360deg);
+  }
+}

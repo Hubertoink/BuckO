@@ -218,6 +218,9 @@ export type Band = Omit<
   body: string
   subject: string
   time: string
+  website?: string
+  webResearch?: boolean
+  researchApplied?: boolean
   manual?: boolean
   sourceThread?: number
   receivedId?: number
@@ -308,6 +311,7 @@ export const useDB = create<DB>()(
                           'bandTags',
                           'note',
                           'name',
+                          'website',
                           'city',
                           'cityEdited',
                           'deleted',

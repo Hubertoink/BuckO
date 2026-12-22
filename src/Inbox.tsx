@@ -8,6 +8,7 @@ import {
   MailRules,
   mailFolders,
 } from './MailOrganization'
+import { Research } from './Research'
 import { RemoveBand, RestoreBand } from './BandRemoval'
 import { Genres } from './Genres'
 import { live } from './mode'
@@ -176,6 +177,7 @@ export function Inspector({
           )
         )}
         {!profile && live && <BandLinks b={b} />}
+        {live && profile && <Research key={b.group} band={b} />}
         {live && <BandRuleTags band={b} />}
         <Genres b={b} />
         <div className="flex between">

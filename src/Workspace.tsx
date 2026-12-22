@@ -24,6 +24,7 @@ export type Activity = {
   busy: boolean
 }
 type Config = {
+  build?: string
   promptRules?: PromptRule[]
   memory?: string
   edition: number
@@ -58,6 +59,7 @@ export const useServer = create<{
 }>(() => ({ error: '', saving: false }))
 export const useCount = () => useServer((s) => s.config?.count ?? 0)
 let rev = -1,
+  researchEdition = 0,
   dirty = false,
   writing = false,
   loading = false,
@@ -87,7 +89,9 @@ const message = (e: unknown) =>
   String(e).includes('409')
     ? 'Änderung kollidiert mit einer anderen Sitzung. Bitte erneut prüfen.'
     : 'Vorgang fehlgeschlagen. Prüfe Verbindung und Zugangsdaten.'
+let initialBuild = ''
 function applyConfig(config: Config) {
+  if (!initialBuild && config.build) initialBuild = config.build
   useServer.setState({ config, activity: config.activity })
   useAI.setState({ online: config.configured, demo: false })
 }
@@ -96,13 +100,16 @@ export async function refresh() {
   loading = true
   const before = rev
   try {
-    const result = await api('workspace?rev=' + rev)
+    const result = await api(
+      'workspace?rev=' + rev + '&research=' + researchEdition,
+    )
     if (dirty || writing || rev !== before) return
     if (result.state) {
       applying = true
       useDB.setState(result.state)
       applying = false
       rev = result.revision
+      researchEdition = result.researchEdition || 0
     }
     applyConfig(result.config)
     useServer.setState({ error: '' })
@@ -289,6 +296,18 @@ export function Workspace({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
+      {initialBuild &&
+        config?.build &&
+        initialBuild !== config.build &&
+        !saving &&
+        !error && (
+          <div className="syncBanner" role="status">
+            Bucko wurde aktualisiert.{' '}
+            <button onClick={() => location.reload()}>
+              Neue Version laden
+            </button>
+          </div>
+        )}
       {(error || saving) && (
         <div className="syncBanner" role="status">
           {error || 'Speichern …'}{' '}

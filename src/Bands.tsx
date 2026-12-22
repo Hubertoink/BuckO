@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Dialog } from '@mui/material'
 import { CalendarDays, Plus, Sparkles, X } from 'lucide-react'
 import { useDB, pretty, type Band } from './data'
+import { useServer } from './Workspace'
 import { live } from './mode'
 import { SourceMail, type Thread } from './Correspondence'
 
@@ -34,6 +35,8 @@ function addArtist(
   city: string,
   genre: string,
   sourceThread?: number,
+  website = '',
+  webResearch = false,
 ) {
   const id = useDB.getState().artists.length
   const b: Band = {
@@ -43,6 +46,8 @@ function addArtist(
     email: email.trim().toLowerCase(),
     city: city.trim(),
     manual: true,
+    website,
+    webResearch,
     sourceThread,
     bandTags: genre
       .split(',')
@@ -68,6 +73,32 @@ function addArtist(
   useDB.setState((s) => ({ artists: [...s.artists, b] }))
   return id
 }
+function ResearchChoice({
+  active,
+  change,
+}: {
+  active: boolean
+  change: (value: boolean) => void
+}) {
+  const configured = useServer((s) => s.config?.configured)
+  return configured ? (
+    <div className="researchChoice">
+      <label className="demoToggle">
+        <input
+          type="checkbox"
+          checked={active}
+          onChange={(e) => change(e.target.checked)}
+        />
+        Im Web recherchieren
+      </label>
+      <small>
+        OpenAI sucht mit Bandname, Stadt und öffentlicher Website. Es können
+        API-Kosten entstehen. Bei exakt passender Website kann Bucko leere
+        Felder für Stadt und Genres ergänzen.
+      </small>
+    </div>
+  ) : null
+}
 export function BandForm({
   close,
   done,
@@ -77,6 +108,8 @@ export function BandForm({
   done?: (id: number) => void
   b?: Band
 }) {
+  const [web, choose] = useState(!!useServer.getState().config?.configured)
+  const [website, url] = useState(b?.website || '')
   const [name, set] = useState(b?.name || ''),
     [email, address] = useState(b?.email || ''),
     [city, town] = useState(b?.city || ''),
@@ -101,6 +134,7 @@ export function BandForm({
             {
               name: name.trim(),
               sender: name.trim(),
+              website: website.trim(),
               city: city.trim(),
               email: email.trim().toLowerCase(),
               bandTags: genres
@@ -112,7 +146,15 @@ export function BandForm({
           )
           close()
         } else {
-          const id = addArtist(name, email, city, genres)
+          const id = addArtist(
+            name,
+            email,
+            city,
+            genres,
+            undefined,
+            website.trim(),
+            web,
+          )
           close()
           done?.(id)
         }
@@ -150,6 +192,22 @@ export function BandForm({
           onChange={(e) => tag(e.target.value)}
         />
       </label>
+      <label>
+        Öffentliche Website
+        <input
+          type="url"
+          pattern="https?://.+"
+          value={website}
+          maxLength={600}
+          onChange={(e) => url(e.target.value)}
+          onBlur={() => {
+            if (website.trim() && !website.includes('://'))
+              url('https://' + website.trim())
+          }}
+          placeholder="https://…"
+        />
+      </label>
+      {!b && <ResearchChoice active={web} change={choose} />}
       {duplicate && (
         <p role="alert">Diese Band mit dieser Adresse ist bereits vorhanden.</p>
       )}
@@ -274,6 +332,7 @@ function ProposalForm({
   close: () => void
   done?: (s: string) => void
 }) {
+  const [web, choose] = useState(!!useServer.getState().config?.configured)
   const h = t.hint!
   const { artists, events, saveSlot } = useDB()
   const [selected, pick] = useState(
@@ -300,7 +359,9 @@ function ProposalForm({
         e.preventDefault()
         if (duplicate || (selected === -1 && !name.trim())) return
         const band =
-          selected === -1 ? addArtist(name, email, '', '', t.id) : selected
+          selected === -1
+            ? addArtist(name, email, '', '', t.id, '', web)
+            : selected
         saveSlot({
           id: crypto.randomUUID(),
           date,
@@ -365,6 +426,7 @@ function ProposalForm({
           </label>
         </>
       )}
+      {selected === -1 && <ResearchChoice active={web} change={choose} />}
       <div className="pair flex">
         <label>
           Datum

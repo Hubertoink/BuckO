@@ -406,10 +406,25 @@ try {
   await click('Einstellungen speichern')
   assert.equal((await remove).status(), 200)
   await click('Schließen')
+  if (process.env.BUCKO_MOCK_WEB) {
+    await p.route('**/api/check-key', (r) =>
+      r.fulfill({ json: { status: 'ok' } }),
+    )
+    await click('Einstellungen')
+    await click('KI & Routinen')
+    await p.getByPlaceholder('Optional').fill('mock')
+    await click('Einstellungen speichern')
+    await p.getByText('Einstellungen gespeichert.').waitFor()
+    await click('Schließen')
+  }
   await click('Artists')
   await click('Band anlegen')
   await p.getByLabel('Bandname', { exact: true }).fill('Nova')
   await p.getByLabel('E-Mail für Zuordnung').fill('sam@example.org')
+  if (process.env.BUCKO_MOCK_WEB) {
+    assert(await p.locator('.researchChoice input').isChecked())
+    await p.getByLabel('Öffentliche Website').fill('https://nova.example/')
+  }
   await click('Band speichern')
   const portrait = p
     .locator('.gallery .coverWrap')
@@ -420,6 +435,28 @@ try {
   await portrait.locator('img[src*="/covers/"]').waitFor()
   await portrait.locator('.portrait').click()
   await p.locator('.bandLinks').waitFor()
+  await p.locator('.research .sourceMail').first().click()
+  await p.locator('.mailModal .richMail').waitFor()
+  await click('Mail schließen')
+  if (process.env.BUCKO_MOCK_WEB) {
+    await p
+      .locator('.research')
+      .getByText('Profil ergänzt')
+      .waitFor({ timeout: 11000 })
+    assert.match(
+      await p.locator('.profile .cityEdit button').innerText(),
+      /Berlin/,
+    )
+    assert.doesNotMatch(
+      await p.locator('.research').innerText(),
+      /Falsch|Fremd/,
+    )
+    await shot('research')
+  }
+  await p.getByLabel('Booking-Status').first().selectOption('6')
+  await click('Abbrechen')
+  await p.locator('.slotDecision').waitFor({ state: 'detached' })
+  assert.equal(await p.getByLabel('Booking-Status').first().inputValue(), '0')
   await p.locator('.profile .cityEdit button').click()
   const city = p.getByLabel('Herkunftsort')
   await city.fill('Dresden')
@@ -472,6 +509,8 @@ try {
   assert.equal(slot.kind, 1)
   assert.equal(state.artists[slot.band].name, 'Nova')
   assert.equal(state.artists[slot.band].city, 'Dresden')
+  if (process.env.BUCKO_MOCK_WEB)
+    assert(state.artists[slot.band].bandTags.includes('Rock'))
   assert.equal(await p.locator('.proposalMenu').count(), 0)
   await p
     .locator('.calendar .event')

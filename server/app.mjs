@@ -1,3 +1,4 @@
+import { artistResearch } from './research.mjs'
 import { artistFor } from './conversations.mjs'
 import { library } from './library.mjs'
 import { scanInbox, relevance, day } from './mailbox.mjs'
@@ -46,6 +47,7 @@ const html = readFileSync(
   new URL('../dist/index.html', import.meta.url),
   'utf8',
 ).replace('<head>', '<head><meta name="bucko-mode" content="live">')
+const build = digest(html).slice(0, 12)
 const account = digest(user + '\n' + password)
 const cookie = secure ? '__Host-bucko' : 'bucko'
 const vaultKey = Buffer.from(master, 'hex')
@@ -96,6 +98,7 @@ async function publicConfig() {
     [moved],
   )
   return {
+    build,
     memory: c.memory || '',
     promptRules: c.promptRules || [],
     username: user,
@@ -363,6 +366,14 @@ const letters = library({
   runInteractive,
   check,
 })
+const research = artistResearch({
+  db,
+  config,
+  letters,
+  check,
+  runInteractive,
+  changed: () => version++,
+})
 async function syncContacts(client, c) {
   if (!client) {
     await query(
@@ -541,13 +552,20 @@ const app = createServer(async (req, res) => {
     }
     if (/^\/api\/(letters|files|covers)(\/|$)/.test(path))
       return await letters.route(path, get, body, res, reply)
+    const artist = path.match(/^\/api\/research\/(\d+)$/)
+    if (artist) return await research.route(Number(artist[1]), get, reply)
     if (path === '/api/workspace') {
       if (get) {
+        const researchEdition = research.edition
         const {
           rows: [w],
         } = await query(
           'SELECT revision, CASE WHEN revision=$1 THEN NULL ELSE state END AS state FROM bucko_workspace WHERE id=1',
-          [Number(url.searchParams.get('rev') ?? -1)],
+          [
+            Number(url.searchParams.get('research')) === researchEdition
+              ? Number(url.searchParams.get('rev') ?? -1)
+              : -1,
+          ],
         )
         if (w.state?.artists.some((b) => b.importId && !b.receivedAt)) {
           const { rows } = await query(
@@ -562,7 +580,12 @@ const app = createServer(async (req, res) => {
             }
           }
         }
-        return reply(200, { ...w, config: await publicConfig() })
+        if (w.state) await research.enrich(w.state.artists)
+        return reply(200, {
+          ...w,
+          researchEdition,
+          config: await publicConfig(),
+        })
       }
       const s = body.state
       check(
@@ -591,14 +614,7 @@ const app = createServer(async (req, res) => {
             /^\d{4}-\d{2}-\d{2}$/.test(e.date),
         ),
       )
-      const { rowCount } = await query(
-        'UPDATE bucko_workspace SET state=$1,revision=revision+1 WHERE id=1 AND revision=$2',
-        [
-          { artists: s.artists, events: s.events, drafts: s.drafts },
-          body.revision,
-        ],
-      )
-      check(rowCount, 409)
+      await research.save(s, body.revision)
       return reply(200, { revision: body.revision + 1 })
     }
     if (path === '/api/activity' && get)
@@ -928,6 +944,10 @@ process.on('SIGTERM', () => {
   app.close(() => db.end().then(() => process.exit(0)))
   setTimeout(() => process.exit(0), 10000).unref()
 })
+// Single app instance. Never repeat an interrupted, potentially billed request.
+await query("update artist_research set status='failed' where status='running'")
+setInterval(research.work, 30000).unref()
+void research.work()
 setInterval(work, 15000).unref()
 void work()
 // Also check pending thread work for imported mail when IMAP is offline.
