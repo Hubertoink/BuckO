@@ -193,6 +193,56 @@ try {
       'Promo.png',
     )
   }
+  const downloadButton = viewer.getByRole('link', {
+    name: 'Bild herunterladen',
+  })
+  const url = root + (await downloadButton.getAttribute('href'))
+  const glyph = downloadButton.locator('.downloadGlyph')
+  await p.route(url, (r) => r.abort(), { times: 1 })
+  await downloadButton.click()
+  await viewer.locator('[data-phase=error]').waitFor()
+  assert.equal(
+    await glyph.evaluate((el) => getComputedStyle(el).animationName),
+    'none',
+  )
+  let transfers = 0
+  await p.route(url, async (r) => {
+    transfers++
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    await r.continue()
+  })
+  const received = p.waitForEvent('download')
+  await downloadButton.click()
+  await viewer.locator('[data-phase=loading]').waitFor()
+  await downloadButton.evaluate((el) => el.click())
+  await p.keyboard.press('ArrowRight')
+  assert.equal(await downloadButton.getAttribute('data-phase'), null)
+  await p.keyboard.press('ArrowLeft')
+  assert.equal(await downloadButton.getAttribute('download'), 'Promo.png')
+  const saved = await received
+  assert.equal(transfers, 1)
+  assert.equal(saved.suggestedFilename(), 'Promo.png')
+  assert.deepEqual(
+    readFileSync(await saved.path()),
+    readFileSync('src-tauri/icons/icon.png'),
+  )
+  await viewer.locator('[data-phase=done]').waitFor()
+  assert.equal(
+    await glyph.evaluate((el) => getComputedStyle(el).animationName),
+    'downloadJump',
+  )
+  await p.waitForTimeout(850)
+  assert.equal(
+    await glyph
+      .locator('.downloadFill svg')
+      .last()
+      .evaluate((el) => getComputedStyle(el).opacity),
+    '1',
+  )
+  await viewer.locator('[data-phase=done]').waitFor({ state: 'detached' })
+  console.log(
+    'Download bytes, error, retry, duplicate guard, slide switch and success feedback OK',
+  )
   await p.keyboard.press('Escape')
   await viewer.waitFor({ state: 'detached' })
   console.log(

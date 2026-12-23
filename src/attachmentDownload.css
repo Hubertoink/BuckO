@@ -1,0 +1,93 @@
+.attachmentDownload .downloadGlyph,
+.attachmentDownload .downloadFill {
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.downloadGlyph {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.downloads .downloadGlyph {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+.downloadFill {
+  position: absolute;
+  inset: 0;
+  background: var(--grain), var(--flow);
+  color: #1b1426;
+  clip-path: inset(var(--download-cut) 0 0);
+  transition: clip-path 150ms linear;
+}
+.downloadFill svg {
+  grid-area: 1/1;
+  stroke-width: 2;
+}
+.downloadFill svg:last-child {
+  opacity: 0;
+  stroke-width: 2.5;
+}
+.attachmentDownload[data-phase='done'] .downloadFill {
+  transition: clip-path 320ms cubic-bezier(0.2, 0.65, 0.32, 1);
+}
+.attachmentDownload[data-phase='done'] .downloadGlyph {
+  animation: downloadJump 420ms 320ms ease-out;
+}
+.attachmentDownload[data-phase='done'] .downloadFill svg:first-child {
+  opacity: 0;
+  transition: opacity 90ms 320ms;
+}
+.attachmentDownload[data-phase='done'] .downloadFill svg:last-child {
+  opacity: 1;
+  transition: opacity 90ms 320ms;
+}
+.attachmentDownload[data-phase='error'] .downloadGlyph {
+  color: #ffa4ab;
+  background: #ff657023;
+}
+.attachmentDownload[data-phase='loading'] .downloadGlyph {
+  color: var(--accent);
+  background: #cbbaff16;
+  box-shadow: inset 0 -2px var(--accent);
+}
+.attachmentDownload[data-phase='loading'] {
+  cursor: progress;
+}
+.attachmentDownload[data-phase='done'] {
+  cursor: default;
+}
+.attachmentDownload .downloadStatus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@keyframes downloadJump {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  15% {
+    transform: translateY(1px) scale(1.05, 0.9);
+  }
+  45% {
+    transform: translateY(-6px) scale(0.98, 1.05);
+  }
+  75% {
+    transform: translateY(1px) scale(1.04, 0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .attachmentDownload[data-phase] .downloadGlyph,
+  .attachmentDownload[data-phase] .downloadFill,
+  .attachmentDownload[data-phase] .downloadFill svg {
+    transition: none !important;
+    animation: none !important;
+  }
+}

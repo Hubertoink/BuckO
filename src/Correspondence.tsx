@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { collapsePreviewLinks, type Run } from './mailPreviewLinks'
+import { AttachmentDownload } from './AttachmentDownload'
 import { MailLayout } from './MailLayout'
 import { ConnectionButton } from './ThreadLink'
 import { create } from 'zustand'
@@ -19,7 +20,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Download,
   Expand,
   MailOpen,
   FileText,
@@ -727,19 +727,17 @@ function Files({ message: m }: { message: Letter }) {
       )}
       <div className="downloads">
         {files.slice(0, expanded ? undefined : 4).map((f) => (
-          <a
+          <AttachmentDownload
             href={fileURL(m.id, f.part)}
-            download={f.name}
+            file={f}
             key={f.part}
-            title={f.name}
           >
             <FileText />
             <span>
               <strong>{f.name}</strong>
               <small>{size(f.size)}</small>
             </span>
-            <Download />
-          </a>
+          </AttachmentDownload>
         ))}
       </div>
       {files.length > 4 && (
@@ -818,15 +816,7 @@ function Files({ message: m }: { message: Letter }) {
                   </button>
                 </>
               )}
-              <a
-                className="icon"
-                aria-label="Bild herunterladen"
-                title="Bild herunterladen"
-                download={file.name}
-                href={fileURL(m.id, file.part)}
-              >
-                <Download />
-              </a>
+              <AttachmentDownload href={fileURL(m.id, file.part)} file={file} />
             </div>
           </>
         )}
