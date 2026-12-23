@@ -258,10 +258,84 @@
 .bookTools .icon:first-child svg {
   width: 18px;
 }
-.book form {
-  display: grid;
+.bookDialog .MuiDialog-paper {
+  overflow: hidden;
+}
+.form.book {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: 12px;
+}
+.bookHeading {
+  flex: none;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.bookHeading h2 {
+  margin: 0;
+}
+.bookHeading .bookAdd {
+  border: 1px solid var(--line);
+  color: var(--accent);
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+}
+.bookHeading span {
+  color: var(--mute);
+  font-size: 12px;
+  margin-left: auto;
+}
+.book .lookup {
+  flex: none;
+  margin-bottom: 8px;
+}
+.bookList {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0 -12px;
+  padding: 0 12px;
+  scrollbar-width: thin;
+}
+.bookRow:last-child {
+  border-bottom: 0;
+}
+.book .icon[aria-expanded='true'] {
+  background: #cbbaff20;
+  color: var(--accent);
+}
+.MuiPaper-root.contactEditor {
+  width: min(340px, calc(100vw - 32px));
+  border: 1px solid #49474f;
+  border-radius: 5px;
+  background: #202022;
+  color: var(--ink);
+  box-shadow: 0 12px 40px #0009;
+  scrollbar-width: thin;
+}
+.contactEditor .form {
+  padding: 20px;
+}
+.contactEditor h3 {
+  margin: 0 0 16px;
+}
+.contactEditor .flex {
   gap: 8px;
-  margin-bottom: 24px;
+  justify-content: flex-end;
+}
+.contactEditor p {
+  color: #ffb6bc;
+  font-size: 13px;
+}
+@media (max-width: 390px) {
+  .contactEditor .btn {
+    padding: 0 10px;
+  }
+  .bookHeading span {
+    font-size: 11px;
+  }
 }
 .bookRow {
   gap: 6px;

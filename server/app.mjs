@@ -707,7 +707,23 @@ const app = createServer(async (req, res) => {
       check(email)
       if (body.remove)
         await query('DELETE FROM contacts WHERE address=$1', [email])
-      else
+      else if (
+        body.previous !== undefined &&
+        address(body.previous) !== email
+      ) {
+        const previous = address(body.previous)
+        check(previous)
+        try {
+          const updated = await query(
+            'UPDATE contacts SET address=$1,label=$2,manual=true,updated_at=now() WHERE address=$3',
+            [email, label(body.label, 120), previous],
+          )
+          check(updated.rowCount === 1, 409)
+        } catch (e) {
+          if (e.code === '23505') check(false, 409)
+          throw e
+        }
+      } else
         await query(
           'INSERT INTO contacts(address,label,manual) VALUES ($1,$2,true) ON CONFLICT(address) DO UPDATE SET label=$2,manual=true,updated_at=now()',
           [email, label(body.label, 120)],
