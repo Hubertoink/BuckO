@@ -992,3 +992,11 @@
     display: none;
   }
 }
+
+.writeBody img {
+  max-width: 100%;
+  max-height: min(45vh, 440px);
+  height: auto;
+  vertical-align: middle;
+  margin-block: 4px;
+}

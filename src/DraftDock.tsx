@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mail, Minus, Maximize2, Minimize2, X } from 'lucide-react'
 import { useDB, type Draft } from './data'
 import { Composer } from './Composer'
@@ -83,6 +83,16 @@ export function DraftDock({
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
   }, [active, focus])
+  const [uploads, setUploads] = useState<string[]>([])
+  const imageBusy = useCallback((id: string, uploading: boolean) => {
+    setUploads((ids) =>
+      ids.includes(id) === uploading
+        ? ids
+        : uploading
+          ? [...ids, id]
+          : ids.filter((x) => x !== id),
+    )
+  }, [])
   const [pending, setPending] = useState<string[]>([])
   const [notices, setNotices] = useState<{ message: string; draft?: Draft }[]>(
     [],
@@ -148,7 +158,7 @@ export function DraftDock({
           key={d.id}
           role="dialog"
           aria-label={title(d)}
-          aria-busy={pending.includes(d.id)}
+          aria-busy={pending.includes(d.id) || uploads.includes(d.id)}
           className="draftWindow"
           hidden={active !== d.id}
           onKeyDown={(e) => {
@@ -195,13 +205,14 @@ export function DraftDock({
               className="icon windowClose"
               title="Schließen"
               aria-label="Schließen"
-              disabled={pending.includes(d.id)}
+              disabled={pending.includes(d.id) || uploads.includes(d.id)}
               onClick={() => close(d.id)}
             >
               <X />
             </button>
           </div>
           <Composer
+            imageBusy={imageBusy}
             draft={d}
             busy={pending.includes(d.id)}
             send={send}
@@ -234,7 +245,7 @@ export function DraftDock({
                   className="icon windowClose"
                   aria-label={'Tab schließen · ' + label}
                   title="Tab schließen"
-                  disabled={pending.includes(w.id)}
+                  disabled={pending.includes(w.id) || uploads.includes(w.id)}
                   onClick={() => close(w.id)}
                 >
                   <X />

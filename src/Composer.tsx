@@ -2,7 +2,7 @@ import { SearchBox } from './shared'
 import { useRef, useState, useLayoutEffect } from 'react'
 import { Popover } from '@mui/material'
 import { live } from './mode'
-import DOMPurify from 'dompurify'
+import { safeHtml, useDraftImages } from './draftImages'
 import { matchArtist } from './Bands'
 import { ReplyContext } from './Correspondence'
 import { useContacts } from './Contacts'
@@ -37,27 +37,6 @@ import {
   type Band,
   type Slot,
 } from './data'
-const safeHtml = (value: string) =>
-  DOMPurify.sanitize(value, {
-    ALLOWED_TAGS: [
-      'a',
-      'b',
-      'i',
-      'strong',
-      'em',
-      'u',
-      'ul',
-      'ol',
-      'li',
-      'div',
-      'br',
-      'p',
-    ],
-    ALLOWED_ATTR: ['href'],
-    ALLOWED_URI_REGEXP: /^(?:https?:\/\/|mailto:)/i,
-    ALLOW_DATA_ATTR: false,
-    ALLOW_ARIA_ATTR: false,
-  })
 function ComposerCalendar({
   band,
   artists,
@@ -129,6 +108,7 @@ function ComposerCalendar({
   )
 }
 export function Composer({
+  imageBusy,
   active,
   busy,
   send,
@@ -136,6 +116,7 @@ export function Composer({
   close,
   toast,
 }: {
+  imageBusy: (id: string, uploading: boolean) => void
   active: boolean
   busy: boolean
   send: (draft: Draft, form: HTMLFormElement) => void
@@ -148,6 +129,13 @@ export function Composer({
   const catalog = useLetters()
   const [discard, askDiscard] = useState(false)
   const [notice, inform] = useState('')
+  const images = useDraftImages(draft.id, inform)
+  const uploading = images.pending > 0
+  useLayoutEffect(() => {
+    if (!uploading) return
+    imageBusy(draft.id, true)
+    return () => imageBusy(draft.id, false)
+  }, [draft.id, uploading, imageBusy])
   const linkTimer = useRef<number>(undefined)
   const [d, set] = useState(draft),
     [more, expand] = useState(!!(draft.cc || draft.bcc)),
@@ -181,7 +169,7 @@ export function Composer({
   const selection = useRef<Range | null>(null)
   useLayoutEffect(() => {
     const el = input.current!
-    if (draft.html) el.innerHTML = safeHtml(draft.html)
+    if (draft.html) el.innerHTML = safeHtml(draft.html, draft.id)
     else el.textContent = draft.body
     linkEditor(el)
     return () => window.clearTimeout(linkTimer.current)
@@ -219,7 +207,7 @@ export function Composer({
   function capture(links = false) {
     const el = input.current!
     if (links) linkEditor(el)
-    const next = change({ body: el.innerText, html: safeHtml(el.innerHTML) })
+    const next = change({ body: el.innerText, html: images.html(el) })
     remember()
     return next
   }
@@ -619,6 +607,7 @@ export function Composer({
           onDrop={(e) => e.preventDefault()}
           onPaste={(e) => {
             e.preventDefault()
+            if (d.sent || busy || images.paste(e)) return
             document.execCommand(
               'insertText',
               false,
@@ -640,7 +629,11 @@ export function Composer({
             >
               <Plus /> <span>Einfügen</span>
             </button>
-            {notice && <small role="status">{notice}</small>}
+            {images.pending ? (
+              <small role="status">Bild wird gespeichert …</small>
+            ) : (
+              notice && <small role="status">{notice}</small>
+            )}
             {!live && (
               <button
                 type="button"
@@ -719,6 +712,7 @@ export function Composer({
             {live && (
               <button
                 className="btn saveDraft"
+                disabled={uploading}
                 type="button"
                 onClick={() => {
                   capture(true)
@@ -732,17 +726,27 @@ export function Composer({
             <button
               type="button"
               className="btn primary"
-              disabled={busy || (live && !smtp)}
+              disabled={busy || uploading || (live && !smtp)}
               onClick={(event) => {
                 const form = event.currentTarget.form!
                 if (!active || busy || discard || !form.reportValidity()) return
                 const editor = input.current!
-                if (!editor.innerText.trim()) {
+                if (!editor.innerText.trim() && !editor.querySelector('img')) {
                   inform('Bitte eine Nachricht eingeben.')
                   editor.focus()
                   return
                 }
-                send(capture(true), form)
+                const current = capture(true)
+                if (
+                  editor.querySelectorAll('img').length !==
+                  (current.html?.match(/<img /g)?.length ?? 0)
+                ) {
+                  inform(
+                    'Ein Bild fehlt. Bitte entferne es und füge es erneut ein.',
+                  )
+                  return
+                }
+                send(current, form)
               }}
               title={
                 live && !smtp

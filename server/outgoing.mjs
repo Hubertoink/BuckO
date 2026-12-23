@@ -1,3 +1,4 @@
+import { inlineImages } from './draft-images.mjs'
 import { createTransport } from 'nodemailer'
 import { parseFragment } from 'parse5'
 import { address } from './contacts.mjs'
@@ -32,13 +33,17 @@ const escapeHtml = (s) =>
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
-function render(node, depth = 0) {
+function render(node, images, depth = 0) {
   if (depth > 60) throw Error('Nested HTML')
   if (node.nodeName === '#text')
     return escapeHtml(node.value).replace(/\r?\n/g, '<br>')
   const tag = node.tagName
+  if (tag === 'img')
+    return images.render(node.attrs.find((a) => a.name === 'src')?.value)
   if (tag === 'br') return '<br>'
-  const text = (node.childNodes || []).map((n) => render(n, depth + 1)).join('')
+  const text = (node.childNodes || [])
+    .map((n) => render(n, images, depth + 1))
+    .join('')
   if (!allowed.has(tag)) return text
   if (tag === 'a') {
     // Rebuild links from visible text, never from untrusted attributes.
@@ -60,7 +65,7 @@ function render(node, depth = 0) {
   return '<' + tag + '>' + text + '</' + tag + '>'
 }
 
-export async function composeMail(d, from, parent = {}) {
+export async function composeMail(d, from, parent = {}, query) {
   const list = (s) => (s ? s.split(',').map((a) => address(a)) : [])
   const to = list(d.to),
     cc = list(d.cc),
@@ -76,11 +81,15 @@ export async function composeMail(d, from, parent = {}) {
     !d.subject?.trim() ||
     d.subject.length > 300 ||
     /[\x00-\x1f]/.test(d.subject) ||
-    !d.body?.trim() ||
+    typeof d.body !== 'string' ||
     d.body.length > 24000 ||
     d.html?.length > 200000
   )
     throw Error('Invalid mail')
+  const images = inlineImages(d.id)
+  const html = d.html ? render(parseFragment(d.html), images) : undefined
+  const attachments = await images.attachments(query)
+  if (!attachments.length && !d.body.trim()) throw Error('Empty mail')
   const valid = (s) =>
     typeof s === 'string' && /^<[^<>\s\x00-\x1f]{1,500}>$/.test(s)
   const inReplyTo = valid(parent.messageId) ? parent.messageId : undefined
@@ -99,8 +108,9 @@ export async function composeMail(d, from, parent = {}) {
     to,
     cc,
     subject: d.subject,
-    text: d.body,
-    html: d.html ? render(parseFragment(d.html)) : undefined,
+    text: d.body.trim() ? d.body : '[Bild]',
+    html,
+    attachments,
     inReplyTo,
     references,
   })
@@ -162,7 +172,7 @@ export function outgoing({
       : { rows: [] }
     let message
     try {
-      message = await composeMail(d, mail.user, parent?.data)
+      message = await composeMail(d, mail.user, parent?.data, query)
     } catch {
       return { status: 'invalid' }
     }

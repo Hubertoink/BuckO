@@ -3,6 +3,7 @@ import {
   marketingIntent,
   sources as marketingSources,
 } from './marketing.mjs'
+import { uploadImage, previewImage, pruneImages } from './draft-images.mjs'
 import { outgoing, smtpHost } from './outgoing.mjs'
 import { findMail, folderHits } from './mail-search.mjs'
 import { workspaceChat, inspectBand } from './workspace-chat.mjs'
@@ -527,7 +528,7 @@ const app = createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: 'self'; font-src data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
   )
   if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000')
   try {
@@ -919,6 +920,18 @@ const app = createServer(async (req, res) => {
       else if (settings.autoAI) void letters.processThreads()
       return reply(200, await publicConfig())
     }
+    if (path === '/api/draft-images' && !get)
+      return reply(201, await uploadImage(query, check, body))
+    if (get && path.startsWith('/api/draft-images/')) {
+      const parts = path.split('/')
+      check(parts.length === 5, 404)
+      const file = await previewImage(query, check, parts[3], parts[4])
+      res.writeHead(200, {
+        'Content-Type': file.mime,
+        'Cross-Origin-Resource-Policy': 'same-origin',
+      })
+      return res.end(file.content)
+    }
     if (path === '/api/outgoing' && !get)
       return reply(200, await dispatch(await config(), body))
     if (path === '/api/sync' && !get) {
@@ -1165,6 +1178,13 @@ process.on('SIGTERM', () => {
 // Single app instance. Never repeat an interrupted, potentially billed request.
 await query("update artist_research set status='failed' where status='running'")
 await query("update web_covers set status='queued' where status='running'")
+setInterval(
+  () =>
+    void pruneImages(query).catch(() =>
+      console.warn('Draft image cleanup failed'),
+    ),
+  3600000,
+).unref()
 setInterval(marketing.scan, 3600000).unref()
 void marketing.scan()
 setInterval(photos.refresh, 60000).unref()

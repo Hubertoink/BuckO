@@ -113,3 +113,11 @@ CREATE TABLE IF NOT EXISTS marketing_suggestions (
 
 -- NULL for old letters, JSON false for a checked mail without layout.
 ALTER TABLE letters ADD COLUMN IF NOT EXISTS layout jsonb;
+
+CREATE TABLE IF NOT EXISTS draft_images (
+ id uuid PRIMARY KEY,
+ draft uuid NOT NULL,
+ mime text NOT NULL CHECK(mime IN ('image/png','image/jpeg')),
+ content bytea NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
