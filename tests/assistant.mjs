@@ -81,6 +81,7 @@ try {
   await shot('inbox')
   assert.match(await p.locator('.mailbody').innerText(), /Hamburg/)
   await click('Antworten')
+  await click('Bezugsnachricht ausklappen')
   await p.locator('.replyScroll .richMail').waitFor()
   assert.match(
     await p.locator('.replyScroll .richMail').innerText(),

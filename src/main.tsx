@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Dialog, ThemeProvider, createTheme } from '@mui/material'
 import {
@@ -166,6 +166,7 @@ function App() {
   const [page, go] = useState(0),
     [folder, move] = useState(0),
     [id, setId] = useState(live ? Number.MIN_SAFE_INTEGER : 0),
+    [sentId, pickSent] = useState(0),
     [reading, open] = useState(false),
     [revision, reload] = useState(0)
   useEffect(() => {
@@ -224,7 +225,44 @@ function App() {
   useEffect(() => {
     if (modal) dock.focus(undefined)
   }, [modal, dock.focus])
+  // Keep the address unchanged so that no mailbox details end up in the
+  // URL. Only restore IDs belonging to this mounted workspace.
+  const [navigationId] = useState(() => crypto.randomUUID())
+  useLayoutEffect(() => {
+    const current = history.state?.bucko
+    const route = { navigationId, page, folder, id, sentId, reading, month }
+    const state = { ...history.state, bucko: route }
+    const changed =
+      current?.navigationId === navigationId &&
+      (current.page !== page ||
+        (!page &&
+          (current.folder !== folder ||
+            (reading &&
+              (!current.reading ||
+                current.id !== id ||
+                current.sentId !== sentId)))))
+    if (changed) history.pushState(state, '')
+    else history.replaceState(state, '')
+  }, [navigationId, page, folder, id, sentId, reading, month])
+  useEffect(() => {
+    function restore(event: PopStateEvent) {
+      const route = event.state?.bucko
+      if (route?.navigationId !== navigationId) return
+      show(null)
+      dock.focus(undefined)
+      go(route.page)
+      if (route.folder !== folder) reload((n) => n + 1)
+      move(route.folder)
+      setId(route.id)
+      pickSent(route.sentId)
+      open(route.reading)
+      showMonth(route.month)
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [navigationId, dock.focus, folder])
   function change(f: number) {
+    pickSent(0)
     move(f)
     if (live && f === 0) {
       setId(Number.MIN_SAFE_INTEGER)
@@ -415,7 +453,9 @@ function App() {
       {page === 0 ? (
         <Inbox
           inboxPage={inboxPage}
-          incoming={(i) => {
+          sentId={sentId}
+          incoming={(i, sent = 0) => {
+            pickSent(sent)
             setId(i)
             open(true)
           }}

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { create } from 'zustand'
 import { Dialog } from '@mui/material'
 import {
@@ -848,9 +854,11 @@ export function ReplyContext({ draft, band }: { draft: Draft; band?: Band }) {
   )
   const [content, set] = useState<Record<number, Run[]>>({})
   const [failed, fail] = useState(false)
-  const [expanded, expand] = useState<'sent' | 'received' | null>(
-    draft.replySentId ? 'sent' : 'received',
-  )
+  const [expanded, expand] = useState<'sent' | 'received' | null>(null)
+  const context = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (expanded) context.current?.scrollIntoView({ block: 'nearest' })
+  }, [expanded, content])
   const id = thread?.id,
     messageId = source?.id,
     answerId = answer?.id
@@ -879,7 +887,7 @@ export function ReplyContext({ draft, band }: { draft: Draft; band?: Band }) {
     )
   function preview(message: Letter | undefined, sent: boolean) {
     const key = sent ? 'sent' : 'received'
-    const open = expanded === key || (!answer && expanded === 'sent')
+    const open = expanded === key
     const label = sent ? 'Eigene Antwort' : 'Bezugsnachricht'
     const sender =
       message?.sender || message?.email || original?.sender || draft.to
@@ -889,6 +897,9 @@ export function ReplyContext({ draft, band }: { draft: Draft; band?: Band }) {
       (!sent &&
         (!source || failed) &&
         original?.body && [{ text: original.body }])
+    const excerpt =
+      message?.preview ??
+      original?.body.trim().replace(/\s+/g, ' ').slice(0, 200)
     return (
       <div className="replyPreview">
         <div className="flex replyHeading">
@@ -922,6 +933,15 @@ export function ReplyContext({ draft, band }: { draft: Draft; band?: Band }) {
             <SourceMail thread={thread} source={message.id} history />
           )}
         </div>
+        {!expanded && (sent || !answer) && excerpt && (
+          <button
+            type="button"
+            className="replySnippet"
+            onClick={() => expand(key)}
+          >
+            {excerpt}
+          </button>
+        )}
         {open && (
           <div
             className="replyScroll"
@@ -950,7 +970,7 @@ export function ReplyContext({ draft, band }: { draft: Draft; band?: Band }) {
     )
   }
   return (
-    <div className="replyContext">
+    <div className="replyContext" ref={context}>
       {answer && preview(answer, true)}
       {preview(source, false)}
     </div>

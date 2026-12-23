@@ -535,6 +535,7 @@ function localPreview(text: string) {
 export function Inbox({
   inboxPage,
   incoming,
+  sentId,
   review,
   count,
   context,
@@ -548,7 +549,8 @@ export function Inbox({
 }: {
   inboxPage: React.RefObject<{ version: number; rows: Entry[] } | null>
   context: (id?: number) => void
-  incoming: (id: number) => void
+  sentId: number
+  incoming: (id: number, sent?: number) => void
   review: (e?: Entry) => void
   count: number
   a: Actions
@@ -798,7 +800,6 @@ export function Inbox({
       a.toast('Lesestatus konnte nicht gespeichert werden.')
     }
   }
-  const [sentId, pickSent] = useState(0)
   const trashFolder = live && folder === 4
   const sentFolder = live && (folder === 2 || trashFolder)
   async function trash(id: number, restore = false) {
@@ -1352,8 +1353,7 @@ export function Inbox({
                     contextMenu(e, {
                       current: t.folder ?? folder,
                       open: () => {
-                        pickSent(t.id)
-                        incoming(0)
+                        incoming(0, t.id)
                       },
                       move:
                         !trashFolder && t.owner
@@ -1377,8 +1377,7 @@ export function Inbox({
                     }
                     key={t.id}
                     onClick={() => {
-                      pickSent(t.id)
-                      incoming(0)
+                      incoming(0, t.id)
                     }}
                   >
                     <Mail />

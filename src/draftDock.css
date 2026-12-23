@@ -88,10 +88,11 @@
   height: 16px;
 }
 .draftWindow .form.composer {
-  padding: 12px 22px 0;
+  padding: 9px 20px 0;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  scroll-padding-bottom: 66px;
 }
 .draftWindow .composeCalendar {
   margin: 0 0 4px;
@@ -101,20 +102,49 @@
   bottom: 0;
   background: #19191c;
   z-index: 2;
-  padding: 12px 0 14px;
+  margin-top: 8px;
+  padding: 9px 0 10px;
+}
+.draftWindow .writeBox {
+  margin: 10px 0 6px;
+}
+.draftWindow .field input {
+  padding-block: 8px;
 }
 .draftWindow .composer .writeBody {
-  height: clamp(128px, 24dvh, 310px);
+  height: clamp(230px, 44dvh, 590px);
+  font-size: 15px;
 }
 .draftWindow .composer:has(.replyContext) .writeBody {
-  height: clamp(126px, 19dvh, 270px);
+  /* Keep the context preview above the fixed action row on short screens. */
+  --reserved: 490px;
+  height: clamp(190px, min(40dvh, 100dvh - var(--reserved)), 540px);
+}
+.draftWindow .composer:has(.replyPreview + .replyPreview) .writeBody {
+  --reserved: 526px;
+}
+.draftWindow .replyHeading button.grow {
+  height: 33px;
+}
+.replySnippet {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #c3becb;
+  padding: 0 12px 9px 35px;
+}
+.replySnippet:hover {
+  color: var(--ink);
 }
 .draftWindow .replyScroll {
-  max-height: clamp(94px, 16dvh, 190px);
+  max-height: clamp(120px, 23dvh, 260px);
 }
 .enlarged .draftWindow .composer .writeBody,
 .enlarged .draftWindow .composer:has(.replyContext) .writeBody {
-  height: clamp(160px, 35dvh, 440px);
+  height: clamp(265px, 51dvh, 700px);
 }
 .draftTabs {
   display: flex;
