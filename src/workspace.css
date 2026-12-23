@@ -915,29 +915,13 @@
   }
 }
 
-.composer .tools button:first-child {
-  width: auto;
-  padding: 0 10px;
-  display: flex;
-  align-items: center;
-}
-.composer .tools small {
+.composer .composeNotice {
   color: var(--accent);
   overflow-wrap: anywhere;
-}
-.composer .inserts > small {
-  display: block;
-  color: var(--mute);
-  font-size: 12px;
-  padding: 0 8px 10px;
 }
 .composer .inserts > button {
   white-space: pre-line;
   overflow-wrap: anywhere;
-}
-.composer .inserts .lookup {
-  width: 100%;
-  margin-bottom: 6px;
 }
 .writeBody a {
   color: var(--accent);

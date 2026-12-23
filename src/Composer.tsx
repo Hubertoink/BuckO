@@ -10,8 +10,7 @@ import { safeHtml, useDraftImages } from './draftImages'
 import { matchArtist } from './Bands'
 import { ReplyContext } from './Correspondence'
 import { useContacts } from './Contacts'
-import { useBandInsert, bandFields } from './BandInsert'
-import { useLetters } from './Correspondence'
+import { useBandInsert } from './BandInsert'
 import { linkEditor } from './editorLinks'
 import { DiscardDraft } from './MailDecision'
 import { useServer } from './Workspace'
@@ -19,7 +18,6 @@ import {
   CalendarCheck,
   CalendarDays,
   ChevronDown,
-  Plus,
   Send,
   Sparkles,
   Trash2,
@@ -124,7 +122,6 @@ export function Composer({
 }) {
   const { artists, events, saveDraft } = useDB()
   const smtp = useServer((s) => s.config?.smtpHost)
-  const catalog = useLetters()
   const [discard, askDiscard] = useState(false)
   const [notice, inform] = useState('')
   const images = useDraftImages(draft.id, inform)
@@ -136,10 +133,9 @@ export function Composer({
   }, [draft.id, uploading, imageBusy])
   const linkTimer = useRef<number>(undefined)
   const [d, set] = useState(draft),
-    [more, expand] = useState(!!(draft.cc || draft.bcc)),
-    [query, search] = useState('')
-  const [tool, toggle] = useState(''),
-    [target, field] = useState<'to' | 'cc' | 'bcc'>('to')
+    [more, expand] = useState(!!(draft.cc || draft.bcc))
+  const [showTemplates, toggleTemplates] = useState(false)
+  const [target, field] = useState<'to' | 'cc' | 'bcc'>('to')
   const [anchor, show] = useState<HTMLElement | null>(null)
   const [term, filter] = useState('')
   const { contacts: all } = useContacts()
@@ -353,10 +349,10 @@ export function Composer({
     saveDraft(next)
     return next
   }
-  function insert(text: string, label = 'Text') {
+  function insert(text: string) {
     format('insertText', text)
-    toggle('')
-    inform(label + ' eingefügt')
+    toggleTemplates(false)
+    inform('Text eingefügt')
     requestAnimationFrame(() => {
       const el = input.current
       const range = selection.current
@@ -368,52 +364,6 @@ export function Composer({
       el.scrollIntoView({ block: 'nearest' })
     })
   }
-  const suggestions =
-    tool !== 'context'
-      ? []
-      : artists
-          .filter((x) => !x.deleted && x.id === x.group)
-          .flatMap((x) => [
-            {
-              name: x.name + ' · Band',
-              text: [x.name, ...x.bandTags, x.city].filter(Boolean).join(' · '),
-            },
-            ...bandFields(x, artists, catalog)
-              .filter((item) => item.value && item.title !== 'Bandname')
-              .map((item) => ({
-                name: x.name + ' · ' + item.title,
-                text: item.value!,
-              })),
-            ...events
-              .filter((e) => e.band === x.id)
-              .map((e) => ({
-                name: x.name + ' · ' + kinds[e.kind],
-                text: pretty(e.date) + ', ' + e.time + ' Uhr',
-              })),
-            ...(!live
-              ? [
-                  {
-                    name: x.name + ' · Single',
-                    text: '„' + x.song + '“ von ' + x.name,
-                  },
-                ]
-              : []),
-            {
-              name: x.name + ' · Mailauszug',
-              text: x.body.split('\n')[2] || x.subject,
-            },
-            ...x.mailTags.map((text) => ({
-              name: x.name + ' · Mail-Genre',
-              text,
-            })),
-          ])
-          .filter(
-            (x) =>
-              x.text?.trim() &&
-              (x.name + ' ' + x.text)
-                .toLowerCase()
-                .includes(query.trim().toLowerCase()),
-          )
   const templates = [
     [
       'Verfügbarkeit erfragen',
@@ -428,10 +378,6 @@ export function Composer({
       'euer Sound passt gut zu unserem Programm. Wir würden gerne die Details mit euch besprechen.',
     ],
   ]
-  const open = (name: string) => {
-    search('')
-    toggle(tool === name ? '' : name)
-  }
   return (
     <form
       className="form composer"
@@ -636,6 +582,18 @@ export function Composer({
             >
               <PanelsTopLeft />
             </button>
+            {!live && (
+              <button
+                type="button"
+                className="icon"
+                aria-label="Textvorschläge"
+                title="Textvorschläge"
+                aria-expanded={showTemplates}
+                onClick={() => toggleTemplates(!showTemplates)}
+              >
+                <Sparkles />
+              </button>
+            )}
             <input
               hidden
               ref={picker}
@@ -741,82 +699,33 @@ export function Composer({
       </div>
       {!d.sent && (
         <>
-          <div className="tools flex">
-            <button
-              type="button"
-              aria-label="Kontext einfügen"
-              title="Kontext einfügen"
-              aria-expanded={tool === 'context'}
-              onClick={() => open('context')}
-            >
-              <Plus /> <span>Einfügen</span>
-            </button>
-            {images.pending ? (
-              <small role="status">Bild wird gespeichert …</small>
-            ) : (
-              notice && <small role="status">{notice}</small>
-            )}
-            {!live && (
-              <button
-                type="button"
-                aria-label="Textvorschläge"
-                title="Textvorschläge"
-                aria-expanded={tool === 'templates'}
-                onClick={() => open('templates')}
-              >
-                <Sparkles />
-              </button>
-            )}
-          </div>
-          {tool && (
+          {(uploading || notice) && (
+            <small className="composeNotice" role="status">
+              {uploading ? 'Bild wird gespeichert …' : notice}
+            </small>
+          )}
+          {showTemplates && (
             <div className="inserts">
-              {tool === 'templates' ? (
-                templates.map(([name, t]) => (
-                  <button
-                    type="button"
-                    key={name}
-                    onClick={() =>
-                      insert(
-                        (d.body
-                          ? ''
-                          : 'Hallo ' +
-                            (b?.sender.split(' ')[0] ?? 'zusammen') +
-                            ',\n\n') +
-                          t +
-                          '\n\nViele Grüße\nNikolas',
-                      )
-                    }
-                  >
-                    <strong>{name}</strong>
-                    {t}
-                  </button>
-                ))
-              ) : (
-                <>
-                  <small>
-                    Wähle einen Eintrag, um den angezeigten Text an der
-                    Schreibposition einzufügen.
-                  </small>
-                  <SearchBox
-                    autoFocus
-                    placeholder="Bands, E-Mails und Termine durchsuchen"
-                    value={query}
-                    change={search}
-                  />
-                  {suggestions.map((s, i) => (
-                    <button
-                      type="button"
-                      key={i}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => insert(s.text, s.name)}
-                    >
-                      <strong>{s.name}</strong>
-                      {s.text}
-                    </button>
-                  ))}
-                  {!suggestions.length && <p>Keine Ergebnisse</p>}
-                </>
-              )}
+              {templates.map(([name, t]) => (
+                <button
+                  type="button"
+                  key={name}
+                  onClick={() =>
+                    insert(
+                      (d.body
+                        ? ''
+                        : 'Hallo ' +
+                          (b?.sender.split(' ')[0] ?? 'zusammen') +
+                          ',\n\n') +
+                        t +
+                        '\n\nViele Grüße\nNikolas',
+                    )
+                  }
+                >
+                  <strong>{name}</strong>
+                  {t}
+                </button>
+              ))}
             </div>
           )}
           {replying && <ReplyContext draft={draft} band={b} />}

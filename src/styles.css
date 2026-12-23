@@ -141,7 +141,6 @@ nav button,
 .tag,
 .lookup,
 .slotLink,
-.tools button,
 .legend button {
   display: flex;
   align-items: center;
@@ -1352,18 +1351,6 @@ option {
   height: clamp(116px, 23vh, 320px);
   line-height: 1.6;
 }
-.tools {
-  gap: 16px;
-}
-.tools button {
-  font-size: 13px;
-  gap: 7px;
-  color: #c9c9c5;
-}
-.tools svg {
-  color: var(--accent);
-  width: 16px;
-}
 .inserts {
   padding: 12px 6px;
   max-height: 210px;
@@ -1753,12 +1740,6 @@ option {
   }
   .caption strong {
     font-size: 27px;
-  }
-  .tools {
-    gap: 12px;
-  }
-  .tools button {
-    font-size: 12px;
   }
   .toast {
     width: max-content;

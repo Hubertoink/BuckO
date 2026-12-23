@@ -8,6 +8,9 @@ import {
 } from 'react'
 import { Popper } from '@mui/material'
 import {
+  CalendarDays,
+  FileText,
+  Tags,
   ArrowLeft,
   ChevronRight,
   Globe,
@@ -17,7 +20,8 @@ import {
   PanelsTopLeft,
 } from 'lucide-react'
 import { bandLinks, site, useLetters } from './Correspondence'
-import { useDB, type Band } from './data'
+import { live } from './mode'
+import { useDB, type Band, type Slot, pretty, kinds } from './data'
 
 type Command = { range: Range; term: string; artist?: number }
 type Item = {
@@ -51,9 +55,10 @@ function commandAtCaret(editor: HTMLElement): Command | undefined {
   return { range, term: match[1] }
 }
 
-export function bandFields(
+function bandFields(
   b: Band,
   artists: Band[],
+  events: Slot[],
   catalog: ReturnType<typeof useLetters.getState>,
 ) {
   const options: Item[] = []
@@ -95,6 +100,23 @@ export function bandFields(
     icon: <Music2 />,
     value: b.name,
   })
+  function add(title: string, value: string, icon: ReactNode) {
+    if (value?.trim()) options.push({ title, detail: value, icon, value })
+  }
+  const info = [b.name, ...b.bandTags, b.city].filter(Boolean).join(' · ')
+  if (info !== b.name) add('Bandprofil', info, <Music2 />)
+  for (const event of events) {
+    if (event.band === b.id)
+      add(
+        kinds[event.kind],
+        pretty(event.date) + ', ' + event.time + ' Uhr',
+        <CalendarDays />,
+      )
+  }
+  if (!live && b.song)
+    add('Single', '„' + b.song + '“ von ' + b.name, <Music2 />)
+  add('Mailauszug', b.body.split('\n')[2] || b.subject, <FileText />)
+  for (const tag of b.mailTags) add('Mail-Genre', tag, <Tags />)
   return options
 }
 
@@ -108,6 +130,7 @@ export function useBandInsert(
   const menu = useRef<HTMLDivElement>(null)
   const artists = useDB((s) => s.artists)
   const catalog = useLetters()
+  const events = useDB((s) => s.events)
   const band =
     command?.artist === undefined ? undefined : artists[command.artist]
   function update(next?: Command) {
@@ -122,7 +145,8 @@ export function useBandInsert(
   }
   const items: Item[] = []
   if (command) {
-    if (band && !band.deleted) items.push(...bandFields(band, artists, catalog))
+    if (band && !band.deleted)
+      items.push(...bandFields(band, artists, events, catalog))
     else {
       const term = clean(command.term.replace(/^band(?:\s+|$)/i, ''))
       for (const b of artists) {

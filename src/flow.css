@@ -155,7 +155,6 @@ nav button:after,
 .attachment svg:first-child,
 .rating .orange,
 .row .orange,
-.tools svg,
 .hint svg {
   color: inherit;
 }
@@ -187,22 +186,16 @@ nav button:after,
 .mailTools .icon,
 .mailTools .orange,
 .actions .icon,
-.tools button,
 .hoverTool,
 .field button {
   color: #cdcad2;
 }
-.tools {
-  gap: 5px;
-}
-.tools button,
 .field .hoverTool {
   width: 34px;
   height: 34px;
   justify-content: center;
   border-radius: 4px;
 }
-.tools button:is(:hover, [aria-expanded='true']),
 .field button:hover {
   background: #ffffff10;
   color: white;
@@ -210,7 +203,6 @@ nav button:after,
 .hoverTool,
 .mailTools,
 .actions > .icon,
-.tools,
 .listtitle .icon {
   transition:
     opacity 0.2s ease,
@@ -222,9 +214,6 @@ nav button:after,
   .letter:not(:hover, :focus-within) .actions > .icon {
     opacity: 0;
   }
-}
-.composer .tools {
-  margin-top: -4px;
 }
 .composer textarea {
   border-color: #ffffff1a;
