@@ -7,8 +7,10 @@ import {
   targets,
   researchMarketing,
   marketingService,
+  marketingIntent,
 } from '../server/marketing.mjs'
 import pg from 'pg'
+import { venuePages } from '../server/event-pages.mjs'
 const date = day(new Date(Date.now() + 7 * 86400000))
 const settings = {
   enabled: true,
@@ -41,6 +43,55 @@ const state = {
   artists: [{ name: 'Lunar' }, { name: 'Nova' }],
   events: [0, 1].map((band) => ({ band, date, kind: 2 })),
 }
+const calendar = {
+  events: [
+    { kind: 2, date: '2027-01-09' },
+    { kind: 2, date: '2027-01-09' },
+  ],
+}
+assert.deepEqual(
+  marketingIntent(
+    'Kannst du checken ob schon Marketinglinks da sind beim Event am 9 Januar 2027',
+    calendar,
+  ),
+  { date: '2027-01-09', run: true },
+)
+assert.equal(
+  marketingIntent(
+    'Welche Marketinglinks sind am 09.01.2027 hinterlegt?',
+    calendar,
+  ).run,
+  false,
+)
+assert.equal(
+  marketingIntent('Schreib einen Marketingtext zum 9. Januar 2027', calendar),
+  undefined,
+)
+assert.equal(
+  marketingIntent('Suche Marketinglinks am 9 Januar 2028', calendar),
+  undefined,
+)
+assert.equal(
+  marketingIntent(
+    'Bitte nicht nach Marketinglinks am 09.01.2027 suchen',
+    calendar,
+  ).run,
+  false,
+)
+assert.equal(
+  marketingIntent('Prüfe Marketinglinks zum 9. Januar', calendar).date,
+  '2027-01-09',
+)
+assert.equal(
+  marketingIntent('Prüfe Marketinglinks zum 9. Januar', {
+    events: [...calendar.events, { kind: 2, date: '2028-01-09' }],
+  }),
+  undefined,
+)
+assert.equal(
+  marketingIntent('Suche Marketinglinks für Lunar', state).date,
+  date,
+)
 const nights = targets(state, {}, settings)
 assert.deepEqual(nights, [
   {
@@ -65,6 +116,33 @@ assert.equal(
 )
 const quote = 'Lunar + Nova am ' + date.split('-').reverse().join('.')
 const web = 'https://venue.example/live'
+const mockSite = async (url) => ({
+  url,
+  bytes: Buffer.from(
+    url === settings.website
+      ? '<a href="https://other.example/event">Nova + Lunar</a><a href="/live">Lunar &amp; Nova</a>'
+      : '<h1>Lunar &amp; Nova</h1><aside>Wann? ' + date + '</aside>',
+  ),
+})
+assert.deepEqual(await venuePages(settings.website, nights, mockSite), [
+  { date, ch: 'website', url: web },
+])
+assert.deepEqual(
+  await venuePages(
+    settings.website,
+    [{ ...nights[0], bands: ['Nova', 'Unknown'] }],
+    mockSite,
+  ),
+  [],
+)
+assert.deepEqual(
+  await venuePages(
+    settings.website,
+    [{ ...nights[0], date: '2001-02-02' }],
+    mockSite,
+  ),
+  [],
+)
 const ig = 'https://www.instagram.com/p/xxx/'
 const results = [
   { channel: 'website', url: web },
@@ -140,6 +218,29 @@ if (process.env.PGHOST === '127.0.0.1' && process.env.PGPORT === '56439') {
       assert.ok,
     )
     assert.equal((await service.links())[date].website.auto, false)
+    const manual = marketingService({
+      query,
+      config: async () => c,
+      changed: () => {},
+      runInteractive: (f) => f(),
+      read: mockSite,
+      request: async () => {
+        queries++
+        throw Error('offline')
+      },
+    })
+    await query("update marketing set links=links-'website'")
+    assert.equal((await manual.inspect(date, false)).checkDate, date)
+    const [found] = await Promise.all([
+      manual.inspect(date),
+      manual.inspect(date),
+    ])
+    assert.equal(queries, 3)
+    assert.equal(found.publications[0].url, web)
+    assert.match(found.text, /nicht abgeschlossen/)
+    assert.equal((await manual.inspect(date)).checked, false)
+    assert.equal((await service.links())[date].instagram, null)
+    assert.equal(queries, 3)
   } finally {
     await client.end()
   }

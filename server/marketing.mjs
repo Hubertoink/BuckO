@@ -1,4 +1,5 @@
 import { publicURL, searchArray } from './research.mjs'
+import { dateIn, mentions, venuePages } from './event-pages.mjs'
 import { day } from './mailbox.mjs'
 
 const channels = ['website', 'instagram', 'facebook']
@@ -31,12 +32,16 @@ export function sources(input, check) {
   check(!result.enabled || channels.some((ch) => result[ch]))
   return result
 }
-export function targets(state, links, settings, now = new Date()) {
+export function targets(state, links, settings, now = new Date(), selected) {
   const start = day(now),
     end = day(new Date(+now + 90 * 86400000))
   const nights = new Map()
   for (const e of state?.events || []) {
-    if (e.kind !== 2 || e.date < start || e.date > end) continue
+    if (
+      e.kind !== 2 ||
+      (selected ? e.date !== selected : e.date < start || e.date > end)
+    )
+      continue
     const name = state.artists[e.band]?.name
     if (!name) continue
     if (!nights.has(e.date)) nights.set(e.date, new Set())
@@ -54,12 +59,6 @@ export function targets(state, links, settings, now = new Date()) {
     .filter((n) => n.missing.length)
     .slice(0, 6)
 }
-const norm = (value) =>
-  String(value || '')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^\p{L}\d]+/gu, ' ')
-    .trim()
 function matchesPost(ch, url, source, author) {
   const u = new URL(url),
     base = new URL(source)
@@ -76,27 +75,6 @@ function matchesPost(ch, url, source, author) {
     /^\/events\/\d+\/?$/.test(path) ||
     (path.split('/')[1] === account &&
       /^\/[^/]+\/(posts|videos)\/[\w-]+\/?$/.test(path))
-  )
-}
-function dateIn(text, date) {
-  const [year, month, d] = date.split('-')
-  const words = new Date(date + 'T12:00Z').toLocaleString('de-DE', {
-    month: 'long',
-  })
-  return (
-    text.includes(date) ||
-    new RegExp(
-      '\\b0?' +
-        Number(d) +
-        '[.\\-/ ]+0?(?:' +
-        Number(month) +
-        '|' +
-        words +
-        ')[.,\\-/ ]+' +
-        year +
-        '\\b',
-      'iu',
-    ).test(text)
   )
 }
 export async function researchMarketing(c, nights, request = fetch) {
@@ -131,11 +109,7 @@ export async function researchMarketing(c, nights, request = fetch) {
     if (
       typeof quote !== 'string' ||
       !dateIn(quote, date) ||
-      !night.bands.every(
-        (name) =>
-          norm(name) &&
-          (' ' + norm(quote) + ' ').includes(' ' + norm(name) + ' '),
-      )
+      !night.bands.every((name) => mentions(quote, name))
     )
       continue
     const key = date + ch
@@ -151,6 +125,7 @@ export function marketingService({
   changed,
   runInteractive,
   request = fetch,
+  read,
 }) {
   async function links() {
     const { rows } = await query('select day::text,links from marketing')
@@ -185,6 +160,51 @@ export function marketingService({
     await save(date, channel, link(url, channel))
     return links()
   }
+  // A scheduled batch and an interactive request use the same evidence
+  // checks and never replace stored links or revive a manual removal.
+  async function search(c, nights) {
+    const settings = c.marketingSources
+    let matches = [],
+      failed = false
+    const site = nights.filter((n) => n.missing.includes('website'))
+    if (site.length) {
+      matches = await venuePages(settings.website, site, read).catch(() => [])
+    }
+    const remaining = nights
+      .map((n) => ({
+        ...n,
+        missing: n.missing.filter(
+          (ch) => !matches.some((m) => m.date === n.date && m.ch === ch),
+        ),
+      }))
+      .filter((n) => n.missing.length)
+    if (remaining.length) {
+      try {
+        matches.push(...(await researchMarketing(c, remaining, request)))
+      } catch {
+        failed = true
+      }
+    }
+    const current = await config()
+    const state = await workspace()
+    const added = []
+    if (
+      current.key !== c.key ||
+      JSON.stringify(current.marketingSources) !== JSON.stringify(settings)
+    )
+      return { status: 'cancelled', added }
+    for (const { date, ch, url } of matches) {
+      const same = targets(state, {}, settings, new Date(), date)[0]
+      if (
+        same &&
+        JSON.stringify(same.bands) ===
+          JSON.stringify(nights.find((n) => n.date === date).bands) &&
+        (await save(date, ch, url, true))
+      )
+        added.push(ch)
+    }
+    return { status: failed ? 'error' : 'ok', added }
+  }
   async function scan() {
     const c = await config()
     const settings = c.marketingSources
@@ -203,42 +223,174 @@ export function marketingService({
     )
     if (!claim.rowCount) return
     changed()
-    let status = 'ok',
-      added = 0
+    let result
     try {
-      const matches = await runInteractive(() =>
-        researchMarketing(c, nights, request),
-      )
-      const current = await config()
-      const fresh = targets(await workspace(), await links(), settings)
-      if (
-        current.key !== c.key ||
-        JSON.stringify(current.marketingSources) !== JSON.stringify(settings)
-      )
-        status = 'cancelled'
-      else
-        for (const { date, ch, url } of matches) {
-          const same = fresh.find(
-            (n) => n.date === date && n.missing.includes(ch),
-          )
-          if (
-            same &&
-            JSON.stringify(same.bands) ===
-              JSON.stringify(nights.find((n) => n.date === date).bands)
-          )
-            added += await save(date, ch, url, true)
-        }
+      result = await runInteractive(() => search(c, nights))
     } catch {
-      status = 'error'
+      result = { status: 'error', added: [] }
     }
     await query('update bucko_settings set marketing_scan=$1 where id=1', [
-      { at, status, added },
+      { at, status: result.status, added: result.added.length },
     ])
     changed()
+  }
+  const inFlight = new Map(),
+    cooldown = new Map()
+  const labels = {
+    website: 'Website',
+    instagram: 'Instagram',
+    facebook: 'Facebook',
+  }
+  async function inspect(date, run = true) {
+    const state = await workspace()
+    const c = await config()
+    const settings = c.marketingSources || {}
+    const slots =
+      state?.events.filter((e) => e.kind === 2 && e.date === date) || []
+    const answer = (text, extra = {}) => ({ text, genres: [], ...extra })
+    if (!slots.length)
+      return answer('An diesem Tag gibt es keinen bestätigten Konzertabend.')
+    const title =
+      new Date(date + 'T12:00Z').toLocaleDateString('de-DE', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }) +
+      ' · ' +
+      slots.map((e) => state.artists[e.band].name).join(' + ')
+    const stored = await links()
+    const [night] = targets(state, stored, settings, new Date(), date)
+    let message = '',
+      performed = false
+    if (night && c.key && run) {
+      const now = Date.now()
+      for (const [d, until] of cooldown) if (until <= now) cooldown.delete(d)
+      if (!inFlight.has(date) && cooldown.has(date))
+        message =
+          'Gerade erst geprüft. Bitte warte kurz vor einer weiteren Suche.'
+      else if (
+        c.marketingScan?.status === 'running' &&
+        now - c.marketingScan.at < 120000
+      )
+        message =
+          'Die wöchentliche Suche läuft gerade. Bitte gleich erneut prüfen.'
+      else {
+        if (!inFlight.has(date)) {
+          const job = runInteractive(() => search(c, [night])).finally(() => {
+            inFlight.delete(date)
+            cooldown.set(date, Date.now() + 120000)
+          })
+          inFlight.set(date, job)
+        }
+        const { status, added } = await inFlight.get(date)
+        performed = true
+        if (added.length)
+          message =
+            'Ergänzt · ' + added.map((ch) => labels[ch]).join(', ') + '. '
+        if (status === 'error')
+          message += 'Die Websuche konnte nicht abgeschlossen werden.'
+        else if (status === 'cancelled')
+          message += 'Einstellungen geändert. Bitte erneut prüfen.'
+        else if (!added.length)
+          message =
+            'Keine weiteren eindeutigen Treffer in den öffentlichen Quellen.'
+      }
+    }
+    const saved = (performed ? await links() : stored)[date] || {}
+    const publications = channels
+      .filter((ch) => saved[ch])
+      .map((ch) => ({ label: labels[ch], url: saved[ch].url }))
+    const pending = channels.filter(
+      (ch) => !Object.hasOwn(saved, ch) && settings[ch],
+    )
+    const absent = channels.filter(
+      (ch) => !Object.hasOwn(saved, ch) && !settings[ch],
+    )
+    const removed = channels.filter((ch) => saved[ch] === null)
+    const names = (list) => list.map((ch) => labels[ch]).join(', ')
+    const lines = [title, message]
+    if (publications.length)
+      lines.push('Hinterlegt · ' + publications.map((p) => p.label).join(', '))
+    if (pending.length)
+      lines.push(
+        (performed ? 'Weiter offen' : 'Kein Link gespeichert') +
+          ' · ' +
+          names(pending),
+      )
+    if (removed.length) lines.push('Manuell entfernt · ' + names(removed))
+    if (absent.length)
+      lines.push(
+        'Quelle fehlt · ' + names(absent) + ' (Einstellungen → KI & Routinen).',
+      )
+    if (pending.length && !c.key)
+      lines.push('Bitte einen OpenAI-Key hinterlegen.')
+    if (performed && pending.some((ch) => ch !== 'website'))
+      lines.push('Nicht alle Social-Media-Beiträge sind öffentlich auffindbar.')
+    return answer(lines.filter(Boolean).join('\n'), {
+      publications,
+      checked: performed,
+      checkDate:
+        pending.length && c.key && !performed && !message ? date : undefined,
+    })
   }
   return {
     manual,
     links,
+    inspect,
     scan: () => scan().catch(() => console.warn('Marketing check failed')),
   }
+}
+
+// Resolve the user's own request against confirmed dates. Neither mail text
+// nor model output may initiate a web search or select a date to modify.
+export function marketingIntent(question, state) {
+  const q = question.toLowerCase()
+  const marketing =
+    /(?:marketing|veranstaltungslinks?|promo[- ]?links?|social[- ]?media[- ]?links?)/i.test(
+      q,
+    )
+  const posts =
+    /(?:instagram|facebook|webseite|website)/i.test(q) &&
+    /(?:links?|posts?|beitr[aä]g|veranstaltung)/i.test(q)
+  if (
+    (!marketing && !posts) ||
+    /(?:entwurf|schreib|formulier|lösche|entferne|sende|verschick|wie funktioniert)/i.test(
+      q,
+    )
+  )
+    return
+  const confirmed = state.events.filter((e) => e.kind === 2)
+  const dates = [...new Set(confirmed.map((e) => e.date))]
+  const fullYear = /\b(?:19|20)\d{2}\b/.test(q)
+  let hits = dates.filter((d) => dateIn(q, d))
+  if (!fullYear) {
+    // Accept a missing year only when the day and month identify one evening.
+    hits = dates.filter((d) =>
+      dateIn(
+        q.replace(
+          /(\b\d{1,2}[.\/ ]+(?:\d{1,2}|[a-zä]+))(?=[.?!,\s]|$)/giu,
+          '$1 ' + d.slice(0, 4),
+        ),
+        d,
+      ),
+    )
+    if (!hits.length && !/\d/.test(q))
+      hits = [
+        ...new Set(
+          confirmed
+            .filter((e) => {
+              const band = state.artists?.[e.band]?.name
+              return band && band.length >= 4 && mentions(q, band)
+            })
+            .map((e) => e.date),
+        ),
+      ]
+  }
+  if (hits.length !== 1) return
+  const run =
+    /(?:check|prüf|such|recherch|ergänz|nachschau|findest du|aktualisier)/i.test(
+      q,
+    ) && !/\b(?:nicht|kein\w*|nur|ohne)\b/i.test(q)
+  if (!marketing && !run) return
+  return { date: hits[0], run }
 }

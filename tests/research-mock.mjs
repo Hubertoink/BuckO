@@ -97,6 +97,31 @@ globalThis.fetch = async (url, opts) => {
       ],
     })
   }
+  if (JSON.parse(payload.input).nights) {
+    const {
+      nights: [night],
+    } = JSON.parse(payload.input)
+    const url = 'https://www.instagram.com/p/test-post/'
+    const results = [
+      {
+        channel: 'instagram',
+        url,
+        date: night.date,
+        author: 'venue',
+        quote: night.date + ' ' + night.bands.join(' + '),
+      },
+    ]
+    return Response.json({
+      status: 'completed',
+      output: [
+        { type: 'web_search_call', action: { sources: [{ url }] } },
+        {
+          type: 'message',
+          content: [{ type: 'output_text', text: JSON.stringify(results) }],
+        },
+      ],
+    })
+  }
   assert.deepEqual(JSON.parse(payload.input), {
     name: 'Nova',
     city: '',

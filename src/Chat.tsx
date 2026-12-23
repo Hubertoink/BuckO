@@ -19,7 +19,7 @@ import {
 import { ask, type Turn, type Answer, useAI } from './assistant'
 import { useDB } from './data'
 import { useLetters, SourceMail } from './Correspondence'
-import { useServer, api } from './Workspace'
+import { useServer, api, refresh } from './Workspace'
 import { live } from './mode'
 
 // Only animate the verified result. An unverified model answer may be
@@ -207,7 +207,7 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
     ? 'KI analysiert · ' + pendingCount + ' verbleibend'
     : 'KI arbeitet …'
   if ((!online && !demo) || hidden) return null
-  async function send(question: string) {
+  async function send(question: string, date?: string) {
     if (!question.trim() || pending) return
     reveal(undefined)
     busy({ id, text: question })
@@ -215,12 +215,15 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
     edit((prev) => ({ ...prev, [id]: '' }))
     try {
       const answer: Answer = live
-        ? await api('assistant/workspace', {
-            question,
-            thread: local?.id,
-            history: turns.slice(-3),
-          })
+        ? date
+          ? await api('marketing/search', { date })
+          : await api('assistant/workspace', {
+              question,
+              thread: local?.id,
+              history: turns.slice(-3),
+            })
         : await ask(question, b, turns)
+      if (answer.checked) void refresh()
       if (
         list.current?.dataset.scope === String(id) &&
         answer.text.length > 1 &&
@@ -424,6 +427,38 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                   ) : (
                     <p>{content}</p>
                   )}
+                  {live &&
+                    !typing &&
+                    answer.publications?.map((p) => (
+                      <a
+                        key={p.label}
+                        className="chatPublication"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        href={p.url}
+                      >
+                        {p.label} öffnen ↗
+                      </a>
+                    ))}
+                  {live &&
+                    !typing &&
+                    answer.checkDate &&
+                    i === turns.length - 1 && (
+                      <button
+                        className="prompt"
+                        disabled={!!pending}
+                        onClick={() =>
+                          send(
+                            'Marketinglinks für ' +
+                              answer.checkDate +
+                              ' jetzt suchen',
+                            answer.checkDate,
+                          )
+                        }
+                      >
+                        Jetzt öffentlich suchen und ergänzen
+                      </button>
+                    )}
                   {live && !typing && <EvidenceList answer={answer} />}
                   {!typing &&
                     b &&
@@ -464,7 +499,9 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                   {live
                     ? local
                       ? 'Prüfe die Nachrichten …'
-                      : 'Durchsuche den Workspace und prüfe Belege …'
+                      : /marketing/i.test(pending.text)
+                        ? 'Prüfe Marketinglinks …'
+                        : 'Durchsuche den Workspace und prüfe Belege …'
                     : 'Analysiere …'}
                 </p>
               </>

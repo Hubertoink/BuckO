@@ -10,6 +10,9 @@ export type Evidence = {
   message?: number
 }
 export type Answer = {
+  checked?: boolean
+  publications?: { label: string; url: string }[]
+  checkDate?: string
   draft?: boolean
   text: string
   genres: string[]

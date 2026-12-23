@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { FaInstagram, FaFacebook } from 'react-icons/fa6'
 import { useDB, pretty, type Slot } from './data'
-import { api, useServer } from './Workspace'
+import { api, useServer, refresh } from './Workspace'
 import { Icon, WindowClose, type Actions } from './shared'
 import { live } from './mode'
 import './marketing.css'
@@ -190,6 +190,43 @@ function ChannelLink({
     </div>
   )
 }
+function SearchNight({ date }: { date: string }) {
+  const configured = useServer((s) => s.config?.configured)
+  const [busy, wait] = useState(false),
+    [result, setResult] = useState('')
+  async function start() {
+    if (busy) return
+    wait(true)
+    setResult('')
+    try {
+      const answer = await api('marketing/search', { date })
+      setResult(answer.text.split('\n').slice(1).join('\n') || answer.text)
+      await refresh()
+    } catch {
+      setResult('Suche unterbrochen. Bitte prüfe die Verbindung.')
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <div className="nightSearch">
+      <button className="btn" disabled={busy || !configured} onClick={start}>
+        <Globe />
+        {busy
+          ? 'Öffentliche Quellen werden geprüft …'
+          : 'Fehlende Links suchen'}
+      </button>
+      {result && <p role="status">{result}</p>}
+      <p>
+        {configured
+          ? 'Die Websuche kann API-Kosten verursachen. Eindeutige Treffer werden direkt ergänzt.'
+          : 'Bitte zuerst einen OpenAI-Key hinterlegen.'}{' '}
+        Quellen und wöchentliche Suche unter Einstellungen → KI &amp; Routinen →
+        Marketing.
+      </p>
+    </div>
+  )
+}
 export function Marketing({
   selection,
   select,
@@ -310,12 +347,7 @@ export function Marketing({
                       save={save}
                     />
                   ))}
-                  {live && (
-                    <p>
-                      Die automatische Suche für diesen Abend findest du unter
-                      Einstellungen → KI &amp; Routinen → Marketing.
-                    </p>
-                  )}
+                  {live && done < 3 && <SearchNight date={selection} />}
                 </>
               )}
             </div>

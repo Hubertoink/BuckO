@@ -1,4 +1,8 @@
-import { marketingService, sources as marketingSources } from './marketing.mjs'
+import {
+  marketingService,
+  marketingIntent,
+  sources as marketingSources,
+} from './marketing.mjs'
 import { outgoing, smtpHost } from './outgoing.mjs'
 import { findMail, folderHits } from './mail-search.mjs'
 import { workspaceChat, inspectBand } from './workspace-chat.mjs'
@@ -780,6 +784,12 @@ const app = createServer(async (req, res) => {
       void work()
       return reply(200, { added: rowCount })
     }
+    if (path === '/api/marketing/search' && !get) {
+      check(
+        typeof body.date === 'string' && /^\d{4}-\d\d-\d\d$/.test(body.date),
+      )
+      return reply(200, await marketing.inspect(body.date))
+    }
     if (path === '/api/marketing' && !get)
       return reply(200, await marketing.manual(body, check))
     if (path === '/api/settings' && !get) {
@@ -914,6 +924,15 @@ const app = createServer(async (req, res) => {
         rows: [{ state }],
       } = await query('select state from bucko_workspace where id=1')
       const { rows: folders } = await query('select id,name from mail_folders')
+      const lookup = thread == null && marketingIntent(question, state)
+      if (lookup)
+        return reply(
+          200,
+          await marketing.inspect(
+            lookup.date,
+            lookup.run && !!c.marketingSources?.enabled,
+          ),
+        )
       state.marketing = await marketing.links()
       const answer = await runInteractive(() =>
         workspaceChat({

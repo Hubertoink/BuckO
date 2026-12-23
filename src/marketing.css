@@ -261,3 +261,27 @@
     animation: none;
   }
 }
+
+.nightSearch {
+  margin-top: 18px;
+}
+.nightSearch .btn {
+  width: 100%;
+  font-size: 13px;
+  gap: 8px;
+  justify-content: center;
+}
+.nightSearch p[role='status'] {
+  white-space: pre-line;
+  color: var(--ink);
+  border-left: 2px solid var(--accent);
+  padding-left: 12px;
+}
+.chatPublication {
+  display: inline-flex;
+  font-size: 13px;
+  margin: 0 12px 12px 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
