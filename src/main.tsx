@@ -155,6 +155,9 @@ function App() {
     inbox.get(b.receivedId || 0)?.folder ?? b.folder
   const { artists, events, reset } = useDB()
   const count = useCount()
+  // Keep the unfiltered first page across view changes, only for this session.
+  const inboxPage = useRef<{ version: number; rows: Entry[] } | null>(null)
+  const mailVersion = useServer((s) => s.config?.version)
   const { online, demo: chatDemo, enableDemo } = useAI()
   const [palette, setPalette] = useState<Palette>(() =>
     localStorage.getItem('bucko.palette') === 'sun' ? 'sun' : 'iris',
@@ -166,6 +169,25 @@ function App() {
     [id, setId] = useState(live ? Number.MIN_SAFE_INTEGER : 0),
     [reading, open] = useState(false),
     [revision, reload] = useState(0)
+  useEffect(() => {
+    if (
+      !live ||
+      !page ||
+      !count ||
+      mailVersion === undefined ||
+      inboxPage.current?.version === mailVersion
+    )
+      return
+    let current = true
+    api('review?folder=0')
+      .then((rows) => {
+        if (current) inboxPage.current = { version: mailVersion, rows }
+      })
+      .catch(() => {}) // A normal foreground refresh will retry.
+    return () => {
+      current = false
+    }
+  }, [page, count, mailVersion])
   const [month, showMonth] = useState(demo),
     [modal, show] = useState<Modal | null>(null),
     [msg, notify] = useState(''),
@@ -221,6 +243,10 @@ function App() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (modal?.type === 'draft') {
+          e.preventDefault()
+          return
+        }
         e.preventDefault()
         find()
       }
@@ -384,6 +410,7 @@ function App() {
       </header>
       {page === 0 ? (
         <Inbox
+          inboxPage={inboxPage}
           incoming={(i) => {
             setId(i)
             open(true)
@@ -417,9 +444,11 @@ function App() {
         maxWidth={
           modal?.type === 'settings' && live
             ? 'md'
-            : modal?.type === 'draft' || (live && modal?.type === 'search')
-              ? 'sm'
-              : 'xs'
+            : modal?.type === 'draft'
+              ? 'md'
+              : live && modal?.type === 'search'
+                ? 'sm'
+                : 'xs'
         }
         aria-label="Bucko"
         className={'dialog modal-' + modal?.type}

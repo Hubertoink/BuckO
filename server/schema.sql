@@ -83,3 +83,11 @@ CREATE TABLE IF NOT EXISTS dismissed_proposals (
   reason text NOT NULL DEFAULT '',
   PRIMARY KEY (source, proposed_date)
 );
+
+-- Reserve each draft before talking to SMTP. Never automatically repeat a
+-- submission when the connection breaks after DATA.
+CREATE TABLE IF NOT EXISTS mail_dispatch (
+ draft uuid PRIMARY KEY,
+ status text NOT NULL CHECK (status IN ('pending','sent','partial','unknown')),
+ created_at timestamptz NOT NULL DEFAULT now()
+);

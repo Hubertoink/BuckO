@@ -840,3 +840,107 @@
     font-size: 11px;
   }
 }
+
+.modal-draft .MuiDialog-paper {
+  max-width: 820px;
+}
+.composer .tools button:first-child {
+  width: auto;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+}
+.composer .tools small {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.composer .inserts > small {
+  display: block;
+  color: var(--mute);
+  font-size: 12px;
+  padding: 0 8px 10px;
+}
+.composer .inserts > button {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.composer .inserts .lookup {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.writeBody a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: text;
+}
+.writeBody a:hover {
+  color: white;
+}
+.composer .bottom .primary {
+  gap: 8px;
+}
+.composer .bottom .saveDraft {
+  border: 0;
+  color: var(--mute);
+}
+.mailDecision .form {
+  overflow-wrap: anywhere;
+}
+.mailDecision dl > div {
+  display: flex;
+  gap: 12px;
+  line-height: 1.55;
+  margin-bottom: 4px;
+}
+.mailDecision dt {
+  color: var(--mute);
+  width: 52px;
+  flex: none;
+}
+.mailDecision dd {
+  margin: 0;
+}
+.mailDecision .sendPreview {
+  white-space: pre-wrap;
+  max-height: 32dvh;
+  overflow: auto;
+  line-height: 1.55;
+  border-left: 2px solid var(--accent);
+  padding: 4px 14px;
+  color: #ddd;
+}
+.mailDecision .discardNow {
+  background: #9e3040;
+  color: white;
+}
+.mailDecision .discardNow:hover {
+  background: #c13042;
+}
+.mailDecision [role='alert'] {
+  color: #ffd29b;
+}
+.draftRow .summary {
+  padding-right: 20px;
+}
+.prefs .outgoingSettings {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .composer .bottom,
+  .mailDecision .bottom {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .composer .bottom .btn,
+  .mailDecision .bottom .btn {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .composer .bottom .primary svg {
+    display: none;
+  }
+}

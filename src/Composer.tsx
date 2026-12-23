@@ -6,7 +6,11 @@ import DOMPurify from 'dompurify'
 import { matchArtist } from './Bands'
 import { ReplyContext } from './Correspondence'
 import { useContacts } from './Contacts'
-import { useBandInsert } from './BandInsert'
+import { useBandInsert, bandFields } from './BandInsert'
+import { useLetters } from './Correspondence'
+import { linkEditor } from './editorLinks'
+import { DiscardDraft, SendMail } from './MailDecision'
+import { useServer } from './Workspace'
 import {
   Bold,
   CalendarCheck,
@@ -36,6 +40,7 @@ import {
 const safeHtml = (value: string) =>
   DOMPurify.sanitize(value, {
     ALLOWED_TAGS: [
+      'a',
       'b',
       'i',
       'strong',
@@ -48,7 +53,8 @@ const safeHtml = (value: string) =>
       'br',
       'p',
     ],
-    ALLOWED_ATTR: [],
+    ALLOWED_ATTR: ['href'],
+    ALLOWED_URI_REGEXP: /^(?:https?:\/\/|mailto:)/i,
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   })
@@ -132,6 +138,11 @@ export function Composer({
   toast: (msg: string) => void
 }) {
   const { artists, events, saveDraft } = useDB()
+  const smtp = useServer((s) => s.config?.smtpHost)
+  const catalog = useLetters()
+  const [dialog, decide] = useState<'discard' | 'send'>()
+  const [notice, inform] = useState('')
+  const linkTimer = useRef<number>(undefined)
   const [d, set] = useState(draft),
     [more, expand] = useState(!!(draft.cc || draft.bcc)),
     [query, search] = useState('')
@@ -166,14 +177,17 @@ export function Composer({
     const el = input.current!
     if (draft.html) el.innerHTML = safeHtml(draft.html)
     else el.textContent = draft.body
+    linkEditor(el)
+    return () => window.clearTimeout(linkTimer.current)
   }, [draft.id])
   function remember() {
     const s = window.getSelection()
     if (s?.rangeCount && input.current?.contains(s.anchorNode))
       selection.current = s.getRangeAt(0).cloneRange()
   }
-  function capture() {
+  function capture(links = false) {
     const el = input.current!
+    if (links) linkEditor(el)
     change({ body: el.innerText, html: safeHtml(el.innerHTML) })
     remember()
   }
@@ -187,9 +201,15 @@ export function Composer({
     ) {
       s?.removeAllRanges()
       s?.addRange(selection.current)
+    } else if (s) {
+      const end = document.createRange()
+      end.selectNodeContents(el)
+      end.collapse(false)
+      s.removeAllRanges()
+      s.addRange(end)
     }
     document.execCommand(cmd, false, value)
-    capture()
+    capture(true)
   }
   const slash = useBandInsert(input, (range, value) => {
     selection.current = range
@@ -213,44 +233,72 @@ export function Composer({
   const replying =
     !!draft.replyTo || !!(b && !b.manual && draft.subject.startsWith('Re:'))
   function change(p: Partial<Draft>) {
+    inform('')
     const next = { ...d, ...p }
     set(next)
     saveDraft(next)
   }
-  function insert(text: string) {
+  function insert(text: string, label = 'Text') {
     format('insertText', text)
     toggle('')
+    inform(label + ' eingefügt')
+    requestAnimationFrame(() => {
+      const el = input.current
+      const range = selection.current
+      if (!el || !range) return
+      const pos = range.getBoundingClientRect(),
+        box = el.getBoundingClientRect()
+      if (pos.top < box.top || pos.bottom > box.bottom)
+        el.scrollTop += pos.top - box.top - box.height / 2
+      el.scrollIntoView({ block: 'nearest' })
+    })
   }
-  const suggestions = artists
-    .filter((x) => !x.deleted)
-    .flatMap((x) => [
-      {
-        name: x.name + ' · Band',
-        text: x.name + ' (' + [...x.bandTags, x.city].join(', ') + ')',
-      },
-      { name: x.name + ' · E-Mail', text: x.body.split('\n')[2] || x.subject },
-      ...x.mailTags.map((text) => ({
-        name: x.name + ' · Mail-Genre',
-        text,
-      })),
-      ...(!live
-        ? [
+  const suggestions =
+    tool !== 'context'
+      ? []
+      : artists
+          .filter((x) => !x.deleted && x.id === x.group)
+          .flatMap((x) => [
             {
-              name: x.name + ' · Single',
-              text: '„' + x.song + '“ von ' + x.name,
+              name: x.name + ' · Band',
+              text: [x.name, ...x.bandTags, x.city].filter(Boolean).join(' · '),
             },
-          ]
-        : []),
-      ...events
-        .filter((e) => e.band === x.id)
-        .map((e) => ({
-          name: x.name + ' · ' + kinds[e.kind],
-          text: pretty(e.date) + ', ' + e.time + ' Uhr',
-        })),
-    ])
-    .filter((x) =>
-      (x.name + x.text).toLowerCase().includes(query.toLowerCase()),
-    )
+            ...bandFields(x, artists, catalog)
+              .filter((item) => item.value && item.title !== 'Bandname')
+              .map((item) => ({
+                name: x.name + ' · ' + item.title,
+                text: item.value!,
+              })),
+            ...events
+              .filter((e) => e.band === x.id)
+              .map((e) => ({
+                name: x.name + ' · ' + kinds[e.kind],
+                text: pretty(e.date) + ', ' + e.time + ' Uhr',
+              })),
+            ...(!live
+              ? [
+                  {
+                    name: x.name + ' · Single',
+                    text: '„' + x.song + '“ von ' + x.name,
+                  },
+                ]
+              : []),
+            {
+              name: x.name + ' · Mailauszug',
+              text: x.body.split('\n')[2] || x.subject,
+            },
+            ...x.mailTags.map((text) => ({
+              name: x.name + ' · Mail-Genre',
+              text,
+            })),
+          ])
+          .filter(
+            (x) =>
+              x.text?.trim() &&
+              (x.name + ' ' + x.text)
+                .toLowerCase()
+                .includes(query.trim().toLowerCase()),
+          )
   const templates = [
     [
       'Verfügbarkeit erfragen',
@@ -274,23 +322,15 @@ export function Composer({
       className="form composer"
       onSubmit={(e) => {
         e.preventDefault()
-        if (live) {
-          saveDraft(d)
-          close()
-          toast('Entwurf gespeichert')
+        if (d.sent || (live && !smtp) || dialog) return
+        const editor = input.current!
+        if (!editor.innerText.trim()) {
+          inform('Bitte eine Nachricht eingeben.')
+          editor.focus()
           return
         }
-        if (
-          confirm(
-            'Versand an ' +
-              d.to +
-              ' simulieren? Es wird keine echte E-Mail verschickt.',
-          )
-        ) {
-          saveDraft({ ...d, sent: true })
-          close()
-          toast('Im lokalen Ordner „Gesendet“ gespeichert')
-        }
+        capture(true)
+        decide('send')
       }}
     >
       <h2>
@@ -319,7 +359,7 @@ export function Composer({
                 id={f}
                 type="email"
                 multiple
-                required={!live && f === 'to'}
+                required={f === 'to'}
                 autoComplete="off"
                 readOnly={d.sent}
                 value={d[f]}
@@ -466,7 +506,7 @@ export function Composer({
         <label htmlFor="subject">Betreff</label>
         <input
           id="subject"
-          required={!live}
+          required
           readOnly={d.sent}
           value={d.subject}
           onChange={(e) => change({ subject: e.target.value })}
@@ -518,9 +558,30 @@ export function Composer({
           aria-autocomplete="list"
           aria-activedescendant={slash.active}
           aria-controls={slash.popup ? 'bandChoices' : undefined}
-          onInput={() => {
+          onInput={(e) => {
+            window.clearTimeout(linkTimer.current)
             capture()
             slash.read()
+            if (!(e.nativeEvent as InputEvent).isComposing) {
+              const editor = e.currentTarget
+              linkTimer.current = window.setTimeout(() => {
+                if (
+                  document.activeElement === editor &&
+                  window.getSelection()?.isCollapsed
+                ) {
+                  const before = editor.innerHTML
+                  linkEditor(editor)
+                  if (editor.innerHTML !== before) capture()
+                }
+              }, 450)
+            }
+          }}
+          onClick={(e) => {
+            const a = (e.target as Element).closest('a')
+            if (!a) return
+            e.preventDefault()
+            if (e.ctrlKey || e.metaKey)
+              window.open(a.href, '_blank', 'noopener,noreferrer')
           }}
           onKeyDown={slash.keyDown}
           onMouseUp={() => {
@@ -529,6 +590,13 @@ export function Composer({
           }}
           onKeyUp={remember}
           onBlur={() => {
+            window.clearTimeout(linkTimer.current)
+            const el = input.current
+            if (el && !d.sent) {
+              const before = el.innerHTML
+              linkEditor(el)
+              if (el.innerHTML !== before) capture()
+            }
             remember()
             slash.cancel()
           }}
@@ -540,6 +608,7 @@ export function Composer({
               false,
               e.clipboardData.getData('text/plain'),
             )
+            capture(true)
           }}
         />
       </div>
@@ -553,8 +622,9 @@ export function Composer({
               aria-expanded={tool === 'context'}
               onClick={() => open('context')}
             >
-              <Plus />
+              <Plus /> <span>Einfügen</span>
             </button>
+            {notice && <small role="status">{notice}</small>}
             {!live && (
               <button
                 type="button"
@@ -592,6 +662,10 @@ export function Composer({
                 ))
               ) : (
                 <>
+                  <small>
+                    Wähle einen Eintrag, um den angezeigten Text an der
+                    Schreibposition einzufügen.
+                  </small>
                   <SearchBox
                     autoFocus
                     placeholder="Bands, E-Mails und Termine durchsuchen"
@@ -602,7 +676,8 @@ export function Composer({
                     <button
                       type="button"
                       key={i}
-                      onClick={() => insert(s.text)}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => insert(s.text, s.name)}
                     >
                       <strong>{s.name}</strong>
                       {s.text}
@@ -619,29 +694,60 @@ export function Composer({
               className="icon hoverTool"
               title="Entwurf verwerfen"
               type="button"
-              onClick={() => {
-                if (confirm('Entwurf verwerfen?')) {
-                  saveDraft(d, true)
-                  close()
-                }
-              }}
+              aria-label="Entwurf verwerfen"
+              onClick={() => decide('discard')}
             >
               <Trash2 />
             </button>
-            <span className="muted">
-              {live ? 'Entwurf · kein Versand' : 'Lokaler Entwurf'}
-            </span>
             <span className="grow" />
+            {live && (
+              <button
+                className="btn saveDraft"
+                type="button"
+                onClick={() => {
+                  capture(true)
+                  close()
+                  toast('Entwurf gespeichert')
+                }}
+              >
+                Entwurf speichern
+              </button>
+            )}
             <button
-              className="icon hoverTool"
               type="submit"
-              title={live ? 'Entwurf speichern' : 'Versand simulieren'}
-              aria-label={live ? 'Entwurf speichern' : 'Versand simulieren'}
+              className="btn primary"
+              disabled={live && !smtp}
+              title={
+                live && !smtp
+                  ? 'STRATO-Postfach im Workspace verbinden'
+                  : undefined
+              }
             >
-              {live ? '✓' : <Send />}
+              <Send />
+              {live ? 'Senden' : 'Versand simulieren'}
             </button>
           </div>
         </>
+      )}
+      {dialog === 'discard' && (
+        <DiscardDraft
+          draft={d}
+          cancel={() => decide(undefined)}
+          done={() => {
+            close()
+            toast('Entwurf verworfen')
+          }}
+        />
+      )}
+      {dialog === 'send' && (
+        <SendMail
+          draft={d}
+          cancel={() => decide(undefined)}
+          done={(msg) => {
+            close()
+            toast(msg)
+          }}
+        />
       )}
     </form>
   )

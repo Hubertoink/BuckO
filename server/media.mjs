@@ -31,7 +31,7 @@ export function readText(html, plain = '') {
   }
   function line(n = 1) {
     const last = runs.at(-1)?.text
-    if (!last) return
+    if (!last || /(?:^|\n)• $/.test(last)) return
     const len = last.match(/\n+$/)?.[0].length || 0
     if (len < n) push('\n'.repeat(n - len))
   }

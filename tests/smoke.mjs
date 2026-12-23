@@ -91,6 +91,7 @@ try {
   await p.locator('.row').first().click()
   assert.match(await p.locator('.writeBody').innerText(), /Blue Hours/)
   await click('Versand simulieren')
+  await click('Simulieren')
   await p.locator('.dialog').waitFor({ state: 'detached' })
   assert.ok((await db()).drafts[0].sent)
   await p.keyboard.press('Control+k')

@@ -364,6 +364,23 @@ export async function readInbox(
   sent,
   repair,
 ) {
+  const client = await mailboxClient(config)
+  try {
+    await client.connect()
+    if (sent) {
+      try {
+        await sent(client)
+      } catch {
+        await sent(null)
+      }
+    }
+    await scanInbox(client, cursor, decode, accept, checkpoint)
+    if (repair) await repair(client)
+  } finally {
+    client.close()
+  }
+}
+export async function mailboxClient(config) {
   const { host, user, password } = config
   if (!/^[a-z0-9.-]+$/i.test(host) || !host.includes('.') || !user || !password)
     throw Error('IMAP')
@@ -382,18 +399,5 @@ export async function readInbox(
     socketTimeout: 45000,
   })
   client.on('error', () => {})
-  try {
-    await client.connect()
-    if (sent) {
-      try {
-        await sent(client)
-      } catch {
-        await sent(null)
-      }
-    }
-    await scanInbox(client, cursor, decode, accept, checkpoint)
-    if (repair) await repair(client)
-  } finally {
-    client.close()
-  }
+  return client
 }

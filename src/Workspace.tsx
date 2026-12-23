@@ -43,6 +43,7 @@ type Config = {
   ][]
   model: string
   models: string[]
+  smtpHost?: string
   sentStatus?: string
   scan?: { remaining: number; total: number }
   configured: boolean
@@ -164,9 +165,9 @@ async function save() {
   }
 }
 export async function flushWorkspace() {
-  if (dirty && !writing) await save()
   for (let i = 0; writing && i < 120; i++)
     await new Promise((r) => setTimeout(r, 50))
+  if (dirty && !writing) await save()
   if (writing || dirty || conflict) throw Error('Sync')
 }
 if (live) {
@@ -409,6 +410,7 @@ function Memory({ value, set }: { value: string; set: (s: string) => void }) {
 }
 export function Preferences({ children }: { children: ReactNode }) {
   const [page, go] = useState(0)
+  const [smtpStatus, setSMTP] = useState('')
   const sections = [
     ['Profil', UserRound],
     ['E-Mail · IMAP', Mail],
@@ -500,6 +502,7 @@ export function Preferences({ children }: { children: ReactNode }) {
         mail: pass ? { host, user, password: pass } : null,
       })
       applyConfig(next)
+      setSMTP('')
       rememberRules(next.promptRules || [])
       editPrompts(next.promptRules || [])
       saved(next.memory || '')
@@ -578,7 +581,7 @@ export function Preferences({ children }: { children: ReactNode }) {
             <section>
               <h3>Posteingang · IMAP</h3>
               <p>
-                Nur lesend über TLS auf Port 993. Bucko lädt den Posteingang und
+                Abruf über TLS auf Port 993. Bucko lädt den Posteingang und
                 gesendete Nachrichten mit Anhängen. Neue Mails werden alle fünf
                 Minuten abgerufen.
                 {c.scan?.total != null && (
@@ -663,6 +666,54 @@ export function Preferences({ children }: { children: ReactNode }) {
                 </p>
               )}
               {!c.mail && <p>Noch kein Postfach verbunden.</p>}
+              {c.mail && (
+                <div className="outgoingSettings">
+                  <h3>Postausgang · SMTP</h3>
+                  {c.smtpHost ? (
+                    <>
+                      <p>
+                        {c.smtpHost} · TLS · 465
+                        <br />
+                        {c.user}
+                      </p>
+                      <p>
+                        Versand mit dem gespeicherten Postfachzugang, nur nach
+                        deiner Bestätigung. Bucko legt eine Kopie in „Gesendet“
+                        ab.
+                      </p>
+                      <button
+                        className="btn"
+                        disabled={smtpStatus === 'Prüfe Zugang …'}
+                        onClick={async () => {
+                          setSMTP('Prüfe Zugang …')
+                          try {
+                            const r = await api('outgoing', {
+                              action: 'verify',
+                            })
+                            setSMTP(
+                              r.ok
+                                ? 'SMTP-Anmeldung erfolgreich.'
+                                : r.auth
+                                  ? 'Anmeldung fehlgeschlagen. Prüfe dein App-Passwort.'
+                                  : 'SMTP nicht erreichbar.',
+                            )
+                          } catch {
+                            setSMTP('Prüfung fehlgeschlagen.')
+                          }
+                        }}
+                      >
+                        Versandzugang prüfen
+                      </button>
+                      <p role="status">{smtpStatus}</p>
+                    </>
+                  ) : (
+                    <p>
+                      Der Versand ist derzeit für STRATO-Postfächer mit
+                      imap.strato.de verfügbar.
+                    </p>
+                  )}
+                </div>
+              )}
             </section>
           </div>
         )}

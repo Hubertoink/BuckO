@@ -9,6 +9,7 @@ import {
   type FolderEdit,
   type RowActions,
 } from './Folders'
+import { DiscardDraft } from './MailDecision'
 import { BandCheck } from './BandCheck'
 import { BandContact, BandName } from './BandContact'
 import { Research } from './Research'
@@ -518,6 +519,7 @@ function Letter({ b, a, match }: { b: Band; a: Actions; match?: number }) {
 }
 
 export function Inbox({
+  inboxPage,
   incoming,
   review,
   count,
@@ -530,6 +532,7 @@ export function Inbox({
   open,
   back,
 }: {
+  inboxPage: React.RefObject<{ version: number; rows: Entry[] } | null>
   context: (id?: number) => void
   incoming: (id: number) => void
   review: (e?: Entry) => void
@@ -562,10 +565,16 @@ export function Inbox({
       y: e.clientY || box.top + 25,
     })
   }
-  const [rows, setRows] = useState<Entry[]>([]),
+  const [initialPage] = useState(() =>
+    folder === 0 && count && inboxPage.current?.version === config?.version
+      ? inboxPage.current?.rows
+      : undefined,
+  )
+  const [ready, setReady] = useState(!live || !count || !!initialPage)
+  const [rows, setRows] = useState<Entry[]>(initialPage ?? []),
     [loadError, fail] = useState(false),
     [limit, more] = useState(100),
-    [hasMore, setMore] = useState(false),
+    [hasMore, setMore] = useState(initialPage?.length === 100 && count > 100),
     [category, choose] = useState(''),
     [period, range] = useState('')
   const [query, search] = useState<string | null>(null)
@@ -612,6 +621,7 @@ export function Inbox({
       setMatches(undefined)
       setMore(false)
       setRows([])
+      setReady(true)
       return
     }
     let current = true
@@ -648,6 +658,21 @@ export function Inbox({
           : []
       if (current) {
         setMatches(term ? { term, folder, hits: new Map(found) } : undefined)
+        if (
+          !folder &&
+          !term &&
+          !category &&
+          !period &&
+          !tab &&
+          !reverse &&
+          config
+        ) {
+          inboxPage.current = {
+            version: config.version,
+            rows: data.slice(0, 100),
+          }
+        }
+        setReady(true)
         setRows([...data, ...extra])
         setMore(page.length === 100 && data.length < count)
         fail(false)
@@ -776,6 +801,7 @@ export function Inbox({
     }
   }
   const [choosing, pickTrash] = useState<Thread>()
+  const [discard, askDiscard] = useState<Draft>()
   function rowAction(id?: number, t?: Thread) {
     if (!id) return null
     const title = trashFolder
@@ -820,7 +846,9 @@ export function Inbox({
         ...b.bandTags,
         ...b.mailTags,
       ))
-  const candidates = [...artists, ...queued].filter(
+  const loadingInbox =
+    live && !folder && !loadError && (!ready || !catalog.loaded)
+  const candidates = (loadingInbox ? [] : [...artists, ...queued]).filter(
     (x) =>
       (threadOf(x)?.folder ?? x.folder) === folder &&
       matchesSearch(threadOf(x), 'row' in x ? undefined : x) &&
@@ -1039,6 +1067,16 @@ export function Inbox({
         (open && (sentFolder ? sent.length : selected) ? 'reading' : '')
       }
     >
+      {discard && (
+        <DiscardDraft
+          draft={discard}
+          cancel={() => askDiscard(undefined)}
+          done={() => {
+            askDiscard(undefined)
+            a.toast('Entwurf verworfen')
+          }}
+        />
+      )}
       <Dialog
         className="dialog"
         open={!!choosing}
@@ -1277,7 +1315,7 @@ export function Inbox({
         )}
         <div
           className="rows"
-          aria-busy={searching}
+          aria-busy={searching || loadingInbox}
           ref={rowsRef}
           onScroll={(e) => {
             const el = e.currentTarget
@@ -1363,14 +1401,27 @@ export function Inbox({
               ))
             : mail
               ? letters.map((d) => (
-                  <button className="row" key={d.id} onClick={() => edit(d)}>
-                    <Mail />
-                    <div className="summary">
-                      <strong>{d.to || 'Kein Empfänger'}</strong>
-                      <p>{d.subject || 'Ohne Betreff'}</p>
-                      <small>{d.body.slice(0, 35)}</small>
-                    </div>
-                  </button>
+                  <div className="mailRow draftRow" key={d.id}>
+                    <button className="row" onClick={() => edit(d)}>
+                      <Mail />
+                      <div className="summary">
+                        <strong>{d.to || 'Kein Empfänger'}</strong>
+                        <p>{d.subject || 'Ohne Betreff'}</p>
+                        <small>{d.body.slice(0, 35)}</small>
+                      </div>
+                    </button>
+                    {!d.sent && (
+                      <button
+                        className="icon trashRow"
+                        type="button"
+                        aria-label="Entwurf verwerfen"
+                        title="Entwurf verwerfen"
+                        onClick={() => askDiscard(d)}
+                      >
+                        <Trash2 />
+                      </button>
+                    )}
+                  </div>
                 ))
               : items.map((x) => {
                   const t = threadOf(x),
@@ -1479,11 +1530,13 @@ export function Inbox({
           {!loadError &&
             !(sentFolder ? sent : mail ? letters : items).length && (
               <div className="empty">
-                {searching
-                  ? 'Suche …'
-                  : term
-                    ? 'Keine Treffer in diesem Ordner'
-                    : 'Keine Nachrichten'}
+                {loadingInbox
+                  ? 'Posteingang wird geladen …'
+                  : searching
+                    ? 'Suche …'
+                    : term
+                      ? 'Keine Treffer in diesem Ordner'
+                      : 'Keine Nachrichten'}
               </div>
             )}
         </div>
@@ -1524,7 +1577,7 @@ export function Inbox({
         </main>
       ) : mail || !selected ? (
         <div className="empty wide">
-          {term ? (
+          {loadingInbox ? null : term ? (
             searching ? (
               'Suche …'
             ) : (

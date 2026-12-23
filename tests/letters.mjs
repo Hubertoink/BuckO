@@ -977,6 +977,20 @@ try {
   await shot('composeOption')
   const editor = p.locator('.writeBody')
   const picker = p.locator('.bandInsert')
+  await editor.fill('Liebe Band')
+  await editor.press('End')
+  await editor.pressSequentially(' ')
+  await click('Kontext einfügen')
+  await p
+    .getByPlaceholder('Bands, E-Mails und Termine durchsuchen')
+    .fill('nova')
+  await p
+    .locator('.inserts > button')
+    .filter({ hasText: 'sam@example.org' })
+    .first()
+    .click()
+  assert.match(await editor.innerText(), /Liebe Band\s+sam@example.org/)
+  await editor.locator('a[href="mailto:sam@example.org"]').waitFor()
   await editor.fill('Kontakt und mehr')
   await editor.press('Home')
   for (let n = 0; n < 8; n++) await editor.press('ArrowRight')
@@ -990,6 +1004,7 @@ try {
     (await editor.innerText()).replaceAll('\u00a0', ' '),
     'Kontakt sam@example.org und mehr',
   )
+  await editor.locator('a[href="mailto:sam@example.org"]').waitFor()
   await editor.press('End')
   await editor.pressSequentially(' /nova')
   await picker.getByRole('option').first().click()
@@ -1006,6 +1021,7 @@ try {
     await editor.innerText(),
     /Nova\s+sam@example.org[\s\S]+youtube\.com/,
   )
+  await editor.locator('a[href*="youtube.com"]').first().waitFor()
   await editor.pressSequentially(' https://example.org/')
   assert.equal(await picker.count(), 0)
   await editor.pressSequentially(' /nova')

@@ -93,6 +93,7 @@ export type Thread = {
 }
 export type CustomFolder = { id: number; name: string; parent: number }
 type Catalogue = {
+  loaded?: boolean
   folders: CustomFolder[]
   rules: Record<string, number>
   trash: Thread[]
@@ -161,7 +162,7 @@ export async function loadLetters() {
   const inbox = new Map<number, Thread>()
   for (const thread of data.threads)
     for (const m of thread.messages) if (m.inbound) inbox.set(m.inbound, thread)
-  useLetters.setState({ ...data, inbox, trash, deleted })
+  useLetters.setState({ ...data, inbox, trash, deleted, loaded: true })
 }
 export function useLibrary() {
   const edition = useServer((s) => s.config?.edition)
@@ -797,6 +798,11 @@ export function statusOf(thread?: Thread) {
   return v && v !== 'open' ? verdicts[v] : undefined
 }
 function MailText({ runs, full }: { runs: Run[]; full: boolean }) {
+  // Earlier imports can have a block break between a bullet and its text.
+  runs = runs.map((r) => ({
+    ...r,
+    text: r.text.replace(/(^|\n)([ \t]*[•·▪●])[ \t]*\r?\n\s*/g, '$1$2\u00a0'),
+  }))
   const text = runs.map((r) => r.text).join('')
   const boundary = text.search(
     /(?:^|\n)[ \t]*(?:On [^\n]{1,420} wrote\s*:|Am [^\n]{1,420} schrieb[^\n]{0,150}:|(?:Von|From):[^\n]*\n\s*(?:Gesendet|Sent):|_{6,}|-{3,}\s*(?:Original|Weitergeleitet|Forwarded)|>)/i,

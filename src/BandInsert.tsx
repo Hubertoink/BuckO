@@ -49,7 +49,7 @@ function commandAtCaret(editor: HTMLElement): Command | undefined {
   return { range, term: match[1] }
 }
 
-function fields(
+export function bandFields(
   b: Band,
   artists: Band[],
   catalog: ReturnType<typeof useLetters.getState>,
@@ -119,7 +119,7 @@ export function useBandInsert(
   }
   const items: Item[] = []
   if (command) {
-    if (band && !band.deleted) items.push(...fields(band, artists, catalog))
+    if (band && !band.deleted) items.push(...bandFields(band, artists, catalog))
     else {
       const term = clean(command.term)
       for (const b of artists) {

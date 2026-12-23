@@ -1,3 +1,4 @@
+import { outgoing, smtpHost } from './outgoing.mjs'
 import { findMail, folderHits } from './mail-search.mjs'
 import { workspaceChat, inspectBand } from './workspace-chat.mjs'
 import { coverQueue } from './web-covers.mjs'
@@ -152,6 +153,7 @@ async function publicConfig(knownVersion) {
       ? { total: c.cursor.total, remaining: c.cursor.remaining }
       : null,
     mail: !!c.mail,
+    smtpHost: smtpHost(c.mail),
     host: c.mail?.host || '',
     user: c.mail?.user || '',
     autoAI: !!c.autoAI,
@@ -406,6 +408,7 @@ const letters = library({
   runInteractive,
   check,
 })
+const dispatch = outgoing({ query, letters, check })
 const photos = coverQueue({ db, letters, check })
 const research = artistResearch({
   onResearch: () => void photos.refresh(),
@@ -854,6 +857,8 @@ const app = createServer(async (req, res) => {
       else if (settings.autoAI) void letters.processThreads()
       return reply(200, await publicConfig())
     }
+    if (path === '/api/outgoing' && !get)
+      return reply(200, await dispatch(await config(), body))
     if (path === '/api/sync' && !get) {
       void sync()
       return reply(202, {})
