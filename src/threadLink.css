@@ -1,0 +1,97 @@
+.connectForm .lookup {
+  width: 100%;
+  margin: 16px 0 10px;
+}
+.connectForm .lookup input {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.connectSource {
+  border-left: 2px solid var(--accent);
+  padding: 3px 12px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.connectChoices {
+  max-height: min(34vh, 330px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #111114;
+}
+.connectChoices button,
+.linkedPair {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  padding: 12px;
+  gap: 12px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.connectChoices button span {
+  flex: 1;
+  min-width: 0;
+}
+.connectChoices button:is(:hover, [aria-pressed='true']) {
+  background: #baa3ff13;
+}
+.connectChoices button[aria-pressed='true'] {
+  box-shadow: inset 2px 0 var(--accent);
+  color: var(--accent);
+}
+.connectChoices b,
+.connectForm small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.connectForm small,
+.connectChoices em {
+  font-size: 12px;
+  margin-top: 4px;
+  color: #bab7c4;
+  font-style: normal;
+}
+.connectChoices em {
+  display: block;
+  color: #86dcb6;
+}
+.connectForm p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #bdbac6;
+}
+.connectChoices p {
+  padding: 10px;
+}
+.connectForm [role='alert'] {
+  color: #ff9797;
+}
+.connectShortcut,
+.linkedPair button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.connectShortcut {
+  padding: 4px 0 10px;
+}
+.connectShortcut svg,
+.connectForm svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.linkedPair .grow {
+  min-width: 0;
+}
+.linkedPair {
+  padding: 12px 0;
+}

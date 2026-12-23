@@ -293,8 +293,9 @@ function candidates(b, artists, threads, job) {
     }
   let attached = false
   for (const t of threads) {
-    const linked =
-      t.id === b.sourceThread || t.group.some((m) => ids.has(m.inbound))
+    const linked = t.group.some(
+      (m) => m.id === b.sourceThread || ids.has(m.inbound),
+    )
     for (const m of t.group) {
       if (m.sent || rejected.has('mail:' + m.id)) continue
       const direct = b.email && m.email.toLowerCase() === b.email.toLowerCase()

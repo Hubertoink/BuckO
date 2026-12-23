@@ -4,6 +4,12 @@ Privater Booking-Workspace für kleine Konzertlocations. Die Anwendung verbindet
 
 [Web-App](https://buco.stato-okja.de/) · [Desktop-Downloads](https://github.com/Hubertoink/BuckO/releases) · [Serverbetrieb](server/README.md)
 
+## Getrennte Mailverläufe verbinden
+
+Hat eine Band unter verändertem Betreff weitergeschrieben, öffne per Rechtsklick auf die Mail **Mit Verlauf verbinden**. Die Auswahl zeigt zuerst Verläufe mit derselben Kontaktadresse. Du kannst nach Kontakt, Betreff oder Datum suchen. Wähle den passenden Verlauf und klicke auf **Verbinden**. Dieselbe Auswahl ist unter **Band im Verlauf prüfen** erreichbar. Der KI-Hinweis in diesem Dialog dient ausschließlich der Suche nach Bandangaben.
+
+Die Verbindung gilt nur in Bucko. Die Mails bleiben einzeln erhalten und erscheinen gemeinsam in der Suche, im Verlauf und im Kontext der KI. Die Einstellungen für die automatische Analyse gelten weiterhin. Die jüngste empfangene Nachricht bestimmt die Ablage. Über das Kettensymbol unter dem Betreff oder **Rechtsklick → Verbindungen verwalten → Trennen** lässt sich jede manuelle Verbindung lösen. Die Originalmails und die Kalendertermine bleiben dabei erhalten.
+
 ## Konzertmarketing
 
 Im Mailverlauf stehen unter dem Betreff die Anzahl und die Reihenfolge der Nachrichten. Bei vorhandenen Informationen öffnet das Kalender-Symbol die zugeordneten Termine mit Quellmail. Das Funkeln zeigt die Einschätzung und Belege aus dem Verlauf.

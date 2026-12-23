@@ -324,7 +324,7 @@ export function pendingHint(
   const band = calendarArtist(artists, events, h)
   return !events.some(
     (e) =>
-      e.sourceThread === t.id ||
+      t.messages.some((m) => m.id === e.sourceThread) ||
       e.sourceMail === h.source ||
       (e.date === h.date && band && artists[e.band]?.group === band.group),
   )

@@ -10,6 +10,7 @@ import {
   type RowActions,
 } from './Folders'
 import { DiscardDraft } from './MailDecision'
+import { ThreadLink } from './ThreadLink'
 import { BandCheck } from './BandCheck'
 import { BandContact, BandName } from './BandContact'
 import { Research } from './Research'
@@ -97,7 +98,7 @@ function MailDate({ thread: t }: { thread?: Thread }) {
   const artist = h && calendarArtist(artists, events, h)
   const slot = events.find(
     (e) =>
-      e.sourceThread === t.id ||
+      t.messages.some((m) => m.id === e.sourceThread) ||
       (e.sourceMail && t.messages.some((m) => m.id === e.sourceMail)) ||
       (h &&
         artist &&
@@ -618,6 +619,7 @@ export function Inbox({
   const config = useServer((s) => s.config)
   const [rulesOpen, editRules] = useState(false)
   const [folderEdit, editFolder] = useState<FolderEdit>()
+  const [joining, connect] = useState<Thread>()
   const [actions, menu] = useState<RowActions>()
   function contextMenu(
     e: React.MouseEvent,
@@ -1040,6 +1042,8 @@ export function Inbox({
     actions && contextThread && contextId
       ? {
           ...actions,
+          connect: () => connect(contextThread),
+          linked: !!contextThread.connections?.length,
           move: contextThread.owner
             ? (n) => void organize(contextThread, { folder: n }, a.toast)
             : undefined,
@@ -1303,6 +1307,13 @@ export function Inbox({
             </Icon>
           </div>
         )}
+        {joining && (
+          <ThreadLink
+            thread={joining}
+            close={() => connect(undefined)}
+            done={() => a.toast('Verläufe aktualisiert')}
+          />
+        )}
         {resolved && (
           <RowMenu
             actions={resolved}
@@ -1440,6 +1451,8 @@ export function Inbox({
                   onContextMenu={(e) =>
                     contextMenu(e, {
                       current: t.folder ?? folder,
+                      connect: trashFolder ? undefined : () => connect(t),
+                      linked: !!t.connections?.length,
                       open: () => {
                         incoming(0, t.id)
                       },

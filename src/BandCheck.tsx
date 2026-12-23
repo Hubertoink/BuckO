@@ -1,3 +1,4 @@
+import { ConnectionButton } from './ThreadLink'
 import { WindowClose } from './shared'
 import { useState } from 'react'
 import { Dialog } from '@mui/material'
@@ -118,6 +119,11 @@ function Check({ thread, close }: { thread: Thread; close: () => void }) {
       <div className="form checkForm">
         <h2>Band im Verlauf prüfen</h2>
         <p>{thread.messages.at(-1)?.subject}</p>
+        <p>
+          Die KI sucht hier nach Bandangaben. Gehört eine weitere Mail dazu,
+          kannst du die Verläufe direkt verbinden.
+        </p>
+        <ConnectionButton thread={thread} done={close} />
         <label>
           Hinweis (optional)
           <textarea

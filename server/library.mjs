@@ -1,5 +1,6 @@
 import {
   groupLetters,
+  connectGroups,
   repliesByIncoming,
   signature,
   judge,
@@ -272,44 +273,58 @@ export function library({ db, config, changed, runInteractive, check }) {
       fullHistory
         ? group
         : group.filter((m) => relevance({ received: m.stamp }, m).analyze)
-    const threads = groups.map((group) => {
-      const recent = eligible(group)
-      const sig = signature(recent, model)
-      const result =
-        replyAcceptance(group, verdicts.get(sig)) || verdicts.get(sig)
-      const verdict =
-        result?.status === 'both' && !result.profile
-          ? { ...result, profile: quotedProfile(group) }
-          : result
-      // A new incoming message should reopen a completed conversation.
-      const owner =
-        group.filter((m) => m.inbound && !m.sent).at(-1) ||
-        group.filter((m) => m.inbound).at(-1)
-      const tag =
-        owner?.manualTag ||
-        {
-          venue: 'confirmation',
-          external: 'confirmation',
-          both: 'confirmation',
-          cancelled: 'cancellation',
-        }[verdict?.status] ||
-        owner?.analysis?.type ||
-        'other'
-      const folder = owner?.manualFolder ?? rules[tag] ?? 0
-      return {
-        id: Math.min(...group.map((x) => x.id)),
-        group,
-        answers: repliesByIncoming(group),
-        dismissals: group.flatMap((m) => bySource.get(m.id) ?? []),
-        recent,
-        sig,
-        verdict,
-        tag,
-        folder,
-        owner: owner?.id,
-        manual: !!owner?.manualTag,
-      }
-    })
+    const { rows: links } = await query(
+      'select source,target from thread_links order by source,target',
+    )
+    const threads = connectGroups(groups, links).map(
+      ({ group, connections, latest }) => {
+        const recent = eligible(group)
+        const sig = signature(recent, model)
+        const direct =
+          replyAcceptance(group, verdicts.get(sig)) || verdicts.get(sig)
+        // While a combined history awaits analysis, keep the assessment of
+        // the most recent chain. Never carry it forward to a new reply.
+        const result =
+          direct ||
+          (connections.length
+            ? verdicts.get(signature(eligible(latest), model))
+            : undefined)
+        const verdict =
+          result?.status === 'both' && !result.profile
+            ? { ...result, profile: quotedProfile(group) }
+            : result
+        // A new incoming message should reopen a completed conversation.
+        const owner =
+          group.filter((m) => m.inbound && !m.sent).at(-1) ||
+          group.filter((m) => m.inbound).at(-1)
+        const tag =
+          owner?.manualTag ||
+          {
+            venue: 'confirmation',
+            external: 'confirmation',
+            both: 'confirmation',
+            cancelled: 'cancellation',
+          }[verdict?.status] ||
+          owner?.analysis?.type ||
+          'other'
+        const folder = owner?.manualFolder ?? rules[tag] ?? 0
+        return {
+          id: Math.min(...group.map((x) => x.id)),
+          group,
+          connections,
+          judged: !!direct,
+          answers: repliesByIncoming(group),
+          dismissals: group.flatMap((m) => bySource.get(m.id) ?? []),
+          recent,
+          sig,
+          verdict,
+          tag,
+          folder,
+          owner: owner?.id,
+          manual: !!owner?.manualTag,
+        }
+      },
+    )
     const result = {
       threads,
       trash,
@@ -326,9 +341,9 @@ export function library({ db, config, changed, runInteractive, check }) {
       const c = await config()
       if (!c.key || !c.autoAI) return
       const { threads } = await catalogue()
-      for (const { recent, sig, verdict, dismissals } of threads) {
+      for (const { recent, sig, judged, dismissals } of threads) {
         if (
-          verdict ||
+          judged ||
           !recent.some((m) => m.sent) ||
           !recent.some((m) => !m.sent)
         )
@@ -474,6 +489,48 @@ export function library({ db, config, changed, runInteractive, check }) {
     }
   }
   async function route(path, get, body, res, reply) {
+    if (!get && path === '/api/letters/connect') {
+      const { source, target, disconnect } = body
+      check(
+        Number.isSafeInteger(source) &&
+          Number.isSafeInteger(target) &&
+          source < target &&
+          typeof disconnect === 'boolean',
+      )
+      const { threads } = await catalogue()
+      if (disconnect) {
+        check(
+          threads.some((t) =>
+            t.connections.some(
+              (e) => e.source === source && e.target === target,
+            ),
+          ),
+          409,
+        )
+        await query('delete from thread_links where source=$1 and target=$2', [
+          source,
+          target,
+        ])
+      } else {
+        const current = (id) =>
+          threads.find((t) => t.id === id)?.group.map((m) => m.id)
+        check(
+          Array.isArray(body.left) &&
+            Array.isArray(body.right) &&
+            JSON.stringify(current(source)) === JSON.stringify(body.left) &&
+            JSON.stringify(current(target)) === JSON.stringify(body.right),
+          409,
+        )
+        const { rowCount } = await query(
+          'insert into thread_links(source,target) select $1::int,$2::int where (select count(*) from letters where id in ($1,$2) and trash_origin is null)=2 on conflict do nothing',
+          [source, target],
+        )
+        check(rowCount === 1, 409)
+      }
+      invalidate()
+      void processThreads()
+      return reply(200, { ok: true })
+    }
     if (!get && path === '/api/letters/proposal') {
       const { id, source, date, restore, reason = '' } = body
       check(
@@ -607,6 +664,7 @@ export function library({ db, config, changed, runInteractive, check }) {
         threads: [...threads, ...trash].map(
           ({
             id,
+            connections,
             verdict,
             group,
             trashed,
@@ -617,6 +675,7 @@ export function library({ db, config, changed, runInteractive, check }) {
             answers,
             dismissals,
           }) => ({
+            connections,
             dismissals,
             tag,
             folder,

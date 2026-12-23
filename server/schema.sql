@@ -95,3 +95,10 @@ CREATE TABLE IF NOT EXISTS mail_dispatch (
 -- One shared set of publication links per concert night, independent of slot edits.
 CREATE TABLE IF NOT EXISTS marketing (day date PRIMARY KEY, links jsonb NOT NULL DEFAULT '{}');
 ALTER TABLE bucko_settings ADD COLUMN IF NOT EXISTS marketing_scan jsonb;
+
+-- Removing a connection never deletes mail.
+CREATE TABLE IF NOT EXISTS thread_links (
+  source integer NOT NULL REFERENCES letters(id) ON DELETE CASCADE,
+  target integer NOT NULL REFERENCES letters(id) ON DELETE CASCADE,
+  PRIMARY KEY(source,target), CHECK(source < target)
+);

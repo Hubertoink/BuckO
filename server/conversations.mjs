@@ -67,6 +67,33 @@ export function groupLetters(messages) {
   }
   return [...groups.values()]
 }
+// Apply explicit connections only after header-based grouping, so new replies
+// still attach to their original conversation even after an undo.
+export function connectGroups(groups, links) {
+  const byId = new Map()
+  const components = new Set()
+  for (const group of groups) {
+    const part = { group, connections: [], latest: group }
+    components.add(part)
+    for (const m of group) byId.set(m.id, part)
+  }
+  for (const edge of links) {
+    const a = byId.get(edge.source),
+      b = byId.get(edge.target)
+    if (!a || !b) continue
+    if (a !== b) {
+      for (const m of b.group) byId.set(m.id, a)
+      a.group = [...a.group, ...b.group].sort(
+        (x, y) => x.stamp.localeCompare(y.stamp) || x.id - y.id,
+      )
+      if (a.group.at(-1) === b.group.at(-1)) a.latest = b.latest
+      a.connections.push(...b.connections)
+      components.delete(b)
+    }
+    a.connections.push(edge)
+  }
+  return [...components]
+}
 // groupLetters supplies chronological order. A sent message can answer only
 // the most recent incoming message from each actual recipient in this thread.
 export function repliesByIncoming(group) {

@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { ConnectionButton } from './ThreadLink'
 import { create } from 'zustand'
 import { Dialog, Popover } from '@mui/material'
 import {
@@ -85,6 +86,7 @@ type Letter = {
 }
 type Evidence = { id: number; quote: string }
 export type Thread = {
+  connections?: { source: number; target: number }[]
   folder?: number
   owner?: number
   manual?: boolean
@@ -292,7 +294,7 @@ function bandLetters(b: Band, artists: Band[], catalogue: Catalogue) {
     if (id && catalogue.inbox.has(id)) threads.add(catalogue.inbox.get(id)!)
   for (const t of catalogue.threads)
     if (
-      t.id === b.sourceThread ||
+      t.messages.some((m) => m.id === b.sourceThread) ||
       t.messages.some(
         (m) =>
           !m.sent &&
@@ -1324,6 +1326,9 @@ export function Conversation({
                   ? 'Nachrichten · Neueste zuerst'
                   : 'Nachrichten · Quelle zuerst'}
           </div>
+          {normal && !!thread.connections?.length && (
+            <ConnectionButton compact thread={thread} />
+          )}
           {normal && records.length > 0 && (
             <ThreadInfo label="Kalendereinträge" icon={<CalendarCheck />}>
               {records.map((e) => (

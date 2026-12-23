@@ -11,6 +11,7 @@ import {
   Pencil,
   Trash2,
   FolderInput,
+  Link2,
   Mail,
   MailOpen,
   Star,
@@ -350,6 +351,8 @@ export type RowActions = {
   star?: boolean
   read?: () => void
   mark?: () => void
+  connect?: () => void
+  linked?: boolean
   move?: (id: number) => void
   remove?: () => void
   restore?: () => void
@@ -439,6 +442,12 @@ export function RowMenu({
               <MenuItem key="mark" onClick={() => run(a.mark!)}>
                 <Star />
                 {a.star ? 'Markierung entfernen' : 'Markieren'}
+              </MenuItem>
+            ),
+            a.connect && (
+              <MenuItem key="connect" onClick={() => run(a.connect!)}>
+                <Link2 />
+                {a.linked ? 'Verbindungen verwalten' : 'Mit Verlauf verbinden'}
               </MenuItem>
             ),
             a.move && (

@@ -44,6 +44,7 @@ function artistIndex(artists) {
       'mail:' + m.id,
       'in:' + m.inbound,
       'thread:' + thread,
+      'thread:' + m.id,
     ].flatMap((key) => [...(aliases.get(key) ?? [])])
   }
 }
