@@ -719,3 +719,14 @@ nav button:after,
   color: #f3cb93;
   font-size: 12px;
 }
+
+.revealingText::after {
+  content: '';
+  display: inline-block;
+  vertical-align: baseline;
+  height: 0.64em;
+  width: 0.64em;
+  margin-left: 0.25em;
+  border-radius: 50%;
+  background: var(--veil), var(--accent);
+}

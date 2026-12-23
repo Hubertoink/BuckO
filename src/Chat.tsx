@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   ArrowUp,
+  ChevronsRight,
   Copy,
   Check,
   Minus,
@@ -14,7 +22,55 @@ import { useLetters, SourceMail } from './Correspondence'
 import { useServer, api } from './Workspace'
 import { live } from './mode'
 
-function DraftText({ text }: { text: string }) {
+// Only animate the verified result. An unverified model answer may be
+// replaced entirely during evidence checks on the server.
+function RevealingText({ text, finish }: { text: string; finish: () => void }) {
+  const [shown, show] = useState('')
+  const node = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const glyphs =
+      typeof Intl.Segmenter === 'function'
+        ? Array.from(
+            new Intl.Segmenter('de').segment(text),
+            (part) => part.segment,
+          )
+        : Array.from(text)
+    const duration = Math.min(4400, Math.max(350, glyphs.length * 13))
+    let frame = 0,
+      count = 0,
+      visible = ''
+    const start = performance.now()
+    const step = (now: number) => {
+      const next = Math.max(
+        1,
+        Math.ceil(((now - start) * glyphs.length) / duration),
+      )
+      if (next >= glyphs.length) {
+        finish()
+        return
+      }
+      if (next > count) {
+        visible += glyphs.slice(count, next).join('')
+        count = next
+        show(visible)
+      }
+      frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [text, finish])
+  useLayoutEffect(() => {
+    const list = node.current?.closest('.chatList')
+    if (list && list.scrollHeight - list.clientHeight - list.scrollTop < 50)
+      list.scrollTop = list.scrollHeight
+  }, [shown])
+  return (
+    <span aria-hidden="true" ref={node} className="revealingText">
+      {shown}
+    </span>
+  )
+}
+function DraftText({ text, children }: { text: string; children: ReactNode }) {
   const [status, setStatus] = useState<'ready' | 'copied' | 'failed'>('ready')
   return (
     <div className="draftText">
@@ -39,7 +95,7 @@ function DraftText({ text }: { text: string }) {
           </span>
         </button>
       </div>
-      <p>{text}</p>
+      <p>{children}</p>
       {status === 'failed' && (
         <small role="alert">
           Bitte den Text markieren und manuell kopieren.
@@ -122,6 +178,9 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
   const [inputs, edit] = useState<Record<number, string>>({})
   const [pending, busy] = useState<{ id: number; text: string } | null>(null)
   const [error, fail] = useState<number | null>(null)
+  const [revealing, reveal] = useState<Answer>()
+  const finish = useCallback(() => reveal(undefined), [])
+  useEffect(finish, [id, hidden, open, finish])
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [position, move] = useState<{ left: number; top: number }>()
@@ -150,6 +209,7 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
   if ((!online && !demo) || hidden) return null
   async function send(question: string) {
     if (!question.trim() || pending) return
+    reveal(undefined)
     busy({ id, text: question })
     fail(null)
     edit((prev) => ({ ...prev, [id]: '' }))
@@ -161,6 +221,12 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
             history: turns.slice(-3),
           })
         : await ask(question, b, turns)
+      if (
+        list.current?.dataset.scope === String(id) &&
+        answer.text.length > 1 &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      )
+        reveal(answer)
       set((prev) => ({ ...prev, [id]: [...turns, { question, answer }] }))
     } catch {
       fail(id)
@@ -238,11 +304,24 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
               {processing ? progress : 'Bucko ' + (online ? 'KI' : 'Demo')}
             </strong>
             <span className="grow" />
+            {revealing && (
+              <button
+                className="icon"
+                title="Antwort sofort anzeigen"
+                aria-label="Antwort sofort anzeigen"
+                onClick={finish}
+              >
+                <ChevronsRight />
+              </button>
+            )}
             <button
               className="icon"
               title="Verlauf leeren"
               disabled={!!pending || !turns.length}
-              onClick={() => set({ ...chats, [id]: [] })}
+              onClick={() => {
+                reveal(undefined)
+                set({ ...chats, [id]: [] })
+              }}
             >
               <Trash2 />
             </button>
@@ -274,7 +353,12 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
               {b ? b.name + ' · ' + b.subject : 'Konzertkalender'}
             </div>
           )}
-          <div className="chatList" ref={list} aria-live="polite">
+          <div
+            className="chatList"
+            data-scope={id}
+            ref={list}
+            aria-live="polite"
+          >
             {!turns.length && !pending && (
               <>
                 <h3>
@@ -325,45 +409,54 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                 </p>
               </>
             )}
-            {turns.map(({ question, answer }, i) => (
-              <div key={i}>
-                <p className="bubble">{question}</p>
-                {answer.draft ? (
-                  <DraftText text={answer.text} />
-                ) : (
-                  <p>{answer.text}</p>
-                )}
-                {live && <EvidenceList answer={answer} />}
-                {b &&
-                  answer.genres.map((genre) => (
-                    <div key={genre} className="resultTag">
-                      <strong>{genre}</strong>
-                      {(['bandTags', 'mailTags'] as const).map((key) => (
-                        <button
-                          key={key}
-                          disabled={b[key].some(
-                            (t) => t.toLowerCase() === genre.toLowerCase(),
-                          )}
-                          onClick={() =>
-                            patch(
-                              b.id,
-                              { [key]: [...b[key], genre] },
-                              genre +
-                                ' · ' +
-                                (key === 'mailTags' ? 'E-Mail' : 'Band') +
-                                ' · ' +
-                                (online ? 'KI-Vorschlag' : 'Textregel'),
-                            )
-                          }
-                        >
-                          <Plus />
-                          {key === 'mailTags' ? 'Mail' : 'Band'}
-                        </button>
-                      ))}
-                    </div>
-                  ))}
-              </div>
-            ))}
+            {turns.map(({ question, answer }, i) => {
+              const typing = answer === revealing
+              const content = typing ? (
+                <RevealingText text={answer.text} finish={finish} />
+              ) : (
+                answer.text
+              )
+              return (
+                <div key={i}>
+                  <p className="bubble">{question}</p>
+                  {answer.draft ? (
+                    <DraftText text={answer.text}>{content}</DraftText>
+                  ) : (
+                    <p>{content}</p>
+                  )}
+                  {live && !typing && <EvidenceList answer={answer} />}
+                  {!typing &&
+                    b &&
+                    answer.genres.map((genre) => (
+                      <div key={genre} className="resultTag">
+                        <strong>{genre}</strong>
+                        {(['bandTags', 'mailTags'] as const).map((key) => (
+                          <button
+                            key={key}
+                            disabled={b[key].some(
+                              (t) => t.toLowerCase() === genre.toLowerCase(),
+                            )}
+                            onClick={() =>
+                              patch(
+                                b.id,
+                                { [key]: [...b[key], genre] },
+                                genre +
+                                  ' · ' +
+                                  (key === 'mailTags' ? 'E-Mail' : 'Band') +
+                                  ' · ' +
+                                  (online ? 'KI-Vorschlag' : 'Textregel'),
+                              )
+                            }
+                          >
+                            <Plus />
+                            {key === 'mailTags' ? 'Mail' : 'Band'}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                </div>
+              )
+            })}
             {pending?.id === id && (
               <>
                 <p className="bubble">{pending.text}</p>

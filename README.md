@@ -86,6 +86,8 @@ Ein Rechtsklick auf eine eingegangene Mail öffnet die Aktionen für diese Zeile
 
 ### Workspace-Chat
 
+Neue Antworten erscheinen nach der Quellenprüfung schrittweise. Mit dem Doppelpfeil oben im Chat zeigst du sofort den ganzen Text an. **Kopieren** übernimmt immer den vollständigen Vorschlag. Bei reduzierter Bewegung entfällt die Animation.
+
 Auf ausdrückliche Bitte formuliert Bucko im Chat einen E-Mail-Vorschlag. Über **Kopieren** übernimmst du den Text in die Zwischenablage. Es wird keine Nachricht versendet und kein Entwurf im Postfach angelegt. Prüfe den Text und alle Angaben vor dem Einfügen.
 
 Beispiel für eine Frage im geöffneten Verlauf
