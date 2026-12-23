@@ -131,7 +131,7 @@ export async function refresh() {
     if (dirty || writing || rev !== before) return
     if (result.state) {
       applying = true
-      useDB.setState(result.state)
+      useDB.setState({ mailDesign: undefined, ...result.state })
       applying = false
       rev = result.revision
       researchEdition = result.researchEdition || 0
@@ -153,10 +153,10 @@ async function save() {
   writing = true
   dirty = false
   try {
-    const { artists, events, drafts } = useDB.getState()
+    const { artists, events, drafts, mailDesign } = useDB.getState()
     const r = await api('workspace', {
       revision: rev,
-      state: { artists, events, drafts },
+      state: { artists, events, drafts, mailDesign },
     })
     rev = r.revision
     useServer.setState({ error: '' })

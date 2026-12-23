@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { ask, type Turn, type Answer, useAI } from './assistant'
 import { useDB } from './data'
+import { ChatDesign, type Compose } from './DesignTools'
 import { useLetters, SourceMail } from './Correspondence'
 import { useServer, api, refresh } from './Workspace'
 import { LinkSuggestions } from './Marketing'
@@ -159,7 +160,15 @@ function EvidenceList({ answer }: { answer: Answer }) {
     </>
   )
 }
-export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
+export function Chat({
+  band,
+  hidden,
+  compose,
+}: {
+  band?: number
+  hidden: boolean
+  compose: Compose
+}) {
   const active = useServer(
     (s) => !!(s.activity?.current || s.activity?.interactive),
   )
@@ -403,7 +412,7 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                 <p className="privacy">
                   {online
                     ? live
-                      ? 'Die KI durchsucht Mails, Bands und Kalender. Auf Wunsch formuliert sie einen Vorschlag zum Kopieren. Frage, kurzer Chatverlauf, Booking-Wissen, Regeln und passende Auszüge gehen an OpenAI. Es können API-Kosten entstehen.'
+                      ? 'Die KI durchsucht Mails, Bands und Kalender. Du kannst Textvorschläge kopieren oder als bearbeitbaren Entwurf öffnen. Frage, kurzer Chatverlauf, Booking-Wissen, Regeln und passende Auszüge gehen an OpenAI. Es können API-Kosten entstehen.'
                       : 'Beim Senden gehen deine Frage, der Chatverlauf und ' +
                         (b
                           ? 'die angezeigte Mail mit Booking-Daten'
@@ -427,6 +436,13 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                     <DraftText text={answer.text}>{content}</DraftText>
                   ) : (
                     <p>{content}</p>
+                  )}
+                  {answer.draft && !typing && (
+                    <ChatDesign
+                      question={question}
+                      text={answer.text}
+                      compose={compose}
+                    />
                   )}
                   {live && !typing && answer.suggestionDate && (
                     <LinkSuggestions date={answer.suggestionDate} />

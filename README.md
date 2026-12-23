@@ -16,6 +16,16 @@ Hat eine Band unter verändertem Betreff weitergeschrieben, öffne per Rechtskli
 
 Die Verbindung gilt nur in Bucko. Die Mails bleiben einzeln erhalten und erscheinen gemeinsam in der Suche, im Verlauf und im Kontext der KI. Die Einstellungen für die automatische Analyse gelten weiterhin. Die jüngste empfangene Nachricht bestimmt die Ablage. Über das Kettensymbol unter dem Betreff oder **Rechtsklick → Verbindungen verwalten → Trennen** lässt sich jede manuelle Verbindung lösen. Die Originalmails und die Kalendertermine bleiben dabei erhalten.
 
+## Mail-Design
+
+**Mail-Design** in der oberen Navigation verwaltet Vorlagen und Signaturen. Alle Änderungen werden automatisch gespeichert. Für neue Nachrichten und Antworten kannst du jeweils eine andere Standardsignatur auswählen. Beide sind anfangs ausgeschaltet. Bearbeite die Beispieltexte vor der Verwendung.
+
+- Lege Bausteine für Text, Überschriften, Farbflächen, Bilder, Logo, Buttons, Trennlinien, Social Links, Bandkontakte, Marketinglinks und Konzertkarten an. Die Pfeile ändern die Reihenfolge. Die Vorschau simuliert helle und dunkle Ansichten auf Desktop und Smartphone. Die tatsächliche Darstellung hängt vom Mailprogramm ab.
+- Wähle eine Band und gegebenenfalls den Auftritt für die Vorschau. Die Konzertkarte enthält bestätigte weitere Bands des Abends. Marketinglinks kommen aus den gespeicherten Veröffentlichungen. Terminvorschläge stammen aus kommenden Anfragen und Optionen der Band ohne bestätigte Belegung desselben Slots. Prüfe die Verfügbarkeit vor dem Versand.
+- **Entwurf öffnen** übernimmt den aktuellen Stand. Im Schreibfenster kannst du über das Design-Symbol oder `/vorlage`, `/signatur`, `/termin`, `/button`, `/bild`, `/linie` und `/band` Elemente einsetzen. Ergänze markierte Platzhalter vor dem Versand.
+- Die KI kann auf Wunsch den ersten Textbaustein für einen Entwurf anpassen. Dabei werden Anfrage, Textvorlage und der gewählte Booking-Kontext für den KI-Vorschlag verwendet. Eine Kopie lässt sich als eigene Vorlage speichern. Im KI-Chat öffnet **Als Entwurf öffnen** die Auswahl von Vorlage, Band und Auftritt. Nur du kannst eine Nachricht senden.
+- Logos und Bilder werden privat im Workspace aufbewahrt und als Inline-Bilder verschickt. Die kleinen Link-Icons stammen aus Lucide (Globe) und Font Awesome über React Icons (Instagram und Facebook).
+
 ## Bookings und Konzertabende
 
 **Bookings** zeigt jeden Auftritt in einer eigenen Zeile. „Nächste zuerst“ beginnt mit heute und den kommenden Auftritten, danach folgen vergangene Termine vom jüngsten zum ältesten und Bands ohne Termin. Die Auswahl der Sortierung bleibt auf dem Gerät gespeichert. Mit dem Zeitraumfilter lässt sich die Liste auf ein Jahr, „Ab heute“, „Vergangen“ oder „Ohne Termin“ begrenzen.
@@ -122,7 +132,7 @@ Ein Rechtsklick auf eine eingegangene Mail öffnet die Aktionen für diese Zeile
 
 Neue Antworten erscheinen nach der Quellenprüfung schrittweise. Mit dem Doppelpfeil oben im Chat zeigst du sofort den ganzen Text an. **Kopieren** übernimmt immer den vollständigen Vorschlag. Bei reduzierter Bewegung entfällt die Animation.
 
-Auf ausdrückliche Bitte formuliert Bucko im Chat einen E-Mail-Vorschlag. Über **Kopieren** übernimmst du den Text in die Zwischenablage. Es wird keine Nachricht versendet und kein Entwurf im Postfach angelegt. Prüfe den Text und alle Angaben vor dem Einfügen.
+Auf ausdrückliche Bitte formuliert Bucko im Chat einen E-Mail-Vorschlag. Über **Kopieren** übernimmst du den Text in die Zwischenablage. Mit **Als Entwurf öffnen** kannst du stattdessen eine Vorlage, Band und Auftritt auswählen und den Vorschlag als Entwurf in Bucko speichern. Prüfe Empfänger und Angaben vor dem Versand.
 
 Beispiel für eine Frage im geöffneten Verlauf
 

@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { imageInfo } from './media.mjs'
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
+// Shared library images are private to the authenticated workspace.
+const library = '00000000-0000-4000-8000-000000000000'
 const limit = 6 * 1024 * 1024
 
 export async function uploadImage(query, check, { draft, data }) {
@@ -34,35 +37,58 @@ export async function previewImage(query, check, draft, id) {
 
 export function pruneImages(query) {
   return query(
-    "DELETE FROM draft_images i WHERE created_at<now()-interval '24 hours' AND NOT EXISTS (SELECT 1 FROM bucko_workspace w, jsonb_array_elements(w.state->'drafts') d WHERE d->>'id'=i.draft::text AND strpos(d->>'html','/api/draft-images/'||i.draft::text||'/'||i.id::text)>0)",
+    `DELETE FROM draft_images i WHERE created_at<now()-interval '24 hours'
+      AND NOT EXISTS (SELECT 1 FROM bucko_workspace w
+        WHERE (i.draft=$1 AND strpos((w.state->'mailDesign')::text,i.id::text)>0)
+        OR EXISTS(SELECT 1 FROM jsonb_array_elements(w.state->'drafts') d
+          WHERE (i.draft=$1 OR d->>'id'=i.draft::text)
+          AND strpos(d->>'html','/api/draft-images/'||i.draft::text||'/'||i.id::text)>0))`,
+    [library],
   )
 }
 
-// Only resolve Bucko references belonging to the very draft being sent.
+// Only this draft and the workspace design library may supply embedded images.
 export function inlineImages(draft) {
   const ids = new Map()
-  function render(src) {
+  const icons = new Map()
+  function icon(key) {
+    if (!['website', 'instagram', 'facebook'].includes(key)) return ''
+    if (!icons.has(key)) icons.set(key, randomUUID() + '@bucko.invalid')
+    return (
+      '<img src="cid:' +
+      icons.get(key) +
+      '" width="15" height="15" alt="" style="vertical-align:middle"> &nbsp;'
+    )
+  }
+  function render(src, logo = false) {
     if (!src?.startsWith('/api/draft-images/')) return ''
     const [, , , owner, id, ...extra] = src.split('/')
-    if (owner !== draft || !uuid.test(id) || extra.length)
+    if (
+      (owner !== draft && owner !== library) ||
+      !uuid.test(id) ||
+      extra.length
+    )
       throw Error('Invalid image reference')
-    if (!ids.has(id)) ids.set(id, randomUUID() + '@bucko.invalid')
+    if (!ids.has(id))
+      ids.set(id, { owner, cid: randomUUID() + '@bucko.invalid' })
     if (ids.size > 20) throw Error('Too many images')
     return (
       '<img src="cid:' +
-      ids.get(id) +
-      '" alt="Bild" style="max-width:100%;height:auto">'
+      ids.get(id).cid +
+      '" alt="Bild" ' +
+      (logo ? 'width="104" ' : '') +
+      'style="max-width:100%;height:auto">'
     )
   }
   async function attachments(query) {
     let total = 0
     const parts = []
-    for (const [id, cid] of ids) {
+    for (const [id, { cid, owner }] of ids) {
       const {
         rows: [file],
       } = await query(
         'SELECT mime,content FROM draft_images WHERE draft=$1 AND id=$2',
-        [draft, id],
+        [owner, id],
       )
       if (!file || (total += file.content.length) > limit)
         throw Error('Missing or oversized image')
@@ -77,7 +103,17 @@ export function inlineImages(draft) {
         cid,
       })
     }
+    for (const [key, cid] of icons)
+      parts.push({
+        cid,
+        filename: key + '.png',
+        content: readFileSync(
+          new URL('./mail-' + key + '.png', import.meta.url),
+        ),
+        contentType: 'image/png',
+        contentDisposition: 'inline',
+      })
     return parts
   }
-  return { render, attachments }
+  return { render, attachments, icon }
 }

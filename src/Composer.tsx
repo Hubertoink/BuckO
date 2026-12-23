@@ -1,3 +1,6 @@
+import { DesignInsert } from './DesignInsert'
+import { unresolved } from './mailDesign'
+import { PanelsTopLeft } from 'lucide-react'
 import { SearchBox } from './shared'
 import { useRef, useState, useLayoutEffect } from 'react'
 import { Popover } from '@mui/material'
@@ -172,6 +175,12 @@ export function Composer({
     if (draft.html) el.innerHTML = safeHtml(draft.html, draft.id)
     else el.textContent = draft.body
     linkEditor(el)
+    if (el.querySelector('[data-block="signature"]') && el.firstChild) {
+      const range = document.createRange()
+      range.setStart(el.firstChild, 0)
+      range.collapse(true)
+      selection.current = range
+    }
     return () => window.clearTimeout(linkTimer.current)
   }, [draft.id])
   useLayoutEffect(() => {
@@ -231,10 +240,100 @@ export function Composer({
     document.execCommand(cmd, false, value)
     capture(true)
   }
-  const slash = useBandInsert(input, (range, value) => {
-    selection.current = range
-    format('insertText', value)
-  })
+  const [design, setDesign] = useState<string>()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const designRange = useRef<Range | null>(null)
+  function designAction(key: string, range: Range | null) {
+    designRange.current = range?.cloneRange() ?? null
+    if (!key) designRange.current?.collapse(false)
+    if (key === 'bild') return pickImage()
+    if (key === 'linie')
+      return insertDesign(
+        '<div data-block="line" data-tone="iris"><br></div>',
+        false,
+        '',
+      )
+    setDesign(key)
+  }
+  function pickImage() {
+    setDesign(undefined)
+    picker.current?.click()
+  }
+  function position() {
+    const el = input.current!
+    const range = designRange.current
+    if (range && el.contains(range.commonAncestorContainer)) return range
+    const end = document.createRange()
+    const signature = el.querySelector('[data-block="signature"]')
+    end.selectNodeContents(el)
+    if (signature) end.setEndBefore(signature)
+    end.collapse(false)
+    return end
+  }
+  function insertDesign(value: string, signature: boolean, subject: string) {
+    setDesign(undefined)
+    const el = input.current!
+    const range = position()
+    const fragment = document.createElement('template')
+    fragment.innerHTML = safeHtml(value, d.id)
+    const last = fragment.content.lastChild
+    if (signature) {
+      if (!range.collapsed) range.deleteContents()
+      el.querySelectorAll('[data-block="signature"]').forEach((node) =>
+        node.remove(),
+      )
+      if (!el.childNodes.length) el.innerHTML = '<div><br></div>'
+      el.append(fragment.content)
+      range.selectNodeContents(el.firstChild!)
+      range.collapse(true)
+    } else if (last) {
+      range.deleteContents()
+      // Split an existing block at the caret so a new block never inherits a banner or link.
+      let parent: Node | null = range.startContainer
+      while (parent && parent !== el && parent.parentNode !== el)
+        parent = parent.parentNode
+      if (parent instanceof HTMLElement && parent !== el) {
+        if (parent.dataset.block === 'signature') range.setStartBefore(parent)
+        else {
+          const tail = range.cloneRange()
+          tail.setEnd(parent, parent.childNodes.length)
+          const after = parent.cloneNode(false) as HTMLElement
+          after.append(tail.extractContents())
+          if (after.textContent || after.querySelector('img'))
+            parent.after(after)
+          range.setStartAfter(parent)
+          if (!parent.textContent && !parent.querySelector('img'))
+            parent.remove()
+        }
+        range.collapse(true)
+      }
+      range.insertNode(fragment.content)
+      range.setStartAfter(last)
+      range.collapse(true)
+    }
+    el.focus()
+    const sel = getSelection()
+    sel?.removeAllRanges()
+    sel?.addRange(range)
+    const next = capture(true)
+    if (!next.subject.trim() && subject) change({ ...next, subject })
+    inform(
+      signature
+        ? value
+          ? 'Signatur eingefügt'
+          : 'Signatur entfernt'
+        : 'Eingefügt',
+    )
+  }
+  const slash = useBandInsert(
+    input,
+    (range, value) => {
+      selection.current = range
+      format('insertText', value)
+    },
+    designAction,
+  )
   const b = artists[d.band]
   const recipients = d.to
     .split(',')
@@ -547,8 +646,57 @@ export function Composer({
             ))}
             <span className="grow" />
             <span className="slashTip">
-              <kbd>/</kbd> Band einfügen
+              <kbd>/</kbd> Einfügen
             </span>
+            <button
+              type="button"
+              className="icon"
+              aria-label="Mail-Design einfügen"
+              title="Mail-Design einfügen"
+              ref={trigger}
+              onMouseDown={(e) => {
+                remember()
+                e.preventDefault()
+              }}
+              onClick={() => designAction('', selection.current)}
+            >
+              <PanelsTopLeft />
+            </button>
+            <input
+              hidden
+              ref={picker}
+              type="file"
+              accept="image/png,image/jpeg"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (!file) return
+                const range = position()
+                input.current!.focus()
+                const s = getSelection()
+                s?.removeAllRanges()
+                s?.addRange(range)
+                const dt = new DataTransfer()
+                dt.items.add(file)
+                input.current!.dispatchEvent(
+                  new ClipboardEvent('paste', {
+                    bubbles: true,
+                    cancelable: true,
+                    clipboardData: dt,
+                  }),
+                )
+              }}
+            />
+            {design !== undefined && trigger.current && active && (
+              <DesignInsert
+                initial={design}
+                anchor={trigger.current}
+                band={calendarBand}
+                close={() => setDesign(undefined)}
+                image={pickImage}
+                done={insertDesign}
+              />
+            )}
           </div>
         )}
         {active && slash.popup}
@@ -698,6 +846,12 @@ export function Composer({
             </div>
           )}
           {replying && <ReplyContext draft={draft} band={b} />}
+          {unresolved(d.subject + ' ' + d.body).length > 0 && (
+            <div className="mdMissing" role="status">
+              Bitte ergänzen ·{' '}
+              {unresolved(d.subject + ' ' + d.body).join(' · ')}
+            </div>
+          )}
           <div className="flex bottom">
             <button
               className="icon hoverTool"
@@ -744,6 +898,10 @@ export function Composer({
                   inform(
                     'Ein Bild fehlt. Bitte entferne es und füge es erneut ein.',
                   )
+                  return
+                }
+                if (unresolved(current.subject + ' ' + current.body).length) {
+                  inform('Bitte offene Platzhalter ergänzen.')
                   return
                 }
                 send(current, form)

@@ -285,6 +285,7 @@ export const emptyDraft = (band = -1): Draft => ({
   sent: false,
 })
 type DB = {
+  mailDesign?: import('./mailDesign').Library
   artists: Band[]
   events: Slot[]
   drafts: Draft[]
@@ -374,7 +375,13 @@ export const useDB = create<DB>()(
             ...s.drafts.filter((d) => d.id !== draft.id),
           ],
         })),
-      reset: () => set({ artists: bands, events: slots, drafts: [] }),
+      reset: () =>
+        set({
+          artists: bands,
+          events: slots,
+          drafts: [],
+          mailDesign: undefined,
+        }),
     }),
     {
       name: 'bucko.study.1',

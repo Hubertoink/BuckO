@@ -14,6 +14,7 @@ import {
   Mail,
   Music2,
   ContactRound,
+  PanelsTopLeft,
 } from 'lucide-react'
 import { bandLinks, site, useLetters } from './Correspondence'
 import { useDB, type Band } from './data'
@@ -24,6 +25,7 @@ type Item = {
   detail: string
   icon: ReactNode
   artist?: number
+  action?: string
   value?: string
 }
 const clean = (value: string) =>
@@ -99,6 +101,7 @@ export function bandFields(
 export function useBandInsert(
   input: RefObject<HTMLDivElement | null>,
   replace: (range: Range, value: string) => void,
+  design: (key: string, range: Range) => void,
 ) {
   const [command, set] = useState<Command>()
   const [index, focus] = useState(0)
@@ -121,7 +124,7 @@ export function useBandInsert(
   if (command) {
     if (band && !band.deleted) items.push(...bandFields(band, artists, catalog))
     else {
-      const term = clean(command.term)
+      const term = clean(command.term.replace(/^band(?:\s+|$)/i, ''))
       for (const b of artists) {
         if (b.deleted || b.group !== b.id || !clean(b.name).includes(term))
           continue
@@ -138,6 +141,24 @@ export function useBandInsert(
             Number(clean(a.title).startsWith(term)) ||
           a.title.localeCompare(b.title, 'de'),
       )
+      const tools = Object.entries({
+        vorlage: 'Vorlage einsetzen',
+        signatur: 'Signatur auswählen',
+        termin: 'Konzertkarte einfügen',
+        button: 'Link als Button',
+        bild: 'Bild auswählen',
+        linie: 'Trennlinie',
+        band: 'Bandinfos auswählen',
+      })
+        .filter(([key]) => key.startsWith(clean(command.term)))
+        .map(([action, detail]) => ({
+          title: '/' + action,
+          detail,
+          action,
+          icon: <PanelsTopLeft />,
+        }))
+      if (command.term) items.unshift(...tools)
+      else items.push(...tools)
     }
   }
   useLayoutEffect(() => {
@@ -147,6 +168,17 @@ export function useBandInsert(
   }, [command, index])
   function choose(item: Item) {
     if (!command) return
+    if (item.action === 'band') {
+      replace(command.range, '/band ')
+      read()
+      return
+    }
+    if (item.action) {
+      const range = command.range
+      cancel()
+      design(item.action, range)
+      return
+    }
     if (item.artist !== undefined)
       return update({ ...command, artist: item.artist })
     if (item.value && input.current?.contains(command.range.startContainer)) {

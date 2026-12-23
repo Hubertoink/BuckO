@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { ClipboardEvent } from 'react'
 import DOMPurify from 'dompurify'
 import { live } from './mode'
+import { libraryId } from './mailDesign'
 import { api } from './Workspace'
 
 // Never restore remote images, pasted HTML, or temporary blob URLs into a draft.
@@ -23,21 +24,39 @@ export function safeHtml(value: string, draft: string) {
       'p',
       'img',
     ],
-    ALLOWED_ATTR: ['href', 'src', 'alt', 'data-bytes'],
+    ALLOWED_ATTR: [
+      'href',
+      'src',
+      'alt',
+      'data-icon',
+      'data-block',
+      'data-tone',
+      'data-size',
+      'data-bytes',
+    ],
     ALLOWED_URI_REGEXP: /^(?:https?:\/\/|mailto:|\/api\/draft-images\/)/i,
-    ADD_URI_SAFE_ATTR: ['data-bytes'],
+    ADD_URI_SAFE_ATTR: [
+      'data-icon',
+      'data-bytes',
+      'data-block',
+      'data-tone',
+      'data-size',
+    ],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   })
   if (!fragment) return ''
-  const prefix = '/api/draft-images/' + draft + '/'
+  const prefixes = [draft, libraryId].map(
+    (id) => '/api/draft-images/' + id + '/',
+  )
   for (const img of fragment.querySelectorAll('img')) {
     const src = img.getAttribute('src') ?? ''
     if (
       live
-        ? !(
-            src.startsWith(prefix) &&
-            /^[0-9a-f-]{36}$/.test(src.slice(prefix.length))
+        ? !prefixes.some(
+            (prefix) =>
+              src.startsWith(prefix) &&
+              /^[0-9a-f-]{36}$/.test(src.slice(prefix.length)),
           )
         : !/^data:image\/(?:png|jpeg);base64,[a-z0-9+/]+=*$/i.test(src)
     )
@@ -48,7 +67,7 @@ export function safeHtml(value: string, draft: string) {
   return wrapper.innerHTML
 }
 
-async function storeImage(file: File, draft: string) {
+export async function storeImage(file: File, draft: string) {
   const image = await createImageBitmap(file)
   const pixels = image.width * image.height
   image.close()

@@ -9,7 +9,7 @@ export function linkEditor(el: HTMLElement) {
   while (walker.nextNode()) nodes.push(walker.currentNode as Text)
   for (const node of nodes) {
     const wrapper = node.parentElement?.closest('a')
-    if (!el.contains(node)) continue
+    if (!el.contains(node) || wrapper?.hasAttribute('data-block')) continue
     const text = node.data
     const pieces: Node[] = []
     let index = 0

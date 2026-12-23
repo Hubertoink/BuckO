@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mail, Minus, Maximize2, Minimize2, X } from 'lucide-react'
 import { useDB, type Draft } from './data'
+import { withSignature } from './DesignInsert'
 import { Composer } from './Composer'
 import { sendDraft, DeliveryNotice } from './MailDecision'
 import './draftDock.css'
@@ -20,7 +21,10 @@ export function useDraftDock() {
           !w.sent &&
           !useDB.getState().drafts.some((x) => x.id === d.id)),
     )
-    if (!existing) set((prev) => [...prev, d])
+    if (!existing) {
+      const initial = withSignature(d)
+      set((prev) => [...prev, initial])
+    }
     focus(existing?.id ?? d.id)
   }
   function close(id: string) {

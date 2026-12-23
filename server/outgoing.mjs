@@ -33,18 +33,91 @@ const escapeHtml = (s) =>
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
+const palette = {
+  iris: '#bda6ff',
+  mint: '#80deb9',
+  rose: '#ffa7ce',
+  sun: '#ffcf85',
+  sky: '#9dcfff',
+}
 function render(node, images, depth = 0) {
   if (depth > 60) throw Error('Nested HTML')
   if (node.nodeName === '#text')
     return escapeHtml(node.value).replace(/\r?\n/g, '<br>')
   const tag = node.tagName
-  if (tag === 'img')
-    return images.render(node.attrs.find((a) => a.name === 'src')?.value)
+  const attr = (name) => node.attrs?.find((a) => a.name === name)?.value
+  const block = attr('data-block')
+  if (tag === 'img') return images.render(attr('src'), block === 'logo')
   if (tag === 'br') return '<br>'
   const text = (node.childNodes || [])
     .map((n) => render(n, images, depth + 1))
     .join('')
   if (!allowed.has(tag)) return text
+  // Styles are rebuilt from fixed design tokens. Never forward user CSS.
+  if (block) {
+    const key = attr('data-tone')
+    const color = Object.hasOwn(palette, key) ? palette[key] : palette.iris
+    const px =
+      attr('data-size') === 'small'
+        ? 13
+        : attr('data-size') === 'large'
+          ? 18
+          : 15
+    if (tag === 'a' && ['button', 'social'].includes(block)) {
+      const dest = attr('href')
+      if (!dest || !URL.canParse(dest)) return text
+      const u = new URL(dest)
+      if (!['https:', 'http:'].includes(u.protocol) || u.username || u.password)
+        return text
+      const style =
+        block === 'button'
+          ? 'display:inline-block;background:' +
+            color +
+            ';padding:11px 18px;font-weight:bold;color:#191821;text-decoration:none'
+          : 'font-weight:bold;text-decoration:underline;color:inherit'
+      return (
+        '<a href="' +
+        escapeHtml(u.href) +
+        '" style="' +
+        style +
+        '">' +
+        (block === 'social' ? images.icon(attr('data-icon')) : '') +
+        text +
+        '</a>'
+      )
+    }
+    if (tag === 'div') {
+      const box = {
+        line: 'border-top:2px solid ' + color + ';font-size:0;line-height:0',
+        event:
+          'border-left:4px solid ' +
+          color +
+          ';padding:10px 16px;background:#24232e;color:#ffffff',
+        banner:
+          'font-size:24px;padding:22px;font-weight:bold;color:#181720;background:' +
+          color +
+          ';background-image:linear-gradient(115deg,' +
+          color +
+          ',#ffd1b3)',
+        heading: 'font-size:' + (px + 5) + 'px;font-weight:bold',
+        signature: 'margin-top:24px',
+        text: '',
+        photo: '',
+        logo: '',
+        links: '',
+      }
+      if (Object.hasOwn(box, block))
+        return (
+          '<div style="font-family:Arial,sans-serif;font-size:' +
+          px +
+          'px;line-height:1.55;margin-bottom:14px;' +
+          box[block] +
+          '">' +
+          text +
+          '</div>'
+        )
+    }
+  }
   if (tag === 'a') {
     // Rebuild links from visible text, never from untrusted attributes.
     const raw = node.childNodes?.length === 1 && node.childNodes[0].value

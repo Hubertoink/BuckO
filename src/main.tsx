@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Dialog, ThemeProvider, createTheme } from '@mui/material'
 import {
+  PanelsTopLeft,
   ArrowRight,
   CalendarDays,
   Inbox as InboxIcon,
@@ -31,6 +32,7 @@ import {
   useLetters,
   useUnread,
 } from './Correspondence'
+import { MailDesigner } from './MailDesigner'
 import { Chat } from './Chat'
 import {
   Workspace,
@@ -49,8 +51,8 @@ const theme = createTheme({
   typography: { fontFamily: 'Inter, sans-serif' },
   shape: { borderRadius: 4 },
 })
-const pages = ['Posteingang', 'Bookings', 'Kalender', 'Artists']
-const icons = [InboxIcon, Layers, CalendarDays, Users]
+const pages = ['Posteingang', 'Bookings', 'Kalender', 'Artists', 'Mail-Design']
+const icons = [InboxIcon, Layers, CalendarDays, Users, PanelsTopLeft]
 const demo = live ? today : '2027-10-01'
 type Modal =
   | { type: 'newArtist'; date?: string }
@@ -474,6 +476,8 @@ function App() {
           back={() => open(false)}
           edit={compose}
         />
+      ) : page === 4 ? (
+        <MailDesigner compose={compose} toast={a.toast} />
       ) : page === 2 ? (
         <Calendar a={a} month={month} setMonth={showMonth} />
       ) : (
@@ -481,6 +485,7 @@ function App() {
       )}
       <DraftDock dock={dock} toast={a.toast} />
       <Chat
+        compose={compose}
         key={'chat-' + session}
         hidden={!!modal || !!dock.active}
         band={page === 0 ? active : undefined}

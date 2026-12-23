@@ -342,8 +342,15 @@ export function artistResearch({
       )
       check(old, 409)
       await cx.query(
-        'update bucko_workspace set state=$1,revision=revision+1 where id=1',
-        [{ artists: s.artists, events: s.events, drafts: s.drafts }],
+        "update bucko_workspace set state=(state - 'artists' - 'events' - 'drafts') || $1::jsonb,revision=revision+1 where id=1",
+        [
+          {
+            artists: s.artists,
+            events: s.events,
+            drafts: s.drafts,
+            mailDesign: s.mailDesign,
+          },
+        ],
       )
       const created = s.artists
         .slice(old.n)
