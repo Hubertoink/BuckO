@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify'
 import { pretty, today, type Band, type Slot } from './data'
 import type { Promotions } from './Marketing'
 
@@ -27,6 +28,7 @@ export type Kind = keyof typeof blocks
 export type Block = {
   kind: Kind
   text?: string
+  rich?: string
   url?: string
   instagram?: string
   facebook?: string
@@ -257,6 +259,51 @@ export type Context = ReturnType<typeof context>
 function line(s: string) {
   return esc(s).replace(/\r?\n/g, '<br>')
 }
+// Formatting is the only markup accepted in a text block. Substitute tokens
+// in text nodes so contact fields can never supply HTML or attributes.
+export function formattedText(b: Block, fill?: Context['fill']) {
+  if (!b.rich) return line(fill ? fill(b.text) : (b.text ?? ''))
+  const fragment = DOMPurify.sanitize(b.rich, {
+    ALLOWED_TAGS: [
+      'b',
+      'strong',
+      'i',
+      'em',
+      'u',
+      'br',
+      'div',
+      'p',
+      'ul',
+      'ol',
+      'li',
+    ],
+    ALLOWED_ATTR: [],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+    RETURN_DOM_FRAGMENT: true,
+  })
+  const template = document.createElement('template')
+  if (!fragment) return ''
+  template.content.append(fragment)
+  if (fill) {
+    const walker = document.createTreeWalker(
+      template.content,
+      NodeFilter.SHOW_TEXT,
+    )
+    const nodes: Text[] = []
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+    for (const node of nodes) {
+      const text = fill(node.data)
+      if (text !== node.data)
+        node.replaceWith(
+          ...text
+            .split(/(\n)/)
+            .map((s) => (s === '\n' ? document.createElement('br') : s)),
+        )
+    }
+  }
+  return template.innerHTML
+}
 export function renderBlocks(doc: Design, ctx: Context) {
   const { fill, others, night } = ctx
   const tone = Object.hasOwn(colors, doc.tone) ? doc.tone : 'iris'
@@ -353,6 +400,7 @@ export function renderBlocks(doc: Design, ctx: Context) {
                 : ''),
           )
         case 'text':
+          return wrap('text', formattedText(b, ctx.fill) || '<br>')
         case 'banner':
         case 'heading':
           return wrap(b.kind, line(content) || '<br>')

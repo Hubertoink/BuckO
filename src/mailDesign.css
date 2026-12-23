@@ -211,7 +211,7 @@
   padding: 9px 5px;
   min-width: 0;
 }
-.mdSelect span {
+.mdSelect span:not(.mdGrip) {
   font-size: 12px;
   color: #aaa5b7;
   overflow: hidden;
@@ -836,4 +836,114 @@
   .fxFooter small {
     font-size: 11px;
   }
+}
+
+.mdPart {
+  position: relative;
+}
+.mdSelect:has(.mdGrip) {
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+}
+.mdSelect .mdGrip {
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  width: 24px;
+  flex-shrink: 0;
+  margin: -8px -6px -8px -9px;
+  height: 34px;
+}
+.mdSelect .mdGrip svg {
+  color: #85818e;
+  pointer-events: none;
+}
+.mdSelect:hover .mdGrip svg {
+  color: var(--ink);
+}
+.mdPart[data-dragging] {
+  opacity: 0.5;
+}
+.mdPart[data-dragging] .mdSelect {
+  cursor: grabbing;
+}
+.mdPart[data-insert]::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ad95ff, #f6a8dc, #ffd3bd);
+  border-radius: 2px;
+  box-shadow: 0 0 8px #b69aff55;
+  pointer-events: none;
+}
+.mdPart[data-insert='before']::before {
+  top: -6px;
+}
+.mdPart[data-insert='after']::before {
+  bottom: -6px;
+}
+.mdDragGhost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1500;
+  pointer-events: none;
+  max-width: min(300px, 80vw);
+  background: #25222f;
+  color: #f5f3fc;
+  border: 1px solid #c7b1ff;
+  padding: 10px 14px;
+  border-radius: 4px;
+  box-shadow: 0 7px 25px #0007;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mdRich {
+  border: 1px solid #ffffff24;
+  background: #101014;
+  border-radius: 4px;
+  min-width: 0;
+}
+.mdRich:focus-within {
+  border-color: var(--accent);
+}
+.mdRich .formatBar {
+  flex-wrap: wrap;
+}
+.mdRich .formatBar button[aria-pressed='true'] {
+  color: var(--accent);
+  background: #c9aeff24;
+}
+.mdText {
+  outline: none;
+  min-height: 110px;
+  max-height: 42vh;
+  overflow: auto;
+  resize: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 10px 11px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.mdText:empty:before {
+  content: 'Text schreiben …';
+  color: var(--mute);
+  pointer-events: none;
+}
+:is(.mdText, .mdPaper) :is(ul, ol) {
+  padding-left: 22px;
+  margin: 0;
+}
+:is(.mdText, .mdPaper) ul {
+  list-style: disc;
+}
+:is(.mdText, .mdPaper) ol {
+  list-style: decimal;
 }

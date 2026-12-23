@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
 import {
+  GripVertical,
   Waves,
   Blend,
   ArrowDown,
@@ -57,6 +58,8 @@ import {
 } from './DesignTools'
 import { EffectStudio } from './EffectStudio'
 import type { EffectKind } from './effects/render'
+import { useBlockDrag } from './useBlockDrag'
+import { DesignText, type TextTarget } from './DesignText'
 import './mailDesign.css'
 
 const glyph = {
@@ -94,20 +97,32 @@ function LibraryEditor({
   const [active, setActive] = useState(0)
   const [add, showAdd] = useState(false)
   const [loading, busy] = useState(false)
-  const target = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null)
+  const target = useRef<
+    HTMLInputElement | HTMLTextAreaElement | TextTarget | null
+  >(null)
   const parts = doc.blocks
   const current = parts[active]
   const update = (p: Partial<Block>) =>
     patch({ blocks: parts.map((b, i) => (i === active ? { ...b, ...p } : b)) })
-  function move(delta: number) {
+  function move(from: number, to: number) {
     const next = [...parts]
-    const [value] = next.splice(active, 1)
-    if (delta) next.splice(active + delta, 0, value)
+    const [item] = next.splice(from, 1)
+    next.splice(to, 0, item)
     patch({ blocks: next })
-    setActive(Math.max(0, Math.min(next.length - 1, active + delta)))
+    setActive(current ? next.indexOf(current) : -1)
+  }
+  const drag = useBlockDrag(parts, move)
+  function removeBlock() {
+    patch({ blocks: parts.filter((_, i) => i !== active) })
+    setActive(Math.min(active, parts.length - 2))
   }
   function insert(t: string) {
     const el = target.current
+    if (el && 'element' in el) {
+      if (el.element.isConnected) el.insert('[' + t + ']')
+      else toast('Erst ein Textfeld auswählen')
+      return
+    }
     if (!el?.isConnected) {
       toast('Erst ein Textfeld auswählen')
       return
@@ -268,8 +283,23 @@ function LibraryEditor({
               <button
                 className="mdSelect flex grow"
                 aria-expanded={selected}
-                onClick={() => setActive(selected ? -1 : i)}
+                onPointerDown={
+                  parts.length > 1 ? (e) => drag.start(e, i) : undefined
+                }
+                onClick={(e) => {
+                  if (e.detail && drag.suppressClick.current) return
+                  setActive(selected ? -1 : i)
+                }}
               >
+                {parts.length > 1 && (
+                  <span
+                    className="mdGrip"
+                    aria-hidden="true"
+                    title="Zum Verschieben ziehen"
+                  >
+                    <GripVertical />
+                  </span>
+                )}
                 <Glyph />
                 {blocks[b.kind]}
                 {!selected && <span>{b.text}</span>}
@@ -277,16 +307,16 @@ function LibraryEditor({
               {selected && (
                 <>
                   {i > 0 && (
-                    <Icon label="Nach oben" run={() => move(-1)}>
+                    <Icon label="Nach oben" run={() => move(i, i - 1)}>
                       <ArrowUp />
                     </Icon>
                   )}
                   {i < parts.length - 1 && (
-                    <Icon label="Nach unten" run={() => move(1)}>
+                    <Icon label="Nach unten" run={() => move(i, i + 1)}>
                       <ArrowDown />
                     </Icon>
                   )}
-                  <Icon label="Baustein entfernen" run={() => move(0)}>
+                  <Icon label="Baustein entfernen" run={removeBlock}>
                     <Trash2 />
                   </Icon>
                 </>
@@ -306,9 +336,16 @@ function LibraryEditor({
                   </button>
                 )}
                 {labels[b.kind] && <small>{labels[b.kind]}</small>}
-                {['text', 'heading', 'banner', 'button'].includes(b.kind) && (
+                {b.kind === 'text' && (
+                  <DesignText
+                    block={b}
+                    update={update}
+                    focus={(el) => (target.current = el)}
+                  />
+                )}
+                {['heading', 'banner', 'button'].includes(b.kind) && (
                   <textarea
-                    rows={b.kind === 'text' ? 4 : 2}
+                    rows={2}
                     aria-label="Text des Bausteins"
                     placeholder="Text schreiben …"
                     value={b.text ?? ''}

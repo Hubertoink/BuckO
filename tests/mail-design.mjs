@@ -34,6 +34,22 @@ const click = (name) =>
 p.setDefaultTimeout(4800)
 const editor = p.locator('.writeBody:visible')
 const field = p.getByLabel('Text des Bausteins')
+const rows = p.locator('.mdPart')
+async function drag(from, to, abort = false) {
+  const handle = rows.nth(from).locator('.mdGrip')
+  await handle.scrollIntoViewIfNeeded()
+  const a = await handle.boundingBox()
+  const b = await rows.nth(to).boundingBox()
+  await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+  await p.mouse.down()
+  await p.mouse.move(b.x + 35, b.y + (from > to ? 5 : b.height - 5), {
+    steps: 8,
+  })
+  await rows.nth(to).locator('xpath=self::*[@data-insert]').waitFor()
+  if (abort) await p.keyboard.press('Escape')
+  await p.mouse.up()
+  assert.equal(await p.locator('.mdDragGhost').count(), 0)
+}
 const errors = []
 p.on('pageerror', (err) => errors.push(err))
 try {
@@ -74,6 +90,9 @@ try {
   await click('Signatur anlegen')
   await p.locator('.mdEditor label input').first().fill(signature)
   await field.fill('Mit Grüßen')
+  await field.press('Control+a')
+  await click('Kursiv')
+  assert.equal(await p.locator('.mdPaper i').innerText(), 'Mit Grüßen')
   await click('Baustein')
   await click('Social Links')
   await p
@@ -90,6 +109,13 @@ try {
   await label.fill(' ')
   assert.equal(await social.innerText(), 'Instagram')
   await label.fill('Fotos & News')
+  await drag(0, 1)
+  assert.match(await rows.nth(1).locator('.mdSelect').innerText(), /Mit Grüßen/)
+  assert.equal(await label.inputValue(), 'Fotos & News')
+  await drag(0, 1, true)
+  assert.match(await rows.first().innerText(), /Social Links/)
+  await drag(0, 1)
+  assert.equal(await label.inputValue(), 'Fotos & News')
   await click('Baustein')
   await click('Logo')
   await p.locator('.mdImage input').setInputFiles('server/mail-website.png')
@@ -107,12 +133,33 @@ try {
   await field.fill('Text ')
   await p.locator('.mdTokens summary').click()
   await click('Band')
-  assert.equal(await field.inputValue(), 'Text [Band]')
+  assert.equal(await field.innerText(), 'Text [Band]')
+  await field.press('Control+a')
+  await click('Unterstrichen')
+  assert.match(await p.locator('.mdPaper u').innerText(), /^Text /)
+  await click('Formatierung entfernen')
+  assert.equal(await p.locator('.mdPaper u').count(), 0)
   await field.fill('Unsere Infos')
+  await field.press('Control+a')
+  await click('Fett')
+  assert.equal(
+    await p.locator('.mdPaper b').first().innerText(),
+    'Unsere Infos',
+  )
   await click('Baustein')
   await click('Button')
   await field.fill('Programm')
   await p.locator('.mdEditPart input').fill('https://example.org/event')
+  await drag(1, 0)
+  assert.equal(await field.inputValue(), 'Programm')
+  await click('Nach unten')
+  await rows.first().locator('.mdSelect').click()
+  assert.equal(await field.locator('b').innerText(), 'Unsere Infos')
+  await field.press('Control+a')
+  await click('Nummerierung')
+  await p.locator('.mdPaper ol li').first().waitFor()
+  await click('Aufzählung')
+  await p.locator('.mdPaper ul li').first().waitFor()
   await p.waitForTimeout(1000)
   await p.reload()
   await click('Mail-Design')
@@ -128,6 +175,11 @@ try {
   await p.keyboard.type('Hallo /vorlage')
   await p.keyboard.press('Enter')
   await click(title)
+  assert.equal(await editor.locator('li b').innerText(), 'Unsere Infos')
+  assert.equal(
+    await editor.locator('[data-block=signature] i').innerText(),
+    'Mit Grüßen',
+  )
   assert.match(await editor.innerText(), /Hallo[\s\S]*Unsere Infos/)
   assert.doesNotMatch(await editor.innerText(), /vorlage/)
   assert.equal(
@@ -149,6 +201,8 @@ try {
     )
     await pruneImages(query)
     const mail = await encode(saved, query)
+    assert.match(mail.html, /<li>.*<b>Unsere Infos<\/b>/)
+    assert.match(mail.html, /<i>Mit Grüßen<\/i>/)
     assert.match(mail.html, /Fotos &amp; News/)
     assert.match(mail.html, /width="104"/)
     assert.equal(mail.attachments.length, 2)

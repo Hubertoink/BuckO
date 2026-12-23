@@ -1,3 +1,4 @@
+import { FormatButtons } from './FormatButtons'
 import { DesignInsert } from './DesignInsert'
 import { unresolved } from './mailDesign'
 import { PanelsTopLeft } from 'lucide-react'
@@ -15,15 +16,9 @@ import { linkEditor } from './editorLinks'
 import { DiscardDraft } from './MailDecision'
 import { useServer } from './Workspace'
 import {
-  Bold,
   CalendarCheck,
   CalendarDays,
   ChevronDown,
-  Italic,
-  Underline,
-  List,
-  ListOrdered,
-  RemoveFormatting,
   Plus,
   Send,
   Sparkles,
@@ -622,28 +617,7 @@ export function Composer({
             role="toolbar"
             aria-label="Formatierung"
           >
-            {(
-              [
-                ['bold', 'Fett', Bold],
-                ['italic', 'Kursiv', Italic],
-                ['underline', 'Unterstrichen', Underline],
-                ['insertUnorderedList', 'Aufzählung', List],
-                ['insertOrderedList', 'Nummerierung', ListOrdered],
-                ['removeFormat', 'Formatierung entfernen', RemoveFormatting],
-              ] as const
-            ).map(([cmd, title, Glyph]) => (
-              <button
-                type="button"
-                key={cmd}
-                className="icon"
-                title={title}
-                aria-label={title}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => format(cmd)}
-              >
-                <Glyph />
-              </button>
-            ))}
+            <FormatButtons format={format} />
             <span className="grow" />
             <span className="slashTip">
               <kbd>/</kbd> Einfügen
