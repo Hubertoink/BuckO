@@ -2298,3 +2298,36 @@ a.mailAddress:hover {
   margin-top: 8px;
   padding-top: 8px;
 }
+
+.mailViewTools,
+.mailViewTools button,
+.mailViewTools span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.mailViewTools {
+  margin: 0 0 10px;
+  gap: 16px;
+  flex-wrap: wrap;
+  color: #aaa7b4;
+}
+.mailViewTools button {
+  color: #d5c7ff;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+}
+.mailViewTools button:hover {
+  color: white;
+}
+.mailViewTools svg {
+  width: 14px;
+  height: 14px;
+}
+.mailLayout {
+  margin-bottom: 18px;
+  border-radius: 3px;
+  max-width: 100%;
+}

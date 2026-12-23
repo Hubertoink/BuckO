@@ -16,7 +16,14 @@ import {
   splitHistory,
 } from './media.mjs'
 import { relevance } from './mailbox.mjs'
-import { local, decode, activePrompts, ruleId } from './organize.mjs'
+import { recoverLayout } from './mail-layout.mjs'
+import {
+  local,
+  decode,
+  activePrompts,
+  ruleId,
+  mailboxClient,
+} from './organize.mjs'
 
 // Expose one short excerpt with the existing list response. Never pick up
 // an older quoted reply when a message only contains an attachment.
@@ -82,7 +89,7 @@ export function library({ db, config, changed, runInteractive, check }) {
   }
   async function save(m, inbound = null) {
     if (!m.detail) return
-    const { files, runs, ...headers } = m.detail
+    const { files, runs, layout = false, ...headers } = m.detail
     const descriptors = files.map(({ bytes, ...f }) => f)
     const stamp = Number.isFinite(Date.parse(m.received))
       ? new Date(m.received)
@@ -105,8 +112,15 @@ export function library({ db, config, changed, runInteractive, check }) {
       const {
         rows: [row],
       } = await cx.query(
-        "insert into letters(fingerprint,inbound_id,sent,stamp,data) values($1,$2,$3,$4,$5) on conflict(fingerprint) do update set data=excluded.data where letters.data->>'format' is null and letters.inbound_id=excluded.inbound_id returning id",
-        [(inbound ? 'in:' : 'sent:') + m.key, inbound, !inbound, stamp, data],
+        "insert into letters(fingerprint,inbound_id,sent,stamp,data,layout) values($1,$2,$3,$4,$5,$6) on conflict(fingerprint) do update set data=excluded.data,layout=excluded.layout where letters.data->>'format' is null and letters.inbound_id=excluded.inbound_id returning id",
+        [
+          (inbound ? 'in:' : 'sent:') + m.key,
+          inbound,
+          !inbound,
+          stamp,
+          data,
+          layout,
+        ],
       )
       if (row)
         for (const f of files)
@@ -122,6 +136,43 @@ export function library({ db, config, changed, runInteractive, check }) {
     } finally {
       cx.release()
     }
+  }
+  const recovering = new Map()
+  async function layoutFor(id) {
+    const {
+      rows: [row],
+    } = await query(
+      'select l.layout, i.validity,i.uid,i.fingerprint from letters l left join inbound i on i.id=l.inbound_id where l.id=$1',
+      [id],
+    )
+    check(row, 404)
+    if (row.layout !== null) return row.layout
+    if (!row.uid || !row.validity) return false
+    if (recovering.has(id)) return recovering.get(id)
+    if (recovering.size >= 2) return false
+    const task = (async () => {
+      try {
+        const { mail } = await config()
+        if (!mail) return false
+        const layout = await recoverLayout(
+          await mailboxClient(mail),
+          row,
+          decode,
+        )
+        if (layout !== null)
+          await query(
+            'update letters set layout=$1 where id=$2 and layout is null',
+            [layout, id],
+          )
+        return layout || false
+      } catch {
+        return false
+      } finally {
+        recovering.delete(id)
+      }
+    })()
+    recovering.set(id, task)
+    return task
   }
   async function repair(client) {
     // A previous installation has no link/attachment metadata. Match by
@@ -738,6 +789,9 @@ export function library({ db, config, changed, runInteractive, check }) {
         ),
       })
     }
+    const layout = path.match(/^\/api\/letters\/(\d+)\/layout$/)
+    if (layout && get)
+      return reply(200, { layout: await layoutFor(Number(layout[1])) })
     const detail = path.match(/^\/api\/letters\/(\d+)$/)
     if (detail && get) {
       const { threads, trash } = await catalogue()

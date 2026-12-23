@@ -1,3 +1,4 @@
+import { mailLayout } from './mail-layout.mjs'
 import { parseFragment } from 'parse5'
 import { imageSize } from 'image-size'
 
@@ -263,6 +264,7 @@ export function extract(parser, m) {
   return {
     runs,
     files,
+    layout: mailLayout(m.html, m.attachments, files),
     messageId,
     refs: [...new Set([...ids(m.inReplyTo), ...ids(m.references)])],
     toList,

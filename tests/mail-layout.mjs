@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { launch } from './browser.mjs'
+import { decode } from '../server/organize.mjs'
+import { recoverLayout, mailLayout } from '../server/mail-layout.mjs'
+
+const id = randomUUID().slice(0, 8)
+const html =
+  '<!doctype html><html><head><style>.download{background-color:#384bad;color:white;font-weight:bold;display:inline-block;padding:16px;border-radius:6px;width:300px}body{font-family:Arial} .row{display:none}</style></head>' +
+  '<body bgcolor="#292929" style="color:#fff;margin:0"><table width="100%" cellpadding="0"><tr><td align="center">' +
+  '<table width="600" cellspacing="0"><tr><td style="padding:22px;text-align:center">' +
+  '<img src="cid:logo" alt="Logo" width="48"><h2>Dateien für den Konzertabend</h2><p>17 Dateien mit insgesamt 83 MB</p>' +
+  '<a class="download" href="https://files.example.org/get?x=1&amp;y=2" onclick="alert(1)">Zum Download gehen</a></td></tr>' +
+  '<tr><td style="padding:24px;border-top:1px solid #444">Pressefotos und Plakate</td></tr></table></td></tr></table>' +
+  '<img width="1" height="1" src="https://tracker.example.org/pixel"><script>window.called=true</script><iframe src="https://tracker.example.org"></iframe>' +
+  '<div style="background-image:url(https://tracker.example.org/other);position:fixed;inset:0"><a href="javascript:alert(1)">Test</a></div></body></html>'
+const source = Buffer.from(
+  [
+    'From: Sender <file@example.org>',
+    'To: venue@example.org',
+    'Subject: Download ' + id,
+    'Message-ID: <' + id + '@example.org>',
+    'Date: ' + new Date().toUTCString(),
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/related; boundary=TEST',
+    '',
+    '--TEST',
+    'Content-Type: text/html; charset=utf-8',
+    '',
+    html,
+    '--TEST',
+    'Content-Type: image/png; name=Promo.png',
+    'Content-ID: <logo>',
+    'Content-Disposition: inline',
+    'Content-Transfer-Encoding: base64',
+    '',
+    readFileSync('src-tauri/icons/icon.png').toString('base64'),
+    '--TEST--',
+    '',
+  ].join('\r\n'),
+)
+const m = await decode(source)
+assert.ok(m.detail.layout.auto)
+assert.ok(m.detail.layout.external)
+assert.equal(mailLayout('<p>Hallo.</p>'), false)
+const client = {
+  connect: async () => {},
+  mailboxOpen: async (folder, opts) => {
+    assert.equal(folder, 'INBOX')
+    assert.ok(opts.readOnly)
+    return { uidValidity: 15 }
+  },
+  fetchOne: async (uid, fields, opts) => {
+    assert.equal(uid, '22')
+    assert.ok(opts.uid)
+    return fields.size ? { size: source.length } : { source }
+  },
+  close: () => {},
+}
+const row = { uid: 22, validity: '15', fingerprint: m.key }
+assert.deepEqual(await recoverLayout(client, row, decode), m.detail.layout)
+assert.equal(
+  await recoverLayout(client, { ...row, validity: '14' }, decode),
+  null,
+)
+assert.equal(
+  await recoverLayout(client, { ...row, fingerprint: 'different' }, decode),
+  null,
+)
+
+const { browser, page: p } = await launch()
+try {
+  const root = 'http://127.0.0.1:4897'
+  const requests = []
+  p.on('request', (req) => {
+    if (req.url().includes('tracker.example.org')) requests.push(req.url())
+  })
+  p.setDefaultTimeout(7500)
+  await p.setViewportSize({ width: 1520, height: 950 })
+  await p.goto(root)
+  await p.getByLabel('Benutzername').fill(process.env.BUCKO_USER)
+  await p
+    .getByLabel('Passwort', { exact: true })
+    .fill(process.env.BUCKO_PASSWORD)
+  await p.getByRole('button', { name: 'Anmelden' }).click()
+  await p.locator('.listtitle').waitFor()
+  const result = await p.evaluate(
+    async (source) =>
+      (
+        await fetch('/api/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source }),
+        })
+      ).status,
+    source.toString('base64'),
+  )
+  assert.equal(result, 200)
+  await p.locator('.row').filter({ hasText: id }).first().click()
+  const area = p.locator('.mailLayout')
+  const download = area.getByRole('link', { name: 'Zum Download gehen' })
+  await download.waitFor()
+  assert.equal(await download.getAttribute('target'), '_blank')
+  assert.equal(
+    await download.getAttribute('href'),
+    'https://files.example.org/get?x=1&y=2',
+  )
+  assert.equal(
+    await download.evaluate((el) => getComputedStyle(el).backgroundColor),
+    'rgb(56, 75, 173)',
+  )
+  assert.equal(await area.locator('a[href]').count(), 1)
+  assert.equal(
+    await area.locator('script, iframe, [onclick], [src^="http"]').count(),
+    0,
+  )
+  await area.locator('img').evaluate((el) => el.decode())
+  assert.equal(await p.evaluate(() => window.called), undefined)
+  assert.deepEqual(requests, [])
+  await p.getByRole('button', { name: 'Originalfarben anzeigen' }).click()
+  await p.getByRole('button', { name: 'Dunkle Ansicht anzeigen' }).click()
+  await area.screenshot({ path: 'test-results/rich-test.png' })
+  await p.getByRole('button', { name: 'Textansicht', exact: true }).click()
+  await p.locator('.richMail .smartLink').first().waitFor()
+  await p.getByRole('button', { name: 'HTML-Ansicht', exact: true }).click()
+  await download.waitFor()
+  await p.setViewportSize({ width: 1030, height: 720 })
+  await p.waitForTimeout(300)
+  assert.ok(await area.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+  console.log('HTML mail, switching, inline image, layout recovery, privacy OK')
+} finally {
+  await browser.close()
+}

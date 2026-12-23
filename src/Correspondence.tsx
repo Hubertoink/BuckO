@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { MailLayout } from './MailLayout'
 import { ConnectionButton } from './ThreadLink'
 import { create } from 'zustand'
 import { Dialog, Popover } from '@mui/material'
@@ -1264,6 +1265,7 @@ export function Conversation({
   actions?: ReactNode
   focus?: number
 }) {
+  const writeMail = useContext(WriteMail)
   const [rows, set] = useState<Record<number, Run[]>>({})
   const [failed, fail] = useState(false)
   const events = useDB((s) => s.events)
@@ -1405,7 +1407,9 @@ export function Conversation({
             <RuleTags hits={uniqueTags([m])} />
             <Files message={m} />
             {rows[m.id] ? (
-              <MailText runs={rows[m.id]} full={mode === 'original'} />
+              <MailLayout id={m.id} write={writeMail}>
+                <MailText runs={rows[m.id]} full={mode === 'original'} />
+              </MailLayout>
             ) : (
               <p>
                 {failed

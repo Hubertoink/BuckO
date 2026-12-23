@@ -4,6 +4,12 @@ Privater Booking-Workspace für kleine Konzertlocations. Die Anwendung verbindet
 
 [Web-App](https://buco.stato-okja.de/) · [Desktop-Downloads](https://github.com/Hubertoink/BuckO/releases) · [Serverbetrieb](server/README.md)
 
+## Gestaltete E-Mails lesen
+
+Bei HTML-Mails mit aufwendigem Layout öffnet Bucko die formatierte Ansicht automatisch. Über **Textansicht** und **HTML-Ansicht** wechselst du direkt über der Nachricht zwischen beiden Darstellungen. Das Sonnen- oder Mondsymbol wechselt zwischen Originalfarben und dunkler Darstellung. Eingebettete Bilder können aus den Anhängen angezeigt werden. Externe Bilder, Skripte und Formulare bleiben blockiert. Die Darstellung kann daher vom Original abweichen. Für Suche, Antworten und KI bleibt die Textfassung erhalten.
+
+Ältere Eingänge werden beim Anzeigen einmalig aus dem verbundenen IMAP-Posteingang ergänzt, sofern das passende Original dort noch verfügbar ist. Ist kein Layout verfügbar, bleibt die Textansicht erhalten.
+
 ## Getrennte Mailverläufe verbinden
 
 Hat eine Band unter verändertem Betreff weitergeschrieben, öffne per Rechtsklick auf die Mail **Mit Verlauf verbinden**. Die Auswahl zeigt zuerst Verläufe mit derselben Kontaktadresse. Du kannst nach Kontakt, Betreff oder Datum suchen. Wähle den passenden Verlauf und klicke auf **Verbinden**. Dieselbe Auswahl ist unter **Band im Verlauf prüfen** erreichbar. Der KI-Hinweis in diesem Dialog dient ausschließlich der Suche nach Bandangaben.

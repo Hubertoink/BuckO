@@ -110,3 +110,6 @@ CREATE TABLE IF NOT EXISTS marketing_suggestions (
  bands jsonb NOT NULL, reason text NOT NULL, excerpt text NOT NULL,
  rejected boolean NOT NULL DEFAULT false, UNIQUE(day,channel,post)
 );
+
+-- NULL for old letters, JSON false for a checked mail without layout.
+ALTER TABLE letters ADD COLUMN IF NOT EXISTS layout jsonb;
