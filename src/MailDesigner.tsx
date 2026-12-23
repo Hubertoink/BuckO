@@ -1,5 +1,7 @@
 import { useState, useRef } from 'react'
 import {
+  Waves,
+  Blend,
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
@@ -38,6 +40,8 @@ import {
   block,
   blocks,
   colors,
+  channels,
+  platforms,
   createDesign,
   defaults,
   libraryId,
@@ -51,6 +55,8 @@ import {
   useAudience,
   type Compose,
 } from './DesignTools'
+import { EffectStudio } from './EffectStudio'
+import type { EffectKind } from './effects/render'
 import './mailDesign.css'
 
 const glyph = {
@@ -58,6 +64,8 @@ const glyph = {
   heading: Type,
   banner: GalleryHorizontalEnd,
   photo: Image,
+  flux: Waves,
+  grain: Blend,
   logo: Image,
   button: ArrowUpRight,
   event: CalendarDays,
@@ -82,6 +90,7 @@ function LibraryEditor({
   patch: (p: Partial<Design>) => void
   toast: (s: string) => void
 }) {
+  const [studio, openStudio] = useState<{ kind: EffectKind; index: number }>()
   const [active, setActive] = useState(0)
   const [add, showAdd] = useState(false)
   const [loading, busy] = useState(false)
@@ -146,6 +155,25 @@ function LibraryEditor({
   }
   return (
     <div className="mdEditor">
+      {studio && (
+        <EffectStudio
+          kind={studio.kind}
+          initial={parts[studio.index]?.effect}
+          close={() => openStudio(undefined)}
+          apply={(b) => {
+            const next = [...parts]
+            next[studio.index] = b
+            patch({ blocks: next })
+            setActive(studio.index)
+            openStudio(undefined)
+            requestAnimationFrame(() =>
+              document
+                .querySelector('.mdPart.editing')
+                ?.scrollIntoView({ block: 'nearest' }),
+            )
+          }}
+        />
+      )}
       <label>
         Name
         <input
@@ -209,6 +237,11 @@ function LibraryEditor({
                 className="flex"
                 key={k}
                 onClick={() => {
+                  if (k === 'flux' || k === 'grain') {
+                    showAdd(false)
+                    openStudio({ kind: k, index: parts.length })
+                    return
+                  }
                   patch({ blocks: [...parts, block(k)] })
                   setActive(parts.length)
                   showAdd(false)
@@ -261,6 +294,17 @@ function LibraryEditor({
             </div>
             {selected && (
               <div className="mdEditPart">
+                {b.effect && (
+                  <button
+                    className="btn"
+                    onClick={() =>
+                      openStudio({ kind: b.kind as EffectKind, index: i })
+                    }
+                  >
+                    <PenLine />
+                    Motiv bearbeiten · {b.effect.animated ? 'GIF' : 'PNG'}
+                  </button>
+                )}
                 {labels[b.kind] && <small>{labels[b.kind]}</small>}
                 {['text', 'heading', 'banner', 'button'].includes(b.kind) && (
                   <textarea
@@ -292,30 +336,51 @@ function LibraryEditor({
                     />
                   </label>
                 )}
-                {(b.kind === 'button' || b.kind === 'social') &&
-                  (['url', 'instagram', 'facebook'] as const)
-                    .slice(0, b.kind === 'button' ? 1 : 3)
-                    .map((k) => (
-                      <label key={k}>
-                        {k === 'url'
-                          ? b.kind === 'button'
-                            ? 'Zieladresse'
-                            : 'Website'
-                          : k === 'instagram'
-                            ? 'Instagram'
-                            : 'Facebook'}
-                        <input
-                          type="url"
-                          aria-invalid={
-                            !!b[k] && !urlOf(b[k]) && !b[k]?.startsWith('[')
-                          }
-                          placeholder="https://…"
-                          value={b[k] ?? ''}
-                          onFocus={(e) => (target.current = e.currentTarget)}
-                          onChange={(e) => update({ [k]: e.target.value })}
-                        />
-                      </label>
-                    ))}
+                {(b.kind === 'button' ||
+                  b.kind === 'social' ||
+                  b.kind === 'marketing') &&
+                  channels.slice(0, b.kind === 'button' ? 1 : 3).map((k) => (
+                    <div className="mdLink" key={k}>
+                      {b.kind !== 'marketing' && (
+                        <label>
+                          {b.kind === 'button' ? 'Zieladresse' : platforms[k]}
+                          <input
+                            type="url"
+                            aria-invalid={
+                              !!b[k] && !urlOf(b[k]) && !b[k]?.startsWith('[')
+                            }
+                            placeholder="https://…"
+                            value={b[k] ?? ''}
+                            onFocus={(e) => (target.current = e.currentTarget)}
+                            onChange={(e) => update({ [k]: e.target.value })}
+                          />
+                        </label>
+                      )}
+                      {b.kind !== 'button' && (
+                        <label>
+                          {b.kind === 'marketing'
+                            ? platforms[k] + ' · Anzeigename'
+                            : 'Anzeigename'}
+                          <input
+                            type="text"
+                            aria-label={platforms[k] + ' · Anzeigename'}
+                            maxLength={100}
+                            placeholder={platforms[k]}
+                            value={b.linkNames?.[k] ?? ''}
+                            onFocus={(e) => (target.current = e.currentTarget)}
+                            onChange={(e) =>
+                              update({
+                                linkNames: {
+                                  ...b.linkNames,
+                                  [k]: e.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                      )}
+                    </div>
+                  ))}
               </div>
             )}
           </div>

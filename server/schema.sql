@@ -117,7 +117,17 @@ ALTER TABLE letters ADD COLUMN IF NOT EXISTS layout jsonb;
 CREATE TABLE IF NOT EXISTS draft_images (
  id uuid PRIMARY KEY,
  draft uuid NOT NULL,
- mime text NOT NULL CHECK(mime IN ('image/png','image/jpeg')),
+ mime text NOT NULL,
  content bytea NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Also upgrade installations where draft_images was PNG/JPEG only.
+DO $$
+BEGIN
+ IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid='draft_images'::regclass
+                AND conname='draft_images_format_check') THEN
+   ALTER TABLE draft_images DROP CONSTRAINT IF EXISTS draft_images_mime_check,
+     ADD CONSTRAINT draft_images_format_check CHECK (mime IN ('image/png','image/jpeg','image/gif'));
+ END IF;
+END $$;

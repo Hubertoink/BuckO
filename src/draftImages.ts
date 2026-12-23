@@ -58,7 +58,7 @@ export function safeHtml(value: string, draft: string) {
               src.startsWith(prefix) &&
               /^[0-9a-f-]{36}$/.test(src.slice(prefix.length)),
           )
-        : !/^data:image\/(?:png|jpeg);base64,[a-z0-9+/]+=*$/i.test(src)
+        : !/^data:image\/(?:png|jpeg|gif);base64,[a-z0-9+/]+=*$/i.test(src)
     )
       img.remove()
   }

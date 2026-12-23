@@ -77,9 +77,19 @@ try {
   await click('Baustein')
   await click('Social Links')
   await p
-    .locator('.mdEditPart input')
-    .nth(1)
+    .getByLabel('Instagram', { exact: true })
     .fill('https://instagram.com/example')
+  const label = p.getByLabel('Instagram · Anzeigename')
+  await label.fill('Fotos & <News>')
+  const social = p.locator('.mdPaper a[data-icon="instagram"]')
+  assert.equal(await social.innerText(), 'Fotos & <News>')
+  assert.equal(
+    await social.getAttribute('href'),
+    'https://instagram.com/example',
+  )
+  await label.fill(' ')
+  assert.equal(await social.innerText(), 'Instagram')
+  await label.fill('Fotos & News')
   await click('Baustein')
   await click('Logo')
   await p.locator('.mdImage input').setInputFiles('server/mail-website.png')
@@ -139,6 +149,7 @@ try {
     )
     await pruneImages(query)
     const mail = await encode(saved, query)
+    assert.match(mail.html, /Fotos &amp; News/)
     assert.match(mail.html, /width="104"/)
     assert.equal(mail.attachments.length, 2)
     assert.doesNotMatch(mail.html, /\/api\//)

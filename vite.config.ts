@@ -31,6 +31,10 @@ export default defineConfig({
             '<template id="licenses">' +
             (
               licenses +
+              '\ngifenc\n' +
+              readFileSync('node_modules/gifenc/LICENSE.md', 'utf8') +
+              '\nFlux\n' +
+              readFileSync('src/effects/LICENSE.md', 'utf8') +
               '\nGrain Flow\n' +
               readFileSync('src/flow/LICENSE.md', 'utf8')
             )

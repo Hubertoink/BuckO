@@ -14,7 +14,12 @@ export async function uploadImage(query, check, { draft, data }) {
   check(data.length <= Math.ceil(limit / 3) * 4, 413)
   const bytes = Buffer.from(data, 'base64')
   const { image } = imageInfo(bytes)
-  check(image === 'image/png' || image === 'image/jpeg', 415)
+  check(
+    image === 'image/png' ||
+      image === 'image/jpeg' ||
+      (draft === library && image === 'image/gif'),
+    415,
+  )
   const id = randomUUID()
   await query(
     'INSERT INTO draft_images(id,draft,mime,content) VALUES ($1,$2,$3,$4)',
@@ -96,7 +101,11 @@ export function inlineImages(draft) {
         filename:
           'Bild-' +
           (parts.length + 1) +
-          (file.mime === 'image/png' ? '.png' : '.jpg'),
+          (file.mime === 'image/png'
+            ? '.png'
+            : file.mime === 'image/gif'
+              ? '.gif'
+              : '.jpg'),
         contentType: file.mime,
         content: file.content,
         contentDisposition: 'inline',

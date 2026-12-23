@@ -9,12 +9,20 @@ export const blocks = {
   event: 'Konzertkarte',
   button: 'Button',
   photo: 'Bild',
+  flux: 'Flux',
+  grain: 'Grain Flow',
   logo: 'Logo',
   line: 'Trennlinie',
   social: 'Social Links',
   marketing: 'Marketinglinks',
   contact: 'Bandkontakt',
 }
+export const platforms = {
+  url: 'Website',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+}
+export const channels = Object.keys(platforms) as (keyof typeof platforms)[]
 export type Kind = keyof typeof blocks
 export type Block = {
   kind: Kind
@@ -22,7 +30,9 @@ export type Block = {
   url?: string
   instagram?: string
   facebook?: string
+  linkNames?: Partial<Record<keyof typeof platforms, string>>
   bytes?: number
+  effect?: import('./effects/render').Effect
 }
 export const colors = {
   iris: '#bda6ff',
@@ -254,12 +264,17 @@ export function renderBlocks(doc: Design, ctx: Context) {
     ? doc.size
     : 'normal'
   const attrs = ' data-tone="' + tone + '" data-size="' + size + '"'
-  const link = (name: string, url?: string, kind = 'social') =>
+  const link = (
+    name: string,
+    url?: string,
+    kind = 'social',
+    icon = 'website',
+  ) =>
     urlOf(url)
       ? '<a data-block="' +
         kind +
         '" data-icon="' +
-        name.toLowerCase() +
+        icon +
         '"' +
         attrs +
         ' href="' +
@@ -300,19 +315,25 @@ export function renderBlocks(doc: Design, ctx: Context) {
                 ]
               : [fill(b.url), fill(b.instagram), fill(b.facebook)]
           const urls = items
-            .map((url, i) => link(['Website', 'Instagram', 'Facebook'][i], url))
+            .map((url, i) => {
+              const key = channels[i]
+              const name = fill(b.linkNames?.[key]).trim() || platforms[key]
+              return link(name, url, 'social', platforms[key].toLowerCase())
+            })
             .filter(Boolean)
           return urls.length ? wrap('links', urls.join(' &nbsp; ')) : ''
         }
         case 'logo':
+        case 'flux':
+        case 'grain':
         case 'photo':
           return b.url
             ? wrap(
-                b.kind,
+                b.kind === 'logo' ? 'logo' : 'photo',
                 '<img alt="' +
                   esc(content || blocks[b.kind]) +
                   '" data-block="' +
-                  b.kind +
+                  (b.kind === 'logo' ? 'logo' : 'photo') +
                   '" data-bytes="' +
                   Number(b.bytes || 0) +
                   '" src="' +

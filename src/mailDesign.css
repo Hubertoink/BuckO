@@ -231,6 +231,14 @@
   display: grid;
   gap: 8px;
 }
+.mdLink {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.mdLink label:only-child {
+  grid-column: 1/-1;
+}
 .mdEditPart small,
 .mdAI small,
 .mdInsert small {
@@ -608,4 +616,224 @@
   background: #e8dcff;
   border-radius: 3px;
   padding: 1px 3px;
+}
+
+/* Toolcraft motif editor */
+.dialog.fxStudio .MuiDialog-paper {
+  width: min(990px, 96vw);
+  max-width: 96vw;
+  max-height: 94dvh;
+  margin: 0;
+  background: #18181c;
+  overflow: hidden;
+}
+.fxTitle,
+.fxFooter {
+  padding: 16px 23px;
+}
+.fxTitle {
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.fxTitle h2 {
+  margin: 0;
+  font-size: 23px;
+  letter-spacing: -0.04em;
+}
+.fxTitle svg {
+  color: var(--accent);
+}
+.fxTitle span,
+.fxRange span,
+.fxTimeline span,
+.fxFooter small {
+  font-size: 12px;
+  color: var(--mute);
+}
+.fxMain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 286px;
+  min-height: 0;
+  overflow: auto;
+}
+.fxStage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
+  min-height: 240px;
+  padding: 24px;
+  background:
+    radial-gradient(#ffffff12 0.8px, transparent 1px) 0 0/13px 13px,
+    #101014;
+}
+.fxFrame {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  position: relative;
+}
+.fxFrame canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.fxTimeline {
+  gap: 12px;
+}
+.fxTimeline span {
+  min-width: 45px;
+}
+.fxStudio input[type='range'] {
+  accent-color: var(--accent);
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  flex: 1;
+  cursor: pointer;
+  min-width: 0;
+  width: 100%;
+}
+.fxControls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 20px 24px;
+  margin: 0;
+  min-width: 0;
+  height: min(510px, 63dvh);
+  border: 0;
+  border-left: 1px solid var(--line);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.fxControls > * {
+  flex-shrink: 0;
+}
+.fxControls b {
+  font-size: 14px;
+}
+.fxControls > b {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.fxWord,
+.fxSwatches {
+  gap: 8px;
+}
+.fxWord input[type='text'],
+.fxFooter select {
+  background: #101014;
+  border: 1px solid #ffffff24;
+  border-radius: 4px;
+  padding: 9px 10px;
+  color: var(--ink);
+  height: 38px;
+}
+.fxWord input[type='text'] {
+  min-width: 0;
+  flex: 1;
+}
+.fxControls input[type='color'] {
+  height: 38px;
+  width: 40px;
+  padding: 0;
+  cursor: pointer;
+  border: 1px solid #ffffff26;
+  border-radius: 4px;
+  background: #101014;
+}
+.fxControls input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 4px;
+}
+.fxSwatches input[type='color'] {
+  flex: 1;
+  min-width: 0;
+}
+.fxControls input[type='color']::-webkit-color-swatch {
+  border: none;
+}
+.fxRange {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  color: #dddbe6;
+  font-size: 13px;
+}
+.fxRange input {
+  grid-column: 1/-1;
+}
+.fxFooter {
+  border-top: 1px solid var(--line);
+}
+.fxFooter .flex {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.fxFooter select {
+  width: auto;
+  font-size: 13px;
+}
+.fxFooter small {
+  display: block;
+  margin-top: 8px;
+}
+.fxFooter .primary {
+  min-width: 152px;
+}
+@media (max-width: 740px) {
+  .fxMain {
+    display: block;
+  }
+  .fxStage {
+    padding: 10px;
+    min-height: 0;
+    height: 32dvh;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .fxControls {
+    border: 0;
+    height: auto;
+    overflow: visible;
+  }
+  .fxFooter {
+    padding: 10px;
+  }
+  .fxFooter .flex {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .fxFooter .grow {
+    display: none;
+  }
+  .fxFooter .flex > * {
+    min-width: 0;
+  }
+  .fxFooter select {
+    padding: 6px;
+  }
+}
+@media (max-height: 610px) {
+  .fxStage {
+    position: static;
+    min-height: 180px;
+    padding: 12px;
+  }
+  .fxControls {
+    height: auto;
+    overflow: visible;
+  }
+  .fxMain {
+    align-items: start;
+  }
+  .fxTitle,
+  .fxFooter {
+    padding: 9px 14px;
+  }
+  .fxFooter small {
+    font-size: 11px;
+  }
 }
