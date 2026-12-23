@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { strict as assert } from 'node:assert'
 import {
   groupLetters,
+  repliesByIncoming,
   calendarHint,
   assignSides,
   conversationInput,
@@ -162,6 +163,29 @@ const testPair = [
     ],
   },
 ]
+const sentReply = { ...testPair[1], sent: true }
+const laterQuestion = { ...testPair[0], id: 4, stamp: '2026-12-15T00:00:00Z' }
+const forwarded = {
+  ...sentReply,
+  id: 3,
+  stamp: '2026-12-14T00:00:00Z',
+  to: 'other@example.org',
+  recipients: ['other@example.org'],
+}
+assert.deepEqual(
+  [...repliesByIncoming([testPair[0], sentReply, forwarded, laterQuestion])],
+  [[1, 2]],
+)
+assert.equal(repliesByIncoming([testPair[0], forwarded]).size, 0)
+assert.equal(repliesByIncoming([sentReply, laterQuestion]).size, 0)
+assert.equal(
+  repliesByIncoming([
+    testPair[0],
+    sentReply,
+    { ...forwarded, recipients: ['other@example.org', 'P@example.org'] },
+  ]).get(1),
+  3,
+)
 const invite = {
   ...testPair[1],
   sent: true,

@@ -23,6 +23,7 @@ import {
   CalendarCheck,
   CalendarClock,
   CalendarRange,
+  CheckCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -71,6 +72,7 @@ import { matchArtist } from './Bands'
 import {
   Conversation,
   replyDraft,
+  replyTarget,
   SourceMail,
   loadLetters,
   type Thread,
@@ -165,7 +167,17 @@ export function Inspector({
 }) {
   const { events, patch, artists } = useDB()
   const [history, show] = useState(false)
-  const thread = useLetters((s) => s.inbox.get(b.receivedId || 0))
+  const catalog = useLetters()
+  const thread = catalog.inbox.get(b.receivedId || 0)
+  const fresh = b.manual || (b.originalEmail && b.originalEmail !== b.email)
+  const target =
+    live && profile && !fresh
+      ? replyTarget(catalog, b.email, b.receivedId, b)
+      : undefined
+  const conversation = catalog.inbox.get(target?.inbound || 0)
+  const answer = conversation?.messages.find(
+    (m) => m.sent && m.id === target?.answeredBy,
+  )
   if (b.deleted)
     return (
       <aside className="inspector">
@@ -231,6 +243,21 @@ export function Inspector({
             </>
           )}
           {live ? <BandLinks b={b} /> : <Player band={b} />}
+          {answer && conversation && (
+            <div className="answeredNote flex">
+              <CheckCheck />
+              <span>
+                Von dir beantwortet ·{' '}
+                <time dateTime={answer.stamp}>
+                  {new Date(answer.stamp).toLocaleString('de-DE', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
+                </time>
+              </span>
+              <SourceMail thread={conversation} source={answer.id} history />
+            </div>
+          )}
           <div className="flex pair">
             {!b.manual && (
               <button className="btn" onClick={() => a.select(b.id)}>
@@ -243,9 +270,11 @@ export function Inspector({
               disabled={!b.email}
               onClick={() => a.compose('reply', b.id)}
             >
-              {b.manual || (b.originalEmail && b.originalEmail !== b.email)
+              {fresh
                 ? 'Nachricht schreiben'
-                : 'Antworten'}
+                : answer
+                  ? 'Weiterschreiben'
+                  : 'Antworten'}
             </button>
           </div>
         </div>
@@ -374,7 +403,13 @@ export function Inspector({
 
 function Letter({ b, a, match }: { b: Band; a: Actions; match?: number }) {
   const [detail, toggle] = useState(false)
-  const thread = useLetters((s) => s.inbox.get(b.receivedId ?? 0))
+  const catalog = useLetters()
+  const thread = catalog.inbox.get(b.receivedId ?? 0)
+  const answered = replyTarget(
+    catalog,
+    b.originalEmail || b.email,
+    b.receivedId,
+  )?.answeredBy
   return (
     <div className="letter enter">
       <Conversation
@@ -425,7 +460,10 @@ function Letter({ b, a, match }: { b: Band; a: Actions; match?: number }) {
           <ArrowUpRight />
         </button>
         <span className="grow" />
-        <Icon label="Antworten" run={() => a.compose('reply', b.id)}>
+        <Icon
+          label={answered ? 'Weiterschreiben' : 'Antworten'}
+          run={() => a.compose('reply', b.id)}
+        >
           <Reply />
         </Icon>
         <Icon label="Weiterleiten" run={() => a.compose('forward', b.id)}>
@@ -1625,7 +1663,9 @@ function Incoming({
   ) => Promise<void>
 }) {
   const { message: m, analysis: a } = entry
-  const thread = useLetters((s) => s.inbox.get(entry.id))
+  const catalog = useLetters()
+  const thread = catalog.inbox.get(entry.id)
+  const answered = replyTarget(catalog, m.email, entry.id)?.answeredBy
   const { artists, events } = useDB()
   const source = thread?.messages.find((x) => x.inbound === entry.id)
   const known = matchArtist(artists, m.email, a.band)
@@ -1736,7 +1776,7 @@ function Incoming({
             <div className="actions flex">
               <button className="btn" onClick={reply}>
                 <Reply />
-                Antworten
+                {answered ? 'Weiterschreiben' : 'Antworten'}
               </button>
             </div>
           </div>

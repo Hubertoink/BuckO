@@ -194,9 +194,11 @@ export function Composer({
       <h2>
         {d.sent
           ? 'Gesendete Nachricht'
-          : replying
-            ? 'Antworten'
-            : 'Neue Nachricht'}
+          : draft.replySentId
+            ? 'Weiterschreiben'
+            : replying
+              ? 'Antworten'
+              : 'Neue Nachricht'}
       </h2>
       {(['to', 'cc', 'bcc'] as const).map(
         (f) =>

@@ -1,5 +1,6 @@
 import {
   groupLetters,
+  repliesByIncoming,
   signature,
   judge,
   calendarHint,
@@ -202,6 +203,7 @@ export function library({ db, config, changed, runInteractive, check }) {
       return {
         id: Math.min(...group.map((x) => x.id)),
         group,
+        answers: repliesByIncoming(group),
         recent,
         sig,
         verdict,
@@ -476,7 +478,17 @@ export function library({ db, config, changed, runInteractive, check }) {
         folders: await folders(),
         rules,
         threads: [...threads, ...trash].map(
-          ({ id, verdict, group, trashed, tag, folder, owner, manual }) => ({
+          ({
+            id,
+            verdict,
+            group,
+            trashed,
+            tag,
+            folder,
+            owner,
+            manual,
+            answers,
+          }) => ({
             tag,
             folder,
             owner,
@@ -507,6 +519,7 @@ export function library({ db, config, changed, runInteractive, check }) {
                 limited,
               }) => ({
                 id,
+                answeredBy: answers?.get(id),
                 inbound,
                 sent,
                 stamp,

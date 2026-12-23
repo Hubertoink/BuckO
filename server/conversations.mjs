@@ -67,6 +67,24 @@ export function groupLetters(messages) {
   }
   return [...groups.values()]
 }
+// groupLetters supplies chronological order. A sent message can answer only
+// the most recent incoming message from each actual recipient in this thread.
+export function repliesByIncoming(group) {
+  const incoming = new Map()
+  const answers = new Map()
+  for (const m of group) {
+    if (!m.sent) {
+      const sender = m.email?.trim().toLowerCase()
+      if (sender) incoming.set(sender, m)
+      continue
+    }
+    for (const address of m.recipients?.length ? m.recipients : [m.to]) {
+      const source = incoming.get(address?.trim().toLowerCase())
+      if (source && m.stamp > source.stamp) answers.set(source.id, m.id)
+    }
+  }
+  return answers
+}
 export const signature = (group, model) =>
   createHash('sha256')
     .update(JSON.stringify([model, group.map((m) => m.id)]))

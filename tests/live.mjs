@@ -205,6 +205,71 @@ try {
   console.log(
     'Reply preview, source, mobile, pinned draft and separated content OK',
   )
+  // Simulate the already synced sent folder without sending anything.
+  const sentId = 80001
+  const sentText = 'Der Soundcheck ist um 17 Uhr bestätigt.'
+  const thread = (
+    await (await p.request.get(root + '/api/letters')).json()
+  ).threads.find((t) => t.messages.some((m) => m.inbound === draft.replyTo))
+  const incoming = thread.messages.at(-1)
+  await p.route('**/api/letters', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    const t = json.threads.find((t) => t.id === thread.id)
+    t.messages.at(-1).answeredBy = sentId
+    t.messages.push({
+      ...incoming,
+      id: sentId,
+      inbound: undefined,
+      sent: true,
+      sender: 'Venue',
+      email: 'venue@example.org',
+      to: incoming.email,
+      stamp: new Date(Date.parse(incoming.stamp) + 60000).toISOString(),
+    })
+    await route.fulfill({ response, json })
+  })
+  const detail = '**/api/letters/' + thread.id
+  await p.route(detail, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({
+      response,
+      json: [
+        ...(await response.json()),
+        { id: sentId, runs: [{ text: sentText }] },
+      ],
+    })
+  })
+  await p.reload()
+  await click('Artists')
+  await p
+    .locator('.gallery .portrait')
+    .filter({ hasText: 'Aster' })
+    .first()
+    .click()
+  await p.locator('.answeredNote').waitFor()
+  await shot('answeredProfile')
+  await p.locator('.answeredNote .sourceMail').click()
+  await p
+    .locator('.sourceCard .richMail')
+    .filter({ hasText: sentText })
+    .waitFor()
+  await click('Mail schließen')
+  await p
+    .locator('.profile')
+    .getByRole('button', { name: 'Weiterschreiben' })
+    .click()
+  await preview.waitFor()
+  assert.match(await preview.innerText(), /17 Uhr bestätigt/)
+  assert.equal(await p.locator('#to').inputValue(), incoming.email)
+  assert.equal(await p.locator('.writeBody').innerText(), '')
+  await shot('answeredComposer')
+  await click('Bezugsnachricht ausklappen')
+  assert.match(await preview.innerText(), /Noch eine andere Frage/)
+  await click('Schließen')
+  await p.unroute('**/api/letters')
+  await p.unroute(detail)
+  console.log('Sent response status, exact source and composer context OK')
   await click('Einstellungen')
   await click('Alle Geräte abmelden')
   await p.getByLabel('Benutzername').waitFor()

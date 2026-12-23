@@ -1167,6 +1167,31 @@
 .replyMissing {
   padding: 10px 12px;
 }
+.answeredNote {
+  gap: 7px;
+  margin: 12px 0 0;
+  color: #90dfbf;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.answeredNote > svg {
+  width: 16px;
+  flex-shrink: 0;
+}
+.answeredNote time {
+  white-space: nowrap;
+}
+.answeredNote .sourceMail {
+  width: 28px;
+  height: 28px;
+  color: var(--mute);
+}
+.answeredNote .sourceMail:hover {
+  color: var(--ink);
+}
+.replyPreview + .replyPreview {
+  border-top: 1px solid #d5c9ff1a;
+}
 .replyHeading {
   padding: 0 6px 0 12px;
   gap: 8px;
