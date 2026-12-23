@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import { FileText, PanelsTopLeft, ImageOff, Sun, Moon } from 'lucide-react'
@@ -214,6 +215,40 @@ function dim(container: HTMLElement) {
   }
   for (const [el, key, value] of edits) el.style.setProperty(key, value)
 }
+// Share the per-letter preference between the reader and original-mail dialog.
+// Store only the view choice, never the message or the sender.
+const sessionViews = new Map<string, string>()
+function subscribeViews(refresh: () => void) {
+  window.addEventListener('bucko:mail-view', refresh)
+  window.addEventListener('storage', refresh)
+  return () => {
+    window.removeEventListener('bucko:mail-view', refresh)
+    window.removeEventListener('storage', refresh)
+  }
+}
+function useMailView(id: number, automatic: boolean) {
+  const key = 'bucko.mailView.' + id
+  const preference = useSyncExternalStore(subscribeViews, () => {
+    try {
+      return sessionViews.get(key) ?? localStorage.getItem(key)
+    } catch {
+      return sessionViews.get(key)
+    }
+  })
+  const rich = preference ? preference === 'html' : automatic
+  function toggle() {
+    const next = rich ? 'text' : 'html'
+    try {
+      localStorage.setItem(key, next)
+      sessionViews.delete(key)
+    } catch {
+      sessionViews.set(key, next)
+    }
+    window.dispatchEvent(new Event('bucko:mail-view'))
+  }
+  return { rich, toggle }
+}
+
 export function MailLayout({
   id,
   children,
@@ -226,7 +261,11 @@ export function MailLayout({
   const ref = useRef<HTMLDivElement>(null)
   const slot = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<Layout>()
-  const [rich, setRich] = useState(false)
+  const { rich, toggle } = useMailView(id, layout?.auto ?? false)
+  const writeRef = useRef(write)
+  useLayoutEffect(() => {
+    writeRef.current = write
+  }, [write])
   const [dark, setDark] = useState(true)
   const palette = dark ? 'Originalfarben anzeigen' : 'Dunkle Ansicht anzeigen'
   useEffect(() => {
@@ -239,7 +278,6 @@ export function MailLayout({
           .then(({ layout }) => {
             if (active && layout) {
               setLayout(layout)
-              setRich(layout.auto)
             }
           })
           .catch(() => {})
@@ -259,19 +297,22 @@ export function MailLayout({
       const shadow = el.shadowRoot || el.attachShadow({ mode: 'open' })
       const styles = document.createElement('style')
       styles.textContent = base
-      const content = draw(layout, id, write)
+      const content = draw(
+        layout,
+        id,
+        writeRef.current ? (email) => writeRef.current?.(email) : null,
+      )
       shadow.replaceChildren(styles, content)
       if (dark) dim(content)
     } catch {
       setLayout(undefined)
-      setRich(false)
     }
-  }, [layout, rich, id, write, dark])
+  }, [layout, rich, id, dark])
   return (
     <div ref={ref}>
       {layout && (
         <div className="mailViewTools">
-          <button type="button" onClick={() => setRich(!rich)}>
+          <button type="button" onClick={toggle}>
             {rich ? <FileText /> : <PanelsTopLeft />}
             {rich ? 'Textansicht' : 'HTML-Ansicht'}
           </button>

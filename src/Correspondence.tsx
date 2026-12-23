@@ -750,31 +750,68 @@ function Files({ message: m }: { message: Letter }) {
       <Dialog
         open={!!file}
         className="mediaViewer"
-        maxWidth="lg"
+        slotProps={{ paper: { 'aria-label': 'Bildvorschau' } }}
+        fullScreen
         onClose={() => show(-1)}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowRight') step(1)
-          if (e.key === 'ArrowLeft') step(-1)
+          if (!file || e.altKey || e.ctrlKey || e.metaKey) return
+          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            e.preventDefault()
+            e.stopPropagation()
+            step(e.key === 'ArrowRight' ? 1 : -1)
+          }
         }}
       >
         {file && (
           <>
-            <div className="flex">
-              <strong>{file.name}</strong>
-              <span className="grow" />
+            <div className="viewerHeading">
+              <strong title={file.name}>{file.name}</strong>
+              <button
+                type="button"
+                className="icon windowClose"
+                aria-label="Bild schließen"
+                title="Bild schließen (Esc)"
+                onClick={() => show(-1)}
+              >
+                <X />
+              </button>
+            </div>
+            <div
+              className="viewerStage"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) show(-1)
+              }}
+            >
+              <img
+                key={file.part}
+                src={fileURL(m.id, file.part, true)}
+                alt={file.name}
+              />
+            </div>
+            <div
+              className="viewerControls flex"
+              role="group"
+              aria-label="Bildaktionen"
+            >
               {images.length > 1 && (
                 <>
                   <button
                     className="icon"
+                    type="button"
                     aria-label="Vorheriges Bild"
+                    title="Vorheriges Bild (←)"
                     onClick={() => step(-1)}
                   >
                     <ChevronLeft />
                   </button>
-                  {index + 1} / {images.length}
+                  <span aria-live="polite" aria-atomic="true">
+                    {index + 1} / {images.length}
+                  </span>
                   <button
                     className="icon"
+                    type="button"
                     aria-label="Nächstes Bild"
+                    title="Nächstes Bild (→)"
                     onClick={() => step(1)}
                   >
                     <ChevronRight />
@@ -784,20 +821,13 @@ function Files({ message: m }: { message: Letter }) {
               <a
                 className="icon"
                 aria-label="Bild herunterladen"
+                title="Bild herunterladen"
                 download={file.name}
                 href={fileURL(m.id, file.part)}
               >
                 <Download />
               </a>
-              <button
-                className="icon windowClose"
-                aria-label="Bild schließen"
-                onClick={() => show(-1)}
-              >
-                <X />
-              </button>
             </div>
-            <img src={fileURL(m.id, file.part, true)} alt={file.name} />
           </>
         )}
       </Dialog>

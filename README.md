@@ -6,7 +6,7 @@ Privater Booking-Workspace für kleine Konzertlocations. Die Anwendung verbindet
 
 ## Gestaltete E-Mails lesen
 
-Bei HTML-Mails mit aufwendigem Layout öffnet Bucko die formatierte Ansicht automatisch. Über **Textansicht** und **HTML-Ansicht** wechselst du direkt über der Nachricht zwischen beiden Darstellungen. Das Sonnen- oder Mondsymbol wechselt zwischen Originalfarben und dunkler Darstellung. Eingebettete Bilder können aus den Anhängen angezeigt werden. Externe Bilder, Skripte und Formulare bleiben blockiert. Die Darstellung kann daher vom Original abweichen. Für Suche, Antworten und KI bleibt die Textfassung erhalten.
+Bei HTML-Mails mit aufwendigem Layout öffnet Bucko die formatierte Ansicht automatisch. Über **Textansicht** und **HTML-Ansicht** wechselst du direkt über der Nachricht zwischen beiden Darstellungen. Bucko merkt sich deine Wahl für diese Mail im jeweiligen Browser oder in der Desktop-App. Der Lesebereich und das Fenster **Originalmail** teilen sich die Einstellung. Das Sonnen- oder Mondsymbol wechselt zwischen Originalfarben und dunkler Darstellung. Eingebettete Bilder können aus den Anhängen angezeigt werden. Externe Bilder, Skripte und Formulare bleiben blockiert. Die Darstellung kann daher vom Original abweichen. Für Suche, Antworten und KI bleibt die Textfassung erhalten.
 
 Ältere Eingänge werden beim Anzeigen einmalig aus dem verbundenen IMAP-Posteingang ergänzt, sofern das passende Original dort noch verfügbar ist. Ist kein Layout verfügbar, bleibt die Textansicht erhalten.
 

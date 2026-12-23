@@ -36,6 +36,12 @@ const source = Buffer.from(
     'Content-Transfer-Encoding: base64',
     '',
     readFileSync('src-tauri/icons/icon.png').toString('base64'),
+    '--TEST',
+    'Content-Type: image/png; name=Preview-with-a-very-long-name-for-small-devices-and-very-little-space.png',
+    'Content-Disposition: attachment',
+    'Content-Transfer-Encoding: base64',
+    '',
+    readFileSync('src-tauri/icons/32x32.png').toString('base64'),
     '--TEST--',
     '',
   ].join('\r\n'),
@@ -123,12 +129,75 @@ try {
   await area.screenshot({ path: 'test-results/rich-test.png' })
   await p.getByRole('button', { name: 'Textansicht', exact: true }).click()
   await p.locator('.richMail .smartLink').first().waitFor()
-  await p.getByRole('button', { name: 'HTML-Ansicht', exact: true }).click()
+  await p.reload()
+  await p.locator('.row').filter({ hasText: id }).first().click()
+  const textMode = p.getByRole('button', { name: 'HTML-Ansicht', exact: true })
+  await textMode.waitFor()
+  assert.equal(await area.count(), 0)
+  const firstCard = p.locator('.conversation .mailCard').first()
+  await firstCard.hover()
+  await firstCard.locator('.sourceMail').click()
+  const original = p.locator('.mailModal')
+  await original
+    .getByRole('button', { name: 'HTML-Ansicht', exact: true })
+    .click()
+  await original.locator('.mailLayout').waitFor()
+  await original.getByRole('button', { name: 'Mail schließen' }).click()
+  await original.waitFor({ state: 'detached' })
+  await download.waitFor()
+  console.log('Text view after reload and synchronized original-mail view OK')
   await download.waitFor()
   await p.setViewportSize({ width: 1030, height: 720 })
   await p.waitForTimeout(300)
   assert.ok(await area.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
   console.log('HTML mail, switching, inline image, layout recovery, privacy OK')
+  await p.locator('.imageStrip button').first().click()
+  const viewer = p.getByRole('dialog', { name: 'Bildvorschau' })
+  await viewer.waitFor()
+  await p.waitForTimeout(300)
+  const metrics = () =>
+    viewer.evaluate((el) =>
+      [...el.querySelectorAll('button,a')].map((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return [x, y, width, height]
+      }),
+    )
+  const picture = viewer.locator('img')
+  assert.equal(
+    await viewer.evaluate((el) => getComputedStyle(el).backgroundColor),
+    'rgba(0, 0, 0, 0)',
+  )
+  for (const [width, height] of [
+    [1030, 720],
+    [375, 680],
+    [700, 360],
+  ]) {
+    await p.setViewportSize({ width, height })
+    await picture.evaluate((el) => el.decode())
+    const before = await metrics()
+    const first = await picture.boundingBox()
+    assert.ok(first.width > 32 && first.height < height)
+    await viewer.getByRole('button', { name: 'Nächstes Bild' }).click()
+    await picture.evaluate((el) => el.decode())
+    assert.equal((await picture.boundingBox()).width, 32)
+    assert.deepEqual(await metrics(), before)
+    assert.match(
+      await viewer.locator('a').getAttribute('download'),
+      /^Preview-/,
+    )
+    await p.keyboard.press('ArrowLeft')
+    await picture.evaluate((el) => el.decode())
+    assert.deepEqual(await metrics(), before)
+    assert.equal(
+      await viewer.locator('a').getAttribute('download'),
+      'Promo.png',
+    )
+  }
+  await p.keyboard.press('Escape')
+  await viewer.waitFor({ state: 'detached' })
+  console.log(
+    'Fixed lightbox controls, desktop and mobile, keyboard and download target OK',
+  )
 } finally {
   await browser.close()
 }
