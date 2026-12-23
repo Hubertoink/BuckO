@@ -1,3 +1,4 @@
+import { useDesktopInbox } from './DesktopInbox'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Dialog, ThemeProvider, createTheme } from '@mui/material'
@@ -197,7 +198,9 @@ function App() {
     [q, search] = useState('')
   const timer = useRef(0)
   const username = useServer((s) => s.config?.username)
-  const unread = useUnread().count
+  const { count: unread, primaryIds } = useUnread()
+  const catalogue = useLetters()
+  useDesktopInbox(unread, primaryIds, catalogue.threads, catalogue.loaded)
   const palettePicker = (
     <>
       {' '}

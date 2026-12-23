@@ -52,6 +52,10 @@ Ohne Aktivierung gibt es keine automatischen Marketinganfragen. Mit OpenAI-Key p
 
 Die Windows-App öffnet denselben HTTPS-Workspace wie der Browser. Ein Konto wird durch den Betreiber im App-Container eingerichtet. Es gibt keine öffentliche Registrierung. Wer den Quelltext oder den Installer hat, erhält damit keinen Zugriff auf die Daten.
 
+Ab Version 0.4.0 zeigt Bucko in der Windows-Taskleiste die Anzahl ungelesener Konversationen im Posteingang an. Unter **Einstellungen → Profil → Windows-App** kannst du Hinweise mit Absender und Betreff und das Weiterlaufen im Infobereich getrennt aktivieren. Beide Optionen sind zunächst aus und gelten für dieses Gerät. Über das Kontextmenü des Symbols im Infobereich kannst du Bucko vollständig beenden.
+
+Beim Bearbeiten eines Bandkontakts öffnet **/** im Feld **Ansprechperson** oder **E-Mail** eine Suche in Kontakten und synchronisierten Mails. Tippe zum Filtern weiter. Mit Klick oder Eingabetaste übernimmst du den Treffer. Ein bereits ausgefülltes zweites Feld bleibt erhalten. Escape schließt die Suche ohne Änderung.
+
 1. Anmelden und **Posteingang** öffnen. Über **Posteingang → Import & Zuordnung** können Nachrichten auch von Hand importiert und zugeordnet werden. Zum Test genügt eine einzelne EML-Datei. Alternativ über die Einstellungen ein IMAP-Postfach mit App-Passwort verbinden. Der Abruf erfolgt lesend über TLS auf Port 993. Der vollständige Posteingang wird von neu nach alt eingelesen. Im Filtermenü lassen sich Zeitbezug und Art der Nachricht auswählen.
    Das Ordnermenü zeigt **ungelesen / gesamt** für jeden Ordner und Unterordner separat. Ein Verlauf zählt einmal. Im Filtermenü beziehen sich die Zahlen auf den gewählten Ordner und berücksichtigen die Ordnersuche sowie den Reiter **Markiert**.
 2. Jede eingelesene Mail erscheint sofort im Posteingang. Mit aktivierter Automatik ordnet der Server sie auch bei geschlossener App als Anfrage, Rückmeldung, Terminbestätigung, Absage, Spamverdacht oder Sonstiges ein. Eine Anfrage übernehmen oder lokal ablegen. Ein passender bestehender Bandname und dieselbe Absenderadresse führen zu einem gemeinsamen Bandprofil.

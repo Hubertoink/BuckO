@@ -2402,3 +2402,86 @@ a.mailAddress:hover {
   border-radius: 3px;
   max-width: 100%;
 }
+
+.contactEdit .bandLookupRow label {
+  margin-bottom: 5px;
+}
+.bandLookup {
+  position: relative;
+  display: block;
+  margin-bottom: 10px;
+}
+.contactEdit .bandLookup input {
+  padding-right: 36px;
+  margin-top: 0;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.contactEdit .bandLookup button {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 24px;
+  border-radius: 3px;
+  border: 1px solid #ffffff24;
+  background: #ffffff06;
+  font:
+    12px Jet,
+    monospace;
+}
+.contactEdit .bandLookup button:hover,
+.contactEdit .bandLookup input[aria-expanded='true'] + button {
+  background: #bd99ff24;
+}
+.contactMatches {
+  max-height: min(310px, 36vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #1a1a1f;
+  border: 1px solid #42414b;
+  border-radius: 4px;
+  padding: 4px;
+  box-shadow: 0 12px 30px #0009;
+  scrollbar-width: thin;
+  color: var(--ink);
+}
+.contactMatches [role='option'] {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+  cursor: pointer;
+  padding: 9px 10px;
+  font-size: 13px;
+  border-radius: 3px;
+}
+.contactMatches [role='option'][aria-selected='true'] {
+  background: #c9aeff20;
+}
+.contactMatches [role='option']:hover {
+  background: #c9aeff32;
+}
+.contactMatches svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+  margin-top: 2px;
+}
+.contactMatches :is(strong, span, small) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.55;
+}
+.contactMatches small,
+.contactMatches p {
+  font-size: 12px;
+  color: var(--mute);
+}
+.contactMatches p {
+  margin: 12px;
+}

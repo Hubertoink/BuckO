@@ -1,13 +1,15 @@
 [package]
 name = "bucko"
-version = "0.3.0"
+version = "0.4.0"
 description = "Bucko Booking Workspace"
 edition = "2021"
 [build-dependencies]
 tauri-build = {version = "2",features = [] }
 [dependencies]
-tauri = {version = "2",features = [] }
+tauri = {version = "2",features = ["tray-icon"] }
 [target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.9"
+tauri-plugin-single-instance = "2"
 windows-sys = { version = "0.61.2", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
 [profile.release]
 strip = true

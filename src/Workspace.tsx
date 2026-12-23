@@ -1,3 +1,4 @@
+import { DesktopSettings, clearDesktopInbox } from './DesktopInbox'
 import { useEffect, useState, type ReactNode } from 'react'
 import { channels, titles, type Sources, type Promotions } from './Marketing'
 import { create } from 'zustand'
@@ -204,6 +205,7 @@ export function Workspace({ children }: { children: ReactNode }) {
     [start, boot] = useState(live)
   useEffect(() => {
     if (!live) return
+    clearDesktopInbox()
     api('session')
       .then((r) => (r.active ? refresh() : null))
       .catch(() => notify('Server nicht erreichbar'))
@@ -645,6 +647,7 @@ export function Preferences({ children }: { children: ReactNode }) {
                 <p>Das Farbschema gilt auf diesem Gerät.</p>
               </section>
             </div>
+            <DesktopSettings />
             <div className="flex between signout">
               <button onClick={() => logout(false)}>Abmelden</button>
               <button onClick={() => logout(true)}>Alle Geräte abmelden</button>

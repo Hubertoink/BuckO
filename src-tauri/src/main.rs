@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod inbox;
+
 use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
 
 fn open_web(url: Url) {
@@ -40,11 +43,19 @@ fn open_web(url: Url) {
     }
 }
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            inbox::restore(app)
+        }))
+        .manage(inbox::Inbox::default())
+        .invoke_handler(tauri::generate_handler![inbox::sync_inbox]);
+    builder
         .setup(|app| {
             let home = Url::parse("https://buco.stato-okja.de/")?;
             let origin = home.origin();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(home))
+            let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(home))
                 .title("Bucko")
                 .inner_size(1420.0, 900.0)
                 .min_inner_size(800.0, 580.0)
@@ -53,8 +64,14 @@ fn main() {
                     open_web(url);
                     tauri::webview::NewWindowResponse::Deny
                 })
-                .on_navigation(move |url| url.origin() == origin)
-                .build()?;
+                .on_navigation(move |url| url.origin() == origin);
+            #[cfg(windows)]
+            let builder = builder.initialization_script(
+                "if (window.top === window && location.origin === 'https://buco.stato-okja.de') Object.defineProperty(window,'__BUCKO_INBOX__',{value: data => window.__TAURI_INTERNALS__.invoke('sync_inbox',data)})"
+            );
+            let _window = builder.build()?;
+            #[cfg(windows)]
+            inbox::setup(&_window)?;
             Ok(())
         })
         .run(tauri::generate_context!())

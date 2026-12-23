@@ -1,3 +1,4 @@
+import { BandContactFields } from './BandContactFields'
 import { useState } from 'react'
 import { Pencil, Check, X } from 'lucide-react'
 import { useDB, type Band } from './data'
@@ -204,26 +205,13 @@ export function BandContact({
           </button>
         </div>
       </div>
-      <label>
-        Ansprechperson
-        <input
-          autoFocus
-          autoComplete="off"
-          maxLength={120}
-          value={name}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
-      <label>
-        E-Mail
-        <input
-          type="email"
-          autoComplete="off"
-          maxLength={254}
-          value={email}
-          onChange={(e) => address(e.target.value)}
-        />
-      </label>
+      <BandContactFields
+        band={b}
+        name={name}
+        email={email}
+        set={set}
+        address={address}
+      />
       {duplicate && (
         <small role="alert">
           Diese Band mit dieser Adresse ist bereits vorhanden.

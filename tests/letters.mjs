@@ -489,6 +489,12 @@ const shot = async (n) => {
 p.setDefaultTimeout(7500)
 try {
   await p.setViewportSize({ width: 1400, height: 840 })
+  await p.addInitScript(() => {
+    window.updates = []
+    window.__BUCKO_INBOX__ = async (update) => {
+      window.updates.push(update)
+    }
+  })
   await p.goto(root)
   await p.getByLabel('Benutzername').fill(process.env.BUCKO_USER)
   await p
@@ -1034,8 +1040,33 @@ try {
     await p.locator('.bandLinks a[href="https://nova.bandcamp.com/"]').waitFor()
   }
   await click('Kontakt bearbeiten')
-  await p.locator('.contactEdit input[type=email]').fill('changed@example.org')
-  await p.getByLabel('Ansprechperson').fill('Jules')
+  const person = p.getByLabel('Ansprechperson', { exact: true })
+  const address = p
+    .getByLabel('E-Mail', { exact: true })
+    .and(p.locator('.contactEdit input'))
+  const options = p.getByRole('listbox', { name: 'Kontakte und Mails' })
+  await person.fill('')
+  await address.fill('')
+  await address.press('/')
+  await options.getByText('sam@example.org', { exact: true }).first().waitFor()
+  await address.pressSequentially('nova')
+  await shot('contactSlash')
+  await address.press('Enter')
+  assert.equal(await address.inputValue(), 'sam@example.org')
+  assert.equal(await person.inputValue(), 'Sam')
+  const original = await person.inputValue()
+  await person.press('/')
+  await person.press('Escape')
+  assert.equal(await person.inputValue(), original)
+  await address.fill('changed@example.org')
+  await person.fill('/sam')
+  await options.getByText('sam@example.org', { exact: true }).first().click()
+  assert.equal(await address.inputValue(), 'changed@example.org')
+  assert.ok(!(await person.inputValue()).startsWith('/'))
+  console.log(
+    'Slash lookup in both profile fields, cancel and preserved address OK',
+  )
+  await person.fill('Jules')
   await shot('editContact')
   await click('Kontakt speichern')
   await p.locator('.bandContact').filter({ hasText: 'Jules' }).waitFor()
@@ -1098,7 +1129,25 @@ try {
       200,
     )
   }
+  await click('Einstellungen')
+  const alerts = p.locator('.desktopPrefs input').first()
+  assert.equal(await alerts.isChecked(), false)
+  await alerts.check()
+  await p.locator('.desktopPrefs input').last().check()
+  await shot('desktopPrefs')
+  await p.keyboard.press('Escape')
+  await p.waitForFunction(() => window.updates.at(-1)?.tray)
   await importReply('alpha')
+  await p.waitForFunction(() =>
+    window.updates.some((u) => u.subject === 'Read check alpha'),
+  )
+  assert.equal(
+    await p.evaluate(
+      () =>
+        window.updates.filter((u) => u.subject === 'Read check alpha').length,
+    ),
+    1,
+  )
   await importReply('beta', 'alpha')
   await importReply('gamma')
   const rows = await (
@@ -1125,6 +1174,13 @@ try {
   assert.equal(await checkRows.count(), 2)
   const before = Number(await badge.innerText())
   assert.ok(before >= 2)
+  await p.waitForFunction((n) => window.updates.at(-1)?.count === n, before)
+  assert.ok(
+    await p.evaluate(
+      () => window.updates.at(-1).tray && !window.updates.some((u) => u.sender),
+    ),
+  )
+
   const inboxCount = async () => {
     await folders.click()
     const pair = (await counter(line('Posteingang'))).split('/').map(Number)
@@ -1146,6 +1202,14 @@ try {
   assert.equal(Number(await badge.innerText()), before - 1)
   assert.equal((await persisted).status(), 200)
   assert.deepEqual(await inboxCount(), [before - 1, totals[1]])
+  await p.waitForFunction((n) => window.updates.at(-1)?.count === n, before - 1)
+  assert.equal(
+    await p.evaluate(() => window.updates.some((u) => u.sender)),
+    false,
+  )
+  console.log(
+    'Desktop alerts only on new arrivals, taskbar count and tray setting verified',
+  )
   await checkRows.locator('.row').click()
   await checkRows.waitFor({ state: 'detached' })
   await p
