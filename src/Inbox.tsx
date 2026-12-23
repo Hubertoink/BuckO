@@ -518,6 +518,56 @@ function Letter({ b, a, match }: { b: Band; a: Actions; match?: number }) {
   )
 }
 
+function DraftMarker({ items }: { items?: Draft[] }) {
+  if (!items?.length) return null
+  return (
+    <SquarePen
+      className="draftMarker"
+      role="img"
+      aria-label="Entwurf vorhanden"
+    >
+      <title>Entwurf vorhanden</title>
+    </SquarePen>
+  )
+}
+function DraftLinks({
+  items,
+  edit,
+}: {
+  items?: Draft[]
+  edit: (d: Draft) => void
+}) {
+  if (!items?.length) return null
+  return (
+    <div className="draftLinks">
+      {items.length === 1 ? (
+        <button
+          className="flex"
+          title="Entwurf öffnen"
+          aria-label="Entwurf öffnen"
+          onClick={() => edit(items[0])}
+        >
+          <SquarePen />
+          <span>Entwurf</span>
+        </button>
+      ) : (
+        <Menu
+          label="Entwürfe öffnen"
+          title={
+            <>
+              <SquarePen />
+              {items.length}
+            </>
+          }
+          items={items.map((d, i) => [
+            i + 1 + ' · ' + (d.subject || d.to || 'Ohne Betreff'),
+            () => edit(d),
+          ])}
+        />
+      )}
+    </div>
+  )
+}
 function MailPreview({ text }: { text: string }) {
   return <p className="mailExcerpt">{text || 'Kein Nachrichtentext'}</p>
 }
@@ -847,6 +897,24 @@ export function Inbox({
   const outgoing = sent.find((x) => x.thread.id === sentId) ?? sent[0]
   const threadOf = (x: (typeof queued)[number] | Band) =>
     catalog.inbox.get(x.receivedId || 0)
+  // Match any message in this conversation, including replies to an older
+  // message. A shared recipient alone doesn't identify the right thread.
+  const draftIndex = new Map<string, Draft[]>()
+  function draftKey(inbound?: number, band?: number) {
+    const t = inbound && catalog.inbox.get(inbound)
+    return t ? 'thread:' + t.id : inbound ? 'mail:' + inbound : 'band:' + band
+  }
+  for (const d of drafts) {
+    if (d.sent) continue
+    const inbound = d.replyTo ?? d.forwardOf ?? artists[d.band]?.receivedId
+    if (!inbound && d.band < 0) continue
+    const key = draftKey(inbound, d.band)
+    const group = draftIndex.get(key)
+    if (group) group.push(d)
+    else draftIndex.set(key, [d])
+  }
+  const forMail = (x: Item) => draftIndex.get(draftKey(x.receivedId, x.id))
+  const forThread = (t: Thread) => draftIndex.get('thread:' + t.id)
   const matchesSearch = (t?: Thread, b?: Band) =>
     !appliedTerm ||
     hits?.has(t?.id ?? -1) ||
@@ -1388,6 +1456,7 @@ export function Inbox({
                             ? m.recipientName || m.to || 'Gesendet'
                             : m.sender}
                         </strong>
+                        {!trashFolder && <DraftMarker items={forThread(t)} />}
                         <small>
                           {new Date(m.stamp).toLocaleDateString('de-DE', {
                             day: '2-digit',
@@ -1478,6 +1547,7 @@ export function Inbox({
                         <div className="summary">
                           <div className="flex">
                             <strong>{x.name}</strong>
+                            <DraftMarker items={forMail(x)} />
                             {t && t.messages.length > 1 && (
                               <span className="threadBadge">
                                 {t.messages.length}
@@ -1583,6 +1653,7 @@ export function Inbox({
             ) : (
               <>
                 <Mail /> Gesendet <span className="grow" />
+                <DraftLinks items={forThread(outgoing.thread)} edit={edit} />
                 <BandCheck thread={outgoing.thread} />
               </>
             )}
@@ -1644,8 +1715,9 @@ export function Inbox({
           flags={flags}
           notify={a.toast}
           folder={folder}
+          draftLinks={<DraftLinks items={forMail(selected)} edit={edit} />}
           reply={() => edit(replyDraft(entry.message, entry.id))}
-          forward={() => edit(forwardDraft(entry.message))}
+          forward={() => edit(forwardDraft(entry.message, -1, entry.id))}
           prev={index > 0 ? () => read(items[index - 1]) : undefined}
           next={
             index < items.length - 1 ? () => read(items[index + 1]) : undefined
@@ -1672,6 +1744,7 @@ export function Inbox({
               <Genres key={id} b={b} mail />
               <BandCheck compact thread={threadOf(b)} />
               <span className="grow" />
+              <DraftLinks items={forMail(selected)} edit={edit} />
               <div className="mailTools flex">
                 <Icon
                   label={b.star ? 'Markierung entfernen' : 'Markieren'}
@@ -1768,6 +1841,7 @@ export function Inbox({
 }
 
 function Incoming({
+  draftLinks,
   unread,
   toggleRead,
   match,
@@ -1783,6 +1857,7 @@ function Incoming({
   flags,
 }: {
   match?: number
+  draftLinks: React.ReactNode
   unread: boolean
   toggleRead: () => void
   notify: (s: string) => void
@@ -1843,6 +1918,7 @@ function Incoming({
           <MailTag thread={thread} fallback={a.type} notify={notify} />
           <BandCheck compact thread={thread} />
           <span className="grow" />
+          {draftLinks}
           <div className="mailTools flex">
             <Icon
               label={entry.starred ? 'Markierung entfernen' : 'Markieren'}

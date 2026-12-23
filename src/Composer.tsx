@@ -9,7 +9,7 @@ import { useContacts } from './Contacts'
 import { useBandInsert, bandFields } from './BandInsert'
 import { useLetters } from './Correspondence'
 import { linkEditor } from './editorLinks'
-import { DiscardDraft, SendMail } from './MailDecision'
+import { DiscardDraft } from './MailDecision'
 import { useServer } from './Workspace'
 import {
   Bold,
@@ -130,11 +130,15 @@ function ComposerCalendar({
 }
 export function Composer({
   active,
+  busy,
+  send,
   draft,
   close,
   toast,
 }: {
   active: boolean
+  busy: boolean
+  send: (draft: Draft, form: HTMLFormElement) => void
   draft: Draft
   close: () => void
   toast: (msg: string) => void
@@ -142,7 +146,7 @@ export function Composer({
   const { artists, events, saveDraft } = useDB()
   const smtp = useServer((s) => s.config?.smtpHost)
   const catalog = useLetters()
-  const [dialog, decide] = useState<'discard' | 'send'>()
+  const [discard, askDiscard] = useState(false)
   const [notice, inform] = useState('')
   const linkTimer = useRef<number>(undefined)
   const [d, set] = useState(draft),
@@ -215,8 +219,9 @@ export function Composer({
   function capture(links = false) {
     const el = input.current!
     if (links) linkEditor(el)
-    change({ body: el.innerText, html: safeHtml(el.innerHTML) })
+    const next = change({ body: el.innerText, html: safeHtml(el.innerHTML) })
     remember()
+    return next
   }
   function format(cmd: string, value?: string) {
     const el = input.current!,
@@ -264,6 +269,7 @@ export function Composer({
     const next = { ...d, ...p }
     set(next)
     saveDraft(next)
+    return next
   }
   function insert(text: string, label = 'Text') {
     format('insertText', text)
@@ -347,18 +353,8 @@ export function Composer({
   return (
     <form
       className="form composer"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (d.sent || (live && !smtp) || dialog) return
-        const editor = input.current!
-        if (!editor.innerText.trim()) {
-          inform('Bitte eine Nachricht eingeben.')
-          editor.focus()
-          return
-        }
-        capture(true)
-        decide('send')
-      }}
+      inert={busy}
+      onSubmit={(e) => e.preventDefault()}
     >
       {!d.sent && calendarBand && (
         <ComposerCalendar
@@ -715,7 +711,7 @@ export function Composer({
               title="Entwurf verwerfen"
               type="button"
               aria-label="Entwurf verwerfen"
-              onClick={() => decide('discard')}
+              onClick={() => askDiscard(true)}
             >
               <Trash2 />
             </button>
@@ -734,9 +730,20 @@ export function Composer({
               </button>
             )}
             <button
-              type="submit"
+              type="button"
               className="btn primary"
-              disabled={live && !smtp}
+              disabled={busy || (live && !smtp)}
+              onClick={(event) => {
+                const form = event.currentTarget.form!
+                if (!active || busy || discard || !form.reportValidity()) return
+                const editor = input.current!
+                if (!editor.innerText.trim()) {
+                  inform('Bitte eine Nachricht eingeben.')
+                  editor.focus()
+                  return
+                }
+                send(capture(true), form)
+              }}
               title={
                 live && !smtp
                   ? 'STRATO-Postfach im Workspace verbinden'
@@ -744,28 +751,22 @@ export function Composer({
               }
             >
               <Send />
-              {live ? 'Senden' : 'Versand simulieren'}
+              {busy
+                ? 'Wird gesendet …'
+                : live
+                  ? 'Senden'
+                  : 'Versand simulieren'}
             </button>
           </div>
         </>
       )}
-      {dialog === 'discard' && (
+      {discard && (
         <DiscardDraft
           draft={d}
-          cancel={() => decide(undefined)}
+          cancel={() => askDiscard(false)}
           done={() => {
             close()
             toast('Entwurf verworfen')
-          }}
-        />
-      )}
-      {dialog === 'send' && (
-        <SendMail
-          draft={d}
-          cancel={() => decide(undefined)}
-          done={(msg) => {
-            close()
-            toast(msg)
           }}
         />
       )}

@@ -677,9 +677,8 @@ export function Preferences({ children }: { children: ReactNode }) {
                         {c.user}
                       </p>
                       <p>
-                        Versand mit dem gespeicherten Postfachzugang, nur nach
-                        deiner Bestätigung. Bucko legt eine Kopie in „Gesendet“
-                        ab.
+                        Ein Klick auf „Senden“ verschickt die Mail direkt über
+                        dieses Postfach. Bucko legt eine Kopie in „Gesendet“ ab.
                       </p>
                       <button
                         className="btn"

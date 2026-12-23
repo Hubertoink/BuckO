@@ -328,9 +328,11 @@ export function replyTarget(
 export function forwardDraft(
   message: { subject: string; sender: string; body: string },
   band = -1,
+  forwardOf?: number,
 ): Draft {
   return {
     ...emptyDraft(band),
+    forwardOf,
     subject: 'Fwd: ' + message.subject,
     body:
       '\n\n— Weitergeleitete Nachricht von ' +

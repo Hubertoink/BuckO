@@ -181,8 +181,7 @@ if (process.env.BUCKO_MOCK_WEB) {
     assert.match(await editor.innerText(), /test\. Bitte$/)
     await click('Entwurf verwerfen')
     await p.locator('.mailDecision').getByText('Abbrechen').click()
-    await click('Senden')
-    await p.locator('.mailDecision').getByText('Abbrechen').click()
+    await p.locator('#subject').press('Enter')
     assert.equal(submitted, 0)
     await click('Entwurf speichern')
     await p.locator('.listtitle .menu>button').click()
@@ -196,14 +195,27 @@ if (process.env.BUCKO_MOCK_WEB) {
     await p.waitForTimeout(360)
     await p.screenshot({ path: 'test-results/send-editor.png' })
     await click('Senden')
-    await p.waitForTimeout(360)
-    await p.screenshot({ path: 'test-results/send-review.png' })
-    await click('Jetzt senden')
     await click('Zurück zum Entwurf')
-    await click('Senden')
-    await click('Jetzt senden')
+    assert.equal(submitted, 1)
+    assert.match(await editor.innerText(), /Bitte/)
+    await p.evaluate(() => {
+      window.slide = false
+      const animate = Element.prototype.animate
+      Element.prototype.animate = function (frames, opts) {
+        if (
+          this.classList.contains('draftWindow') &&
+          frames.at(-1)?.transform?.includes('translateX')
+        )
+          window.slide = true
+        return animate.call(this, frames, opts)
+      }
+    })
+    await p
+      .getByRole('button', { name: 'Senden', exact: true })
+      .dblclick({ delay: 25 })
     await p.locator('.composer').waitFor({ state: 'detached' })
     assert.equal(submitted, 2)
+    assert.equal(await p.evaluate(() => window.slide), true)
     assert.equal(await row.count(), 0)
     await click('Neue Nachricht')
     await p.locator('#subject').fill('Outbox check')

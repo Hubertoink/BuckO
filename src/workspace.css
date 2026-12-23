@@ -884,29 +884,6 @@
 .mailDecision .form {
   overflow-wrap: anywhere;
 }
-.mailDecision dl > div {
-  display: flex;
-  gap: 12px;
-  line-height: 1.55;
-  margin-bottom: 4px;
-}
-.mailDecision dt {
-  color: var(--mute);
-  width: 52px;
-  flex: none;
-}
-.mailDecision dd {
-  margin: 0;
-}
-.mailDecision .sendPreview {
-  white-space: pre-wrap;
-  max-height: 32dvh;
-  overflow: auto;
-  line-height: 1.55;
-  border-left: 2px solid var(--accent);
-  padding: 4px 14px;
-  color: #ddd;
-}
 .mailDecision .discardNow {
   background: #9e3040;
   color: white;

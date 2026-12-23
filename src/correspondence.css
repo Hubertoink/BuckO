@@ -2105,3 +2105,51 @@
     padding-right: 17px;
   }
 }
+
+.summary .draftMarker {
+  flex: none;
+  color: var(--accent);
+}
+.draftLinks {
+  flex: none;
+}
+.draftLinks > button,
+.draftLinks .menu > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 9px;
+  background: #c9b7ff12;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+}
+.draftLinks button svg {
+  width: 15px;
+  height: 15px;
+}
+.draftLinks > button:hover,
+.draftLinks .menu > button:hover {
+  background: #c9b7ff26;
+  color: white;
+}
+.draftLinks .options {
+  max-width: min(320px, 74vw);
+}
+.draftLinks .options button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@container (max-width:720px) {
+  .draftLinks > button span {
+    display: none;
+  }
+}
+@media (max-width: 990px) {
+  .draftLinks > button span {
+    display: none;
+  }
+}
