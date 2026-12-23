@@ -108,6 +108,42 @@ if (process.env.BUCKO_MOCK_WEB) {
     console.log(
       'Search to exact archived mail and opt-in historical AI processing OK',
     )
+    await post('settings', { autoAI: false })
+    for (let i = 0; i < 103; i++) {
+      const source = Buffer.from(
+        [
+          'From: Sample <artist' + i + '@example.org>',
+          'To: venue@example.org',
+          'Subject: Pagination ' + token + ' ' + i,
+          'Message-ID: <' + token + '-' + i + '@example.org>',
+          'Date: ' + new Date().toUTCString(),
+          '',
+          'Test mail ' + i,
+        ].join('\r\n'),
+      ).toString('base64')
+      await post('import', { source })
+    }
+    await p.reload()
+    await p.setViewportSize({ width: 1024, height: 760 })
+    await click('Ordner durchsuchen')
+    await p.getByLabel('In diesem Ordner suchen').fill('Pagination ' + token)
+    await p.locator('.folderSearch small').filter({ hasText: '100+' }).waitFor()
+    await click('Filtern und sortieren')
+    const popup = p.locator('.tabs .options')
+    await popup.getByText('Alle Filter entfernen').waitFor()
+    assert((await popup.boundingBox()).x >= 0)
+    assert.equal(
+      (await popup.locator('.mailCounter').first().innerText()).replace(
+        /\s/g,
+        '',
+      ),
+      '103/103',
+    )
+    await p.keyboard.press('Escape')
+    await click('Weitere Nachrichten')
+    await p.locator('.folderSearch small').filter({ hasText: '103' }).waitFor()
+    assert.equal(await p.locator('.mailRow').count(), 103)
+    console.log('Folder filter totals across pages OK')
   } finally {
     await browser.close()
   }

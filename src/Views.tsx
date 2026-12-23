@@ -9,6 +9,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Mail,
+  LayoutGrid,
+  List,
   Plus,
   Search,
 } from 'lucide-react'
@@ -375,6 +377,9 @@ export function Planner({
 export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
   const { artists, events } = useDB()
   const [q, set] = useState('')
+  const [list, setList] = useState(
+    () => localStorage.getItem('bucko.artistView') === 'list',
+  )
   const filtered = artists.filter(
     (b) =>
       !b.deleted &&
@@ -391,6 +396,31 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
         <AddBand />
         {!bookings && live && <BandBin />}
         <span className="grow" />
+        {!bookings && (
+          <div className="artistView flex" role="group" aria-label="Ansicht">
+            {[
+              { label: 'Galerieansicht', icon: LayoutGrid, isList: false },
+              { label: 'Listenansicht', icon: List, isList: true },
+            ].map(({ label, icon: Symbol, isList }) => (
+              <button
+                type="button"
+                key={label}
+                aria-label={label}
+                title={label}
+                aria-pressed={list === isList}
+                onClick={() => {
+                  setList(isList)
+                  localStorage.setItem(
+                    'bucko.artistView',
+                    isList ? 'list' : 'grid',
+                  )
+                }}
+              >
+                <Symbol />
+              </button>
+            ))}
+          </div>
+        )}
         <label className="lookup">
           <Search />
           <input
@@ -445,6 +475,33 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
             )
           })}
         </div>
+      ) : list ? (
+        <ul className="artistList">
+          {filtered.map((b) => (
+            <li key={b.id}>
+              <button
+                className="artistSummary"
+                onClick={() => a.profile(b.id)}
+                title={[b.name, b.city, ...b.bandTags]
+                  .filter(Boolean)
+                  .join(' · ')}
+              >
+                <span className="thumb">
+                  <Photo id={b.id} />
+                </span>
+                <strong>{b.name}</strong>
+                <span>{b.city}</span>
+                <span>{b.bandTags.join(' · ')}</span>
+              </button>
+              <Rating b={b} />
+              {!b.manual && (
+                <Icon label="Zur Nachricht" run={() => a.select(b.id)}>
+                  <Mail />
+                </Icon>
+              )}
+            </li>
+          ))}
+        </ul>
       ) : (
         <div className="gallery">
           {filtered.map((b) => (

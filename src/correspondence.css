@@ -1391,7 +1391,7 @@
   flex-shrink: 0;
 }
 .listtitle .folderMenu .options {
-  width: min(270px, calc(100vw - 54px));
+  width: min(318px, calc(100vw - 54px));
   max-height: min(65dvh, 580px);
   scrollbar-width: thin;
 }
@@ -1786,4 +1786,164 @@
 }
 .webCover small {
   font-size: 12px;
+}
+
+/* Menu totals share a right edge, even for nested and editable folders. */
+.options .mailCounter {
+  flex: none;
+  margin-left: auto;
+  color: var(--mute);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.mailCounter .hasUnread {
+  color: var(--accent);
+}
+.folderLine,
+.tabs .options button {
+  position: relative;
+}
+.folderLine button:first-child {
+  padding-right: 44px;
+}
+.folderLine .folderEdit {
+  position: absolute;
+  right: 2px;
+  background: #232321;
+}
+.folderLine button:first-child svg:last-child,
+.tabs .options button svg {
+  position: absolute;
+  right: 11px;
+}
+.tabs .options {
+  width: min(314px, calc(100vw - 54px));
+  scrollbar-width: thin;
+}
+.tabs .options button {
+  padding-right: 36px;
+  gap: 8px;
+}
+.tabs .options button span {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+@media (min-width: 700px) and (max-width: 1320px) {
+  .tabs .options {
+    width: 276px;
+  }
+}
+.artistView {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 3px;
+  gap: 2px;
+}
+.artistView button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 31px;
+  color: var(--mute);
+  border-radius: 2px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.artistView button:hover {
+  color: white;
+  background: #ffffff0b;
+}
+.artistView button[aria-pressed='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.artistView svg {
+  width: 17px;
+}
+.artistList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.artistList li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 34px;
+  gap: clamp(10px, 2vw, 32px);
+  align-items: center;
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
+  transition: background 0.15s;
+}
+.artistList li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.artistList li:is(:hover, :focus-within) {
+  background: #ffffff08;
+}
+.artistSummary {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 46px minmax(0, 1fr) minmax(0, 0.64fr) minmax(0, 1.3fr);
+  gap: 16px;
+  text-align: left;
+  padding: 10px 0;
+  color: var(--mute);
+  font-size: 13px;
+}
+.artistSummary .thumb {
+  width: 100%;
+}
+.artistSummary strong {
+  color: white;
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+.artistSummary :is(strong, span:not(.thumb, .photo)) {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@media (max-width: 900px) {
+  .artistSummary {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 2px 12px;
+  }
+  .artistSummary .thumb {
+    grid-row: 1/4;
+    align-self: center;
+  }
+  .artistSummary span:empty:not(.thumb, .photo) {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .directory .viewtitle .lookup {
+    flex: 1 1 152px;
+    width: auto;
+  }
+  .artistList li {
+    grid-template-columns: minmax(0, 1fr) 34px;
+    gap: 0 6px;
+    padding: 0 0 10px;
+  }
+  .artistList .icon {
+    grid-area: 1/2;
+  }
+  .artistSummary {
+    padding-bottom: 5px;
+  }
+  .artistList .rating {
+    grid-area: 2 / 1;
+    margin-left: 60px;
+    gap: 7px;
+  }
+  .artistList .rating svg {
+    width: 16px;
+    height: 16px;
+  }
 }

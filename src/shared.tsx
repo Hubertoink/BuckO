@@ -119,16 +119,35 @@ export function Status({ b }: { b: Band }) {
     </>
   )
 }
+export type MailCount = { unread: number; total: number }
+export function countDescription(count?: MailCount) {
+  return (count?.unread ?? 0) + ' ungelesen, ' + (count?.total ?? 0) + ' gesamt'
+}
+export function MailCounter({ count }: { count?: MailCount }) {
+  return (
+    <small
+      className="mailCounter"
+      aria-hidden="true"
+      title={countDescription(count)}
+    >
+      <b className={count?.unread ? 'hasUnread' : ''}>{count?.unread ?? 0}</b> /{' '}
+      {count?.total ?? 0}
+    </small>
+  )
+}
 export function Menu({
   title,
   items,
+  counts,
   label,
 }: {
   title: ReactNode
   items: [string, () => void, boolean?][]
+  counts?: () => Map<string, MailCount>
   label?: string
 }) {
   const [open, toggle] = useState(false)
+  const totals = open ? counts?.() : undefined
   return (
     <div
       className="menu"
@@ -151,12 +170,16 @@ export function Menu({
             {items.map(([t, click, selected]) => (
               <button
                 key={t}
+                aria-description={
+                  totals?.has(t) ? countDescription(totals.get(t)) : undefined
+                }
                 onClick={() => {
                   toggle(false)
                   click()
                 }}
               >
-                {t}
+                <span>{t}</span>
+                {totals?.has(t) && <MailCounter count={totals.get(t)} />}
                 {selected && <Check />}
               </button>
             ))}

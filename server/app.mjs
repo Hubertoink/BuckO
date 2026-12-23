@@ -89,21 +89,35 @@ async function config() {
     error: row.sync_error,
   }
 }
-async function publicConfig() {
+async function publicConfig(knownVersion) {
+  const snapshot = version
+  const includeIndex = knownVersion !== String(snapshot)
   const c = await config()
   const routes = await letters.routing()
   const {
-    rows: [{ count, unreadIds, pending, failed, classified, historyRemaining }],
+    rows: [
+      {
+        count,
+        unreadIds,
+        mailIndex,
+        pending,
+        failed,
+        classified,
+        historyRemaining,
+      },
+    ],
   } = await query(
     `SELECT
        count(*) FILTER(WHERE decision='review')::int AS count,
        coalesce(array_agg(id) FILTER(WHERE decision='review' AND unread),'{}') AS "unreadIds",
+       json_agg(json_build_array(id,historical,starred,analysis->>'type'))
+         FILTER(WHERE $2::boolean AND decision='review') AS "mailIndex",
        count(*) FILTER(WHERE queued)::int AS pending,
        count(*) FILTER(WHERE analysis->>'failed'='true' AND NOT queued AND ($1 OR (decision='review' AND eligible)))::int AS failed,
        count(*) FILTER(WHERE decision='review' AND analysis->>'source'='KI' AND analysis->>'failed' IS NULL AND NOT queued)::int AS classified,
        count(*) FILTER(WHERE (NOT eligible OR decision<>'review') AND (analysis->>'source' IS DISTINCT FROM 'KI' OR analysis->>'failed'='true') AND NOT queued)::int AS "historyRemaining"
      FROM inbound WHERE decision IN ('review','archived','accepted')`,
-    [!!c.fullHistory],
+    [!!c.fullHistory, includeIndex],
   )
   return {
     build,
@@ -114,6 +128,7 @@ async function publicConfig() {
     model: c.model,
     models,
     unreadIds,
+    mailIndex: includeIndex ? (mailIndex ?? []) : undefined,
     unread: new Set(
       unreadIds
         .filter((id) => !routes.get(id)?.folder)
@@ -123,7 +138,7 @@ async function publicConfig() {
     failed,
     classified,
     activity: activity(),
-    version,
+    version: snapshot,
     sentStatus: c.sent?.status,
     edition: letters.edition,
     scan: c.cursor
@@ -607,7 +622,7 @@ const app = createServer(async (req, res) => {
         return reply(200, {
           ...w,
           researchEdition,
-          config: await publicConfig(),
+          config: await publicConfig(url.searchParams.get('mailVersion')),
         })
       }
       const s = body.state

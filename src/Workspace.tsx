@@ -35,6 +35,12 @@ type Config = {
   failed: number
   unread: number
   unreadIds?: number[]
+  mailIndex?: [
+    id: number,
+    historical: boolean,
+    starred: boolean,
+    category: string | null,
+  ][]
   model: string
   models: string[]
   sentStatus?: string
@@ -103,8 +109,14 @@ export async function refresh() {
   loading = true
   const before = rev
   try {
+    // Only fetch the compact, unpaginated menu index when mail changes.
+    const previous = useServer.getState().config
     const result = await api(
-      'workspace?rev=' + rev + '&research=' + researchEdition,
+      'workspace?rev=' +
+        rev +
+        '&research=' +
+        researchEdition +
+        (previous?.mailIndex ? '&mailVersion=' + previous.version : ''),
     )
     if (dirty || writing || rev !== before) return
     if (result.state) {
@@ -114,6 +126,8 @@ export async function refresh() {
       rev = result.revision
       researchEdition = result.researchEdition || 0
     }
+    if (previous?.version === result.config.version)
+      result.config.mailIndex ??= previous?.mailIndex
     applyConfig(result.config)
     useServer.setState({ error: '' })
   } catch {

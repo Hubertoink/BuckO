@@ -58,7 +58,15 @@ import {
   type Draft,
   states,
 } from './data'
-import { Icon, Rating, Status, Tag, Menu, type Actions } from './shared'
+import {
+  Icon,
+  Rating,
+  Status,
+  Tag,
+  Menu,
+  type Actions,
+  type MailCount,
+} from './shared'
 import { matchArtist } from './Bands'
 import {
   Conversation,
@@ -717,22 +725,24 @@ export function Inbox({
   const outgoing = sent.find((x) => x.thread.id === sentId) ?? sent[0]
   const threadOf = (x: (typeof queued)[number] | Band) =>
     catalog.inbox.get(x.receivedId || 0)
+  const matchesSearch = (t?: Thread, b?: Band) =>
+    !appliedTerm ||
+    hits?.has(t?.id ?? -1) ||
+    (b &&
+      localMatch(
+        b.name,
+        b.email,
+        b.city,
+        b.subject,
+        b.body,
+        b.sender,
+        ...b.bandTags,
+        ...b.mailTags,
+      ))
   const candidates = [...artists, ...queued].filter(
     (x) =>
       (threadOf(x)?.folder ?? x.folder) === folder &&
-      (!appliedTerm ||
-        hits?.has(threadOf(x)?.id ?? -1) ||
-        (!('row' in x) &&
-          localMatch(
-            x.name,
-            x.email,
-            x.city,
-            x.subject,
-            x.body,
-            x.sender,
-            ...x.bandTags,
-            ...x.mailTags,
-          ))) &&
+      matchesSearch(threadOf(x), 'row' in x ? undefined : x) &&
       !catalog.deleted.has(x.receivedId || 0) &&
       (!category || (threadOf(x)?.tag ?? x.category) === category) &&
       (!period || older(x) === (period === 'older')) &&
@@ -851,6 +861,71 @@ export function Inbox({
     appliedTerm && selected
       ? hits?.get(threadOf(selected)?.id ?? -1)
       : undefined
+  const resetLabel = live ? 'Alle Filter entfernen' : 'Alle Status'
+  // Only evaluated for an open menu. Each bucket counts a conversation once,
+  // even when different messages in it match different filters.
+  function menuCounts() {
+    const folders = new Map<number, MailCount>()
+    const filters = new Map<string, MailCount>()
+    for (const label of [
+      resetLabel,
+      ...Object.values(categories),
+      'Aktuell',
+      'Früher',
+      ...states,
+    ])
+      filters.set(label, { unread: 0, total: 0 })
+    const seen = new Map<MailCount, Set<string>>()
+    function add(count: MailCount, key: string, isUnread: boolean) {
+      const ids = seen.get(count) ?? new Set<string>()
+      if (ids.has(key)) return
+      ids.add(key)
+      seen.set(count, ids)
+      count.total++
+      if (isUnread) count.unread++
+    }
+    function include(
+      receivedId: number | undefined,
+      historical: boolean,
+      star: boolean,
+      category?: string | null,
+      b?: Band,
+    ) {
+      if (receivedId && catalog.deleted.has(receivedId)) return
+      const t = catalog.inbox.get(receivedId || 0)
+      const location = t?.folder ?? b?.folder ?? 0
+      if (location < 0) return
+      const key = t ? 't' + t.id : receivedId ? 'r' + receivedId : 'b' + b?.id
+      const isUnread = unread.has({ receivedId, unread: b?.unread ?? false })
+      const count = folders.get(location) ?? { unread: 0, total: 0 }
+      folders.set(location, count)
+      add(count, key, isUnread)
+      if (location !== folder || (tab === 2 && !star) || !matchesSearch(t, b))
+        return
+      for (const label of [
+        resetLabel,
+        states[b?.status ?? 0],
+        historical ? 'Früher' : 'Aktuell',
+        categories[t?.tag ?? category ?? ''],
+      ]) {
+        const bucket = filters.get(label)
+        if (bucket) add(bucket, key, isUnread)
+      }
+    }
+    for (const b of artists)
+      include(b.receivedId, older(b), b.star, b.category, b)
+    for (const [id, historical, star, type] of config?.mailIndex ?? [])
+      include(id, historical, star, type)
+    folders.set(1, { unread: 0, total: drafts.filter((d) => !d.sent).length })
+    folders.set(2, {
+      unread: 0,
+      total: live
+        ? catalog.threads.filter((t) => t.messages.some((m) => m.sent)).length
+        : drafts.filter((d) => d.sent).length,
+    })
+    if (live) folders.set(4, { unread: 0, total: catalog.trash.length })
+    return { folders, filters }
+  }
   const pick = (f: number) => {
     change(f)
     setTab(0)
@@ -915,6 +990,7 @@ export function Inbox({
       <aside className="list">
         <div className="listtitle flex between">
           <FolderMenu
+            counts={() => menuCounts().folders}
             folder={folder}
             pick={pick}
             edit={editFolder}
@@ -1039,13 +1115,14 @@ export function Inbox({
                 />
               }
               label="Filtern und sortieren"
+              counts={() => menuCounts().filters}
               items={[
                 [
                   reverse ? 'Neueste zuerst' : 'Älteste zuerst',
                   () => sort(!reverse),
                 ],
                 [
-                  live ? 'Alle Filter entfernen' : 'Alle Status',
+                  resetLabel,
                   () => {
                     setFilter(-1)
                     choose('')
@@ -1078,7 +1155,7 @@ export function Inbox({
                     const first =
                       items.find((x) => x.status === i) ??
                       artists.find((x) => x.folder === folder && x.status === i)
-                    if (first) read(first)
+                    if (first && !live) read(first)
                     back()
                   },
                   filter === i,

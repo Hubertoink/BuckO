@@ -588,6 +588,13 @@ try {
   await p.reload()
   await pickFolder('Sommer')
   await mail.waitFor()
+  const counter = async (item) =>
+    (await item.locator('.mailCounter').innerText()).replace(/\s/g, '')
+  await folders.click()
+  assert.equal(await counter(line('Sommer')), '0/1')
+  assert.equal(await counter(line('Festivals')), '0/0')
+  await shot('folderCounts')
+  await p.keyboard.press('Escape')
   const folderInput = p.getByLabel('In diesem Ordner suchen')
   await click('Ordner durchsuchen')
   await folderInput.fill('no-matching-text-here')
@@ -598,6 +605,15 @@ try {
   await p.locator('.reader .sourceCard').waitFor()
   assert.equal(await p.locator('.modal-search').count(), 0)
   await shot('folderSearch')
+  await click('Filtern und sortieren')
+  const option = (text) =>
+    p
+      .locator('.tabs .options button')
+      .filter({ has: p.getByText(text, { exact: true }) })
+  assert.equal(await counter(option('Rückmeldung')), '0/1')
+  assert.equal(await counter(option('Absage')), '0/0')
+  await shot('filterCounts')
+  await p.keyboard.press('Escape')
   await p.setViewportSize({ width: 390, height: 770 })
   await shot('folderMobile')
   await p.setViewportSize({ width: 1400, height: 840 })
@@ -825,6 +841,28 @@ try {
   await click('Mail schließen')
   await click('Abbrechen')
   await click('Artists')
+  const lookup = p.getByPlaceholder('Band, Genre oder Stadt')
+  await lookup.fill('Nova')
+  await click('Listenansicht')
+  assert.equal(await lookup.inputValue(), 'Nova')
+  const artistRow = p
+    .locator('.artistSummary')
+    .filter({ hasText: 'Nova' })
+    .last()
+  await artistRow.waitFor()
+  await lookup.clear()
+  await shot('artistRows')
+  await p.reload()
+  await click('Artists')
+  await artistRow.waitFor()
+  await p.setViewportSize({ width: 390, height: 770 })
+  await shot('artistRowsMobile')
+  for (const stars of await p.locator('.artistList .rating').all()) {
+    const box = await stars.boundingBox()
+    assert(box && box.x >= 0 && box.x + box.width <= 390)
+  }
+  await p.setViewportSize({ width: 1400, height: 840 })
+  await click('Galerieansicht')
   await portrait.locator('.portrait').click()
   const addressLink = p.locator('.bandContact a[href="mailto:sam@example.org"]')
   await p.evaluate(() =>
@@ -938,6 +976,14 @@ try {
   assert.equal(await checkRows.count(), 2)
   const before = Number(await badge.innerText())
   assert.ok(before >= 2)
+  const inboxCount = async () => {
+    await folders.click()
+    const pair = (await counter(line('Posteingang'))).split('/').map(Number)
+    await p.keyboard.press('Escape')
+    return pair
+  }
+  const totals = await inboxCount()
+  assert.equal(totals[0], before)
   const persisted = p.waitForResponse(
     (r) =>
       r.url().endsWith('/api/workspace') && r.request().method() === 'POST',
@@ -950,6 +996,7 @@ try {
     .waitFor()
   assert.equal(Number(await badge.innerText()), before - 1)
   assert.equal((await persisted).status(), 200)
+  assert.deepEqual(await inboxCount(), [before - 1, totals[1]])
   await checkRows.locator('.row').click()
   await checkRows.waitFor({ state: 'detached' })
   await p

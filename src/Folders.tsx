@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { useLetters, loadLetters, type CustomFolder } from './Correspondence'
 import { api, refresh } from './Workspace'
+import { MailCounter, countDescription, type MailCount } from './shared'
 import { folders } from './data'
 import { live } from './mode'
 
@@ -198,6 +199,7 @@ export function FolderEditor({
   )
 }
 export function FolderMenu({
+  counts,
   folder,
   pick,
   edit,
@@ -205,6 +207,7 @@ export function FolderMenu({
   review,
   notify,
 }: {
+  counts: () => Map<number, MailCount>
   folder: number
   pick: (id: number) => void
   edit: (e: FolderEdit) => void
@@ -215,6 +218,7 @@ export function FolderMenu({
   const [open, toggle] = useState(false)
   const [hover, over] = useState<number>()
   const custom = useLetters((s) => s.folders)
+  const totals = open ? counts() : undefined
   const nodes = tree(custom)
   const active = nodes.find((f) => f.id === folder)
   function choose(action: () => void) {
@@ -287,11 +291,13 @@ export function FolderMenu({
                 <button
                   type="button"
                   title={f.path}
+                  aria-description={countDescription(totals?.get(f.id))}
                   style={{ paddingLeft: 12 + Math.min(f.depth, 6) * 14 }}
                   onClick={() => choose(() => pick(f.id))}
                 >
                   {f.id >= 6 && <Folder />}
                   <span>{f.name}</span>
+                  <MailCounter count={totals?.get(f.id)} />
                   {folder === f.id && <Check />}
                 </button>
                 {f.id >= 6 && (
