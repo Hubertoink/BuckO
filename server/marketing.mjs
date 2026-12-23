@@ -19,8 +19,14 @@ export function sources(input, check) {
     const value = input[ch] || ''
     result[ch] = link(value, ch) ? publicURL(value) : ''
     check(!value || result[ch])
-    if (ch !== 'website' && value)
-      check(/^\/[a-z0-9._-]+\/?$/i.test(new URL(value).pathname))
+    if (ch !== 'website' && value) {
+      const path = new URL(value).pathname
+      check(
+        ch === 'facebook'
+          ? /^\/(?!events(?:\/|$))[a-z0-9._-]+(?:\/events)?\/?$/i.test(path)
+          : /^\/[a-z0-9._-]+\/?$/i.test(path),
+      )
+    }
   }
   check(!result.enabled || channels.some((ch) => result[ch]))
   return result

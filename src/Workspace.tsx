@@ -499,27 +499,52 @@ export function Preferences({ children }: { children: ReactNode }) {
           'Bitte mindestens eine öffentliche Marketing-Quelle eintragen.',
         )
     }
+    const marketingSources = { ...sources }
     for (const ch of channels) {
-      if (!sources[ch].trim()) continue
+      const value = sources[ch].trim()
+      marketingSources[ch] = value
+      if (!value) continue
+      let u: URL
       try {
-        const u = new URL(sources[ch])
-        if (
-          !/^https?:$/.test(u.protocol) ||
-          !u.hostname.includes('.') ||
-          u.password ||
-          u.username ||
-          (ch !== 'website' &&
-            (u.hostname.replace(/^(www|m)\./, '') !== ch + '.com' ||
-              !/^\/[a-z0-9._-]+\/?$/i.test(u.pathname)))
-        )
-          throw Error()
+        u = new URL(value)
       } catch {
         return note(
-          'Bitte die öffentliche ' +
+          'Bitte eine vollständige Adresse für ' +
             titles[ch] +
-            '-Adresse mit https:// prüfen.',
+            ' eingeben, z. B. https://' +
+            (ch === 'website' ? 'club.de' : ch + '.com/club'),
         )
       }
+      if (!/^https?:$/.test(u.protocol))
+        return note(
+          'Die Adresse für ' +
+            titles[ch] +
+            ' muss mit https:// oder http:// beginnen.',
+        )
+      if (!u.hostname.includes('.') || u.port || u.username || u.password)
+        return note(
+          'Bitte für ' +
+            titles[ch] +
+            ' eine öffentliche Adresse ohne Zugangsdaten oder Port eingeben.',
+        )
+      if (ch === 'website') continue
+      if (u.hostname.replace(/^(www|m)\./, '') !== ch + '.com')
+        return note(
+          'Die Adresse für ' + titles[ch] + ' muss zu ' + ch + '.com gehören.',
+        )
+      if (ch === 'facebook') {
+        if (
+          !/^\/(?!events(?:\/|$))[a-z0-9._-]+(?:\/events)?\/?$/i.test(
+            u.pathname,
+          )
+        )
+          return note(
+            'Bitte die Facebook-Seite oder ihre Veranstaltungsübersicht angeben, z. B. facebook.com/club/events/. Einzelne Termine gehören in den Kalender.',
+          )
+      } else if (!/^\/[a-z0-9._-]+\/?$/i.test(u.pathname))
+        return note(
+          'Bitte das Instagram-Profil angeben, z. B. https://instagram.com/club/',
+        )
     }
     const prompts = promptRules.map((r) => ({ ...r, prompt: r.prompt.trim() }))
     if (prompts.some((r) => !r.prompt))
@@ -532,7 +557,7 @@ export function Preferences({ children }: { children: ReactNode }) {
     try {
       const next = await api('settings', {
         promptRules: prompts,
-        marketingSources: sources,
+        marketingSources,
         previousRules,
         memory,
         previousMemory,
@@ -944,7 +969,11 @@ export function Preferences({ children }: { children: ReactNode }) {
                 {channels.map((ch) => (
                   <label key={ch}>
                     {titles[ch]}
-                    {ch === 'website' ? '' : '-Profil'}
+                    {ch === 'facebook'
+                      ? '-Seite oder Veranstaltungsübersicht'
+                      : ch === 'instagram'
+                        ? '-Profil'
+                        : ''}
                     <input
                       type="url"
                       maxLength={600}
@@ -952,7 +981,9 @@ export function Preferences({ children }: { children: ReactNode }) {
                       placeholder={
                         ch === 'website'
                           ? 'https://club.de/konzerte'
-                          : 'https://' + ch + '.com/club'
+                          : ch === 'facebook'
+                            ? 'https://facebook.com/club/events/'
+                            : 'https://instagram.com/club'
                       }
                       onChange={(e) =>
                         changeSources({ ...sources, [ch]: e.target.value })

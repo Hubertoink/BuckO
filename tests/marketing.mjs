@@ -3,6 +3,7 @@ import { launch } from './browser.mjs'
 import { day } from '../server/mailbox.mjs'
 import {
   link,
+  sources,
   targets,
   researchMarketing,
   marketingService,
@@ -15,6 +16,27 @@ const settings = {
   instagram: 'https://instagram.com/venue',
   facebook: 'https://www.facebook.com/venue',
 }
+for (const suffix of ['', '/', '/events', '/events/']) {
+  const facebook = settings.facebook + suffix
+  assert.equal(
+    sources({ ...settings, facebook: facebook + '?ref=page' }, assert.ok)
+      .facebook,
+    facebook,
+  )
+}
+for (const facebook of [
+  'https://facebook.com/events/123',
+  'https://facebook.com/venue/posts/123',
+  'https://facebook.com.attacker.example/venue/events/',
+]) {
+  assert.throws(() => sources({ ...settings, facebook }, assert.ok))
+}
+assert.throws(() =>
+  sources(
+    { ...settings, instagram: settings.instagram + '/events/' },
+    assert.ok,
+  ),
+)
 const state = {
   artists: [{ name: 'Lunar' }, { name: 'Nova' }],
   events: [0, 1].map((band) => ({ band, date, kind: 2 })),
