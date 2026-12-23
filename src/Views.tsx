@@ -1,6 +1,8 @@
+import { SlotMail } from './EventMail'
 import { Marketing, progress, usePromotions } from './Marketing'
-import { Megaphone } from 'lucide-react'
-import { useState, useEffect } from 'react'
+import { Megaphone, ArrowDownUp, ChevronDown } from 'lucide-react'
+import { bookingRows, orders, type Order } from './bookingRows'
+import { useState, useEffect, useMemo } from 'react'
 import { Dialog } from '@mui/material'
 import {
   ArrowUpRight,
@@ -31,6 +33,7 @@ import { CoverPicker, useLetters, SourceMail } from './Correspondence'
 import { Photo } from './Player'
 import {
   SearchBox,
+  Menu,
   WindowClose,
   Icon,
   Rating,
@@ -52,13 +55,16 @@ export function Calendar({
   const [visible, toggle] = useState([true, true, true])
   const [selection, select] = useState('')
   const { links, save } = usePromotions()
-  const nights = new Map<string, Slot[]>()
-  for (const s of events
-    .filter((e) => e.kind === 2)
-    .sort((a, b) => a.time.localeCompare(b.time))) {
-    if (!nights.has(s.date)) nights.set(s.date, [])
-    nights.get(s.date)!.push(s)
-  }
+  const nights = useMemo(() => {
+    const nights = new Map<string, Slot[]>()
+    for (const s of events
+      .filter((e) => e.kind === 2)
+      .sort((a, b) => a.time.localeCompare(b.time))) {
+      if (!nights.has(s.date)) nights.set(s.date, [])
+      nights.get(s.date)!.push(s)
+    }
+    return nights
+  }, [events])
   const openDates = [...nights.keys()]
     .filter(
       (d) => d.slice(0, 7) === month.slice(0, 7) && progress(links[d]) < 3,
@@ -255,6 +261,7 @@ export function Planner({
           <SourceMail thread={origin} source={s.sourceMail} history />
         )}
       </div>
+      {existing && initial.kind !== 2 && <SlotMail slot={initial} />}
       {origin?.verdict?.status === 'open' && (
         <p>KI zum Mailverlauf · Keine eindeutige Zusage.</p>
       )}
@@ -437,6 +444,22 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
   const [list, setList] = useState(
     () => localStorage.getItem('bucko.artistView') === 'list',
   )
+  const [sort, setSort] = useState<Order>(() => {
+    const saved = localStorage.getItem('bucko.bookingOrder')
+    return saved && Object.hasOwn(orders, saved) ? (saved as Order) : 'next'
+  })
+  const [period, setPeriod] = useState('all')
+  const periods = new Map([
+    ['all', 'Alle Zeiträume'],
+    ['future', 'Ab heute'],
+    ['past', 'Vergangen'],
+    ['none', 'Ohne Termin'],
+  ])
+  for (const year of [...new Set(events.map((e) => e.date.slice(0, 4)))]
+    .sort()
+    .reverse())
+    periods.set(year, year)
+  const selected = periods.has(period) ? period : 'all'
   const filtered = artists.filter(
     (b) =>
       !b.deleted &&
@@ -446,13 +469,53 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
         .toLowerCase()
         .includes(q.toLowerCase()),
   )
+  const rows = bookings
+    ? bookingRows(filtered, events, dateKey(new Date()), selected, sort)
+    : []
   return (
-    <div className="view directory enter">
+    <div className={'view directory enter' + (bookings ? ' bookingsView' : '')}>
       <div className="viewtitle flex">
         <h1>{bookings ? 'Bookings' : 'Artists'}</h1>
         <AddBand />
         {!bookings && live && <BandBin />}
         <span className="grow" />
+        {bookings && (
+          <div className="bookingTools flex">
+            <Menu
+              label={'Zeitraum · ' + periods.get(selected)}
+              title={
+                <>
+                  <CalendarDays />
+                  {periods.get(selected)}
+                  <ChevronDown />
+                </>
+              }
+              items={[...periods].map(([key, title]) => [
+                title,
+                () => setPeriod(key),
+                selected === key,
+              ])}
+            />
+            <Menu
+              label={'Sortieren · ' + orders[sort]}
+              title={
+                <>
+                  <ArrowDownUp />
+                  {orders[sort]}
+                  <ChevronDown />
+                </>
+              }
+              items={(Object.keys(orders) as Order[]).map((key) => [
+                orders[key],
+                () => {
+                  setSort(key)
+                  localStorage.setItem('bucko.bookingOrder', key)
+                },
+                sort === key,
+              ])}
+            />
+          </div>
+        )}
         {!bookings && (
           <div className="artistView flex" role="group" aria-label="Ansicht">
             {[
@@ -484,15 +547,17 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
           change={set}
         />
       </div>
-      {!filtered.length && <div className="empty">Keine Treffer</div>}
+      {!(bookings ? rows : filtered).length && (
+        <div className="empty">Keine Treffer</div>
+      )}
       {bookings ? (
         <div className="table">
-          {filtered.map((b) => {
-            const list = events
-              .filter((e) => e.band === b.id)
-              .sort((a, b) => a.date.localeCompare(b.date))
+          {rows.map(({ band: b, slot: e }) => {
             return (
-              <div key={b.id} className="booking">
+              <div
+                key={e ? 'slot-' + e.id : 'band-' + b.id}
+                className="booking"
+              >
                 <button className="flex" onClick={() => a.profile(b.id)}>
                   <div className="thumb">
                     <Photo id={b.id} />
@@ -501,16 +566,18 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
                 </button>
                 <Status b={b} />
                 <div>
-                  {list.map((e) => (
+                  {e ? (
                     <button
                       key={e.id}
                       className="slotLink"
                       onClick={() => a.plan(e.date, e.id, b.id)}
                     >
                       <i style={{ background: calendarColors[e.kind] }} />
-                      {pretty(e.date)} · {kinds[e.kind]}
+                      {pretty(e.date)} · {e.time} · {kinds[e.kind]}
                     </button>
-                  ))}
+                  ) : (
+                    <span className="muted">Ohne Termin</span>
+                  )}
                 </div>
                 <div className="flex">
                   <Icon

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  Mail,
   Globe,
   Megaphone,
   Check,
@@ -15,6 +16,7 @@ import { useDB, pretty, type Slot } from './data'
 import { api, useServer, refresh } from './Workspace'
 import { Icon, WindowClose, type Actions } from './shared'
 import { live } from './mode'
+import { EventMail, useEventMail } from './EventMail'
 import './marketing.css'
 
 export const channels = ['website', 'instagram', 'facebook'] as const
@@ -320,6 +322,12 @@ export function Marketing({
   const slots = nights.get(selection)
   const list = selection === 'list'
   const open = list || !!slots
+  const matches = useEventMail(slots)
+  const [viewMail, showMail] = useState(false)
+  const mail = !!slots && viewMail
+  useEffect(() => {
+    if (!open || list) showMail(false)
+  }, [open, list])
   const done = progress(links[selection])
   useEffect(() => {
     if (!open) return
@@ -339,28 +347,54 @@ export function Marketing({
             aria-label="Zurück zum Kalender"
             onClick={() => select('')}
           />
-          <aside className="promo" aria-label="Marketing" key={selection}>
+          <aside
+            className="promo"
+            aria-label={mail ? 'E-Mails' : 'Marketing'}
+            key={selection}
+          >
             <WindowClose run={() => select('')} />
-            <div className="promoHead">
-              <div className="flex">
-                <Megaphone /> Marketing
-              </div>
-              <h2>{list ? 'Offene Abende' : pretty(selection)}</h2>
-              {slots?.map((s) => (
-                <button
-                  key={s.id}
-                  aria-label={'Termin bearbeiten · ' + artists[s.band].name}
-                  onClick={() => a.plan(s.date, s.id, s.band)}
+            <div className="promoBanner">
+              {list ? (
+                <div className="flex">
+                  <Megaphone /> Marketing
+                </div>
+              ) : (
+                <div
+                  className="promoTabs flex"
+                  role="group"
+                  aria-label="Konzertabend"
                 >
-                  <span className="grow">{artists[s.band].name}</span>
-                  <small>
-                    {s.time} · {s.role}
-                  </small>
-                  <Pencil />
-                </button>
-              ))}
+                  <button aria-pressed={!mail} onClick={() => showMail(false)}>
+                    <Megaphone /> Marketing
+                  </button>
+                  <button aria-pressed={mail} onClick={() => showMail(true)}>
+                    <Mail /> E-Mails <span>{matches.length}</span>
+                  </button>
+                </div>
+              )}
+              <div className="promoHead">
+                <h2>{list ? 'Offene Abende' : pretty(selection)}</h2>
+                {slots?.map((s) => (
+                  <button
+                    key={s.id}
+                    aria-label={'Termin bearbeiten · ' + artists[s.band].name}
+                    onClick={() => a.plan(s.date, s.id, s.band)}
+                  >
+                    <span className="grow">{artists[s.band].name}</span>
+                    <small>
+                      {s.time} · {s.role}
+                    </small>
+                    <Pencil />
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="promoContent">
+            {mail && (
+              <div className="promoContent">
+                <EventMail matches={matches} />
+              </div>
+            )}
+            <div className="promoContent" hidden={mail}>
               {list ? (
                 <>
                   {!openDates.length && (

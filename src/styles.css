@@ -1900,3 +1900,54 @@ option {
     display: none;
   }
 }
+
+.bookingsView .viewtitle {
+  flex-wrap: wrap;
+}
+.bookingTools {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bookingTools .menu > button {
+  padding: 0 10px;
+  height: 36px;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  background: #19191c99;
+  color: var(--ink);
+}
+.bookingTools .menu > button svg {
+  width: 15px;
+  color: var(--accent);
+}
+.bookingTools .menu > button svg:last-child {
+  width: 12px;
+  color: var(--mute);
+}
+.bookingTools .menu:last-child .options {
+  left: auto;
+  right: 0;
+}
+.booking .slotLink {
+  line-height: 1.55;
+}
+.booking .slotLink i {
+  flex: none;
+}
+.booking .muted {
+  font-size: 13px;
+}
+@media (max-width: 740px) {
+  .bookingTools {
+    order: 4;
+    width: 100%;
+  }
+  .bookingTools .menu > button {
+    padding: 0 7px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .bookingTools .menu:last-child {
+    margin-left: auto;
+  }
+}

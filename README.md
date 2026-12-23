@@ -16,6 +16,12 @@ Hat eine Band unter verändertem Betreff weitergeschrieben, öffne per Rechtskli
 
 Die Verbindung gilt nur in Bucko. Die Mails bleiben einzeln erhalten und erscheinen gemeinsam in der Suche, im Verlauf und im Kontext der KI. Die Einstellungen für die automatische Analyse gelten weiterhin. Die jüngste empfangene Nachricht bestimmt die Ablage. Über das Kettensymbol unter dem Betreff oder **Rechtsklick → Verbindungen verwalten → Trennen** lässt sich jede manuelle Verbindung lösen. Die Originalmails und die Kalendertermine bleiben dabei erhalten.
 
+## Bookings und Konzertabende
+
+**Bookings** zeigt jeden Auftritt in einer eigenen Zeile. „Nächste zuerst“ beginnt mit heute und den kommenden Auftritten, danach folgen vergangene Termine vom jüngsten zum ältesten und Bands ohne Termin. Die Auswahl der Sortierung bleibt auf dem Gerät gespeichert. Mit dem Zeitraumfilter lässt sich die Liste auf ein Jahr, „Ab heute“, „Vergangen“ oder „Ohne Termin“ begrenzen.
+
+Im Kalender öffnet ein bestätigter Auftritt die Seitenleiste für den ganzen Abend. Unter **E-Mails** stehen die verknüpften Verläufe und passende Band-Mails mit eindeutiger Datumsangabe. Weitere Band-Mails ohne klaren Terminbezug stehen getrennt darunter. Ein Klick öffnet den vollständigen Verlauf über dem Kalender. Bei Optionen und Anfragen gibt es die Verläufe direkt im Terminfenster.
+
 ## Konzertmarketing
 
 Im Mailverlauf stehen unter dem Betreff die Anzahl und die Reihenfolge der Nachrichten. Bei vorhandenen Informationen öffnet das Kalender-Symbol die zugeordneten Termine mit Quellmail. Das Funkeln zeigt die Einschätzung und Belege aus dem Verlauf.
