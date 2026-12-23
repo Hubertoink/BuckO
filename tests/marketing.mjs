@@ -10,6 +10,7 @@ import {
   marketingIntent,
 } from '../server/marketing.mjs'
 import pg from 'pg'
+import { readFileSync } from 'node:fs'
 import { venuePages } from '../server/event-pages.mjs'
 const date = day(new Date(Date.now() + 7 * 86400000))
 const settings = {
@@ -184,6 +185,78 @@ assert.deepEqual(await researchMarketing(c, nights, request), [
   { date, ch: 'website', url: web },
   { date, ch: 'instagram', url: ig },
 ])
+const social = {
+  ...c,
+  marketingSources: {
+    enabled: true,
+    series: 'Sounds',
+    venue: 'Club Test',
+    instagram: settings.instagram,
+  },
+}
+const reel = 'https://www.instagram.com/reel/xyz/'
+const noDate = {
+  date,
+  channel: 'instagram',
+  url: reel,
+  author: 'venue',
+  quote: 'Nova und Lunar bei Sounds',
+  posted: day(),
+}
+function mockSearch(...posts) {
+  return async (_, options) => {
+    const {
+      nights: [n],
+    } = JSON.parse(JSON.parse(options.body).input)
+    assert.ok(
+      n.queries.some((q) =>
+        ['Club Test', 'Sounds', 'Nova', 'Lunar'].every((w) => q.includes(w)),
+      ),
+    )
+    return Response.json({
+      status: 'completed',
+      output: [
+        {
+          type: 'web_search_call',
+          action: { sources: posts.map(({ url }) => ({ url })) },
+        },
+        {
+          type: 'message',
+          content: [{ type: 'output_text', text: JSON.stringify(posts) }],
+        },
+      ],
+    })
+  }
+}
+const socialNights = targets(state, {}, social.marketingSources)
+const lookup = (posts, db = state) =>
+  researchMarketing(social, socialNights, mockSearch(...posts), db)
+assert.equal((await lookup([noDate]))[0].undated, true)
+assert.equal(
+  (await lookup([noDate, { ...noDate, url: reel.replace('reel', 'p') }]))
+    .length,
+  1,
+)
+assert.ok((await lookup([{ ...noDate, posted: '' }]))[0].reason)
+assert.ok((await lookup([{ ...noDate, posted: date }]))[0].reason)
+assert.ok((await lookup([{ ...noDate, posted: '2021-01-01' }]))[0].reason)
+const repeated = {
+  ...state,
+  events: [
+    ...state.events,
+    ...state.events.map((e) => ({ ...e, date: '2021-02-01' })),
+  ],
+}
+assert.ok((await lookup([noDate], repeated))[0].reason)
+assert.deepEqual(await lookup([{ ...noDate, author: 'other' }]), [])
+assert.deepEqual(await lookup([{ ...noDate, quote: 'Nova allein' }]), [])
+assert.deepEqual(
+  await lookup([{ ...noDate, quote: 'Nova und Lunar am 11.03.2022' }]),
+  [],
+)
+assert.ok(
+  (await lookup([noDate, { ...noDate, url: ig }])).every((x) => x.reason),
+)
 if (process.env.PGHOST === '127.0.0.1' && process.env.PGPORT === '56439') {
   const client = new pg.Client()
   await client.connect()
@@ -192,6 +265,11 @@ if (process.env.PGHOST === '127.0.0.1' && process.env.PGPORT === '56439') {
     await query(
       'create temp table bucko_settings (id int,marketing_scan jsonb);insert into bucko_settings values(1,null);create temp table bucko_workspace(id int,state jsonb);create temp table marketing(day date primary key,links jsonb)',
     )
+    const ddl = readFileSync(
+      new URL('../server/schema.sql', import.meta.url),
+      'utf8',
+    ).match(/CREATE TABLE IF NOT EXISTS marketing_suggestions[^;]+;/)[0]
+    await query(ddl.replace('CREATE TABLE IF NOT EXISTS', 'CREATE TEMP TABLE'))
     await query('insert into bucko_workspace values(1,$1)', [state])
     const service = marketingService({
       query,
@@ -241,6 +319,38 @@ if (process.env.PGHOST === '127.0.0.1' && process.env.PGPORT === '56439') {
     assert.equal((await manual.inspect(date)).checked, false)
     assert.equal((await service.links())[date].instagram, null)
     assert.equal(queries, 3)
+    await service.manual(
+      { date, channel: 'website', url: web + '-edit' },
+      assert.ok,
+    )
+    await query("update marketing set links=links-'instagram'")
+    const run = (...posts) =>
+      marketingService({
+        query,
+        config: async () => social,
+        changed: () => {},
+        runInteractive: (f) => f(),
+        request: mockSearch(...posts),
+      })
+    const uncertain = run({ ...noDate, posted: '' })
+    assert.equal((await uncertain.inspect(date)).suggestionDate, date)
+    const [proposal] = (await uncertain.links())[date].suggestions
+    await uncertain.decide({ id: proposal.id, date, accept: false }, assert.ok)
+    const again = run({ ...noDate, url: reel.replace('reel', 'p') })
+    await again.inspect(date)
+    assert.equal((await again.links())[date].instagram, undefined)
+    assert.equal((await again.links())[date].suggestions, undefined)
+    const other = run({ ...noDate, posted: '', url: ig })
+    await other.inspect(date)
+    const [next] = (await other.links())[date].suggestions
+    await other.decide({ id: next.id, date, accept: true }, assert.ok)
+    const updated = (await other.links())[date]
+    assert.equal(updated.instagram.url, ig)
+    assert.equal(updated.website.url, web + '-edit')
+    assert.equal(updated.suggestions, undefined)
+    await assert.rejects(
+      other.decide({ id: next.id, date, accept: true }, assert.ok),
+    )
   } finally {
     await client.end()
   }

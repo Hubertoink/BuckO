@@ -102,3 +102,11 @@ CREATE TABLE IF NOT EXISTS thread_links (
   target integer NOT NULL REFERENCES letters(id) ON DELETE CASCADE,
   PRIMARY KEY(source,target), CHECK(source < target)
 );
+
+-- Review decisions survive repeat searches and are separate from accepted links.
+CREATE TABLE IF NOT EXISTS marketing_suggestions (
+ id serial PRIMARY KEY, day date NOT NULL, channel text NOT NULL,
+ post text NOT NULL, url text NOT NULL, profile text NOT NULL,
+ bands jsonb NOT NULL, reason text NOT NULL, excerpt text NOT NULL,
+ rejected boolean NOT NULL DEFAULT false, UNIQUE(day,channel,post)
+);

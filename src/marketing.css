@@ -285,3 +285,54 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.linkSuggestion {
+  background: #28252f;
+  border-left: 2px solid #cbbaff;
+  padding: 12px 14px;
+  margin: 12px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.linkSuggestion > a,
+.promoRow .linkSuggestion > a {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  color: #d4c6ff;
+  gap: 6px;
+  font-weight: 600;
+}
+.linkSuggestion svg {
+  width: 15px;
+  height: 15px;
+}
+.linkSuggestion blockquote {
+  margin: 9px 0;
+  line-height: 1.45;
+  color: #efeff2;
+  font-size: 13px;
+}
+.linkSuggestion > span {
+  display: block;
+  color: #bfb9c9;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.linkSuggestion > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.linkSuggestion button {
+  font-size: 12px;
+  font-weight: 550;
+}
+.linkSuggestion .btn {
+  min-height: 31px;
+  height: auto;
+  gap: 5px;
+  padding: 7px 10px;
+}

@@ -11,6 +11,7 @@ export type Evidence = {
 }
 export type Answer = {
   checked?: boolean
+  suggestionDate?: string
   publications?: { label: string; url: string }[]
   checkDate?: string
   draft?: boolean

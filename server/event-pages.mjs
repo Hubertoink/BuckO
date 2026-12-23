@@ -88,7 +88,12 @@ function extract(html, base) {
 
 // Follow only event candidates on the venue's own site. A name in a
 // sidebar, a calendar overview or a search result alone is insufficient.
-export async function venuePages(source, nights, read = download) {
+export async function venuePages(
+  source,
+  nights,
+  read = download,
+  titles = new Map(),
+) {
   const base = new URL(source)
   const signal = AbortSignal.timeout(12000)
   async function page(url) {
@@ -132,8 +137,12 @@ export async function venuePages(source, nights, read = download) {
       )
         matches.add(detail.url)
     }
-    if (matches.size === 1)
-      results.push({ date, ch: 'website', url: [...matches][0] })
+    if (matches.size === 1) {
+      const url = [...matches][0]
+      const title = [...cache.values()].find((d) => d?.url === url)?.titles[0]
+      if (title) titles.set(date, title.replace(/\s+/g, ' ').slice(0, 160))
+      results.push({ date, ch: 'website', url })
+    }
   }
   return results
 }

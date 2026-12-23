@@ -27,7 +27,12 @@ export type Activity = {
 type Config = {
   marketing?: Promotions
   marketingSources?: Sources
-  marketingScan?: { status: string; at: number; added?: number }
+  marketingScan?: {
+    status: string
+    at: number
+    added?: number
+    suggested?: number
+  }
   build?: string
   promptRules?: PromptRule[]
   memory?: string
@@ -940,14 +945,14 @@ export function Preferences({ children }: { children: ReactNode }) {
                 </label>
                 <p>
                   Bucko sucht nach fehlenden Links für bis zu sechs bestätigte
-                  Abende in den nächsten 90 Tagen. Datum, Bandnamen und Quellen
-                  gehen dafür an die OpenAI-Websuche. Es können API-Kosten
-                  entstehen.
+                  Abende in den nächsten 90 Tagen. Datum, Bandnamen, öffentliche
+                  Suchbegriffe und Quellen gehen dafür an die OpenAI-Websuche.
+                  Es können API-Kosten entstehen.
                 </p>
                 <p>
-                  Nur eindeutige Treffer werden ergänzt. Instagram und Facebook
-                  sind öffentlich oft nur teilweise auffindbar. Bucko
-                  veröffentlicht nichts.
+                  Eindeutige Treffer werden ergänzt. Weitere Vorschläge kannst
+                  du im Kalender prüfen. Instagram und Facebook sind öffentlich
+                  oft nur teilweise auffindbar. Bucko veröffentlicht nichts.
                 </p>
                 {scan && (
                   <p role="status">
@@ -957,7 +962,11 @@ export function Preferences({ children }: { children: ReactNode }) {
                         ? 'Suche unterbrochen'
                         : 'Suche läuft …'
                       : scan.status === 'ok'
-                        ? scan.added + ' Links ergänzt'
+                        ? scan.added +
+                          ' Links ergänzt' +
+                          (scan.suggested
+                            ? ' · ' + scan.suggested + ' zur Prüfung'
+                            : '')
                         : scan.status === 'cancelled'
                           ? 'Suche abgebrochen'
                           : 'Suche fehlgeschlagen'}
@@ -966,6 +975,28 @@ export function Preferences({ children }: { children: ReactNode }) {
               </section>
               <section>
                 <h3>Öffentliche Quellen</h3>
+                <label>
+                  Konzertreihe (optional)
+                  <input
+                    maxLength={100}
+                    value={sources.series || ''}
+                    placeholder="Name oder Kürzel"
+                    onChange={(e) =>
+                      changeSources({ ...sources, series: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Spielort (optional)
+                  <input
+                    maxLength={100}
+                    value={sources.venue || ''}
+                    placeholder="Club und Stadt"
+                    onChange={(e) =>
+                      changeSources({ ...sources, venue: e.target.value })
+                    }
+                  />
+                </label>
                 {channels.map((ch) => (
                   <label key={ch}>
                     {titles[ch]}

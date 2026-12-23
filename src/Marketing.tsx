@@ -25,8 +25,21 @@ export const titles = {
   facebook: 'Facebook',
 }
 const icons = { website: Globe, instagram: FaInstagram, facebook: FaFacebook }
-export type Sources = Record<Channel, string> & { enabled: boolean }
-type Night = Partial<Record<Channel, { url: string; auto: boolean } | null>>
+export type Sources = Record<Channel, string> & {
+  enabled: boolean
+  series?: string
+  venue?: string
+}
+type Suggestion = {
+  id: number
+  channel: Channel
+  url: string
+  reason: string
+  excerpt: string
+}
+type Night = Partial<Record<Channel, { url: string; auto: boolean } | null>> & {
+  suggestions?: Suggestion[]
+}
 export type Promotions = Record<string, Night>
 export const progress = (links: Night = {}) =>
   channels.filter((k) => links[k]?.url).length
@@ -54,6 +67,64 @@ export function usePromotions() {
   return { links: remote || demo, save }
 }
 type Save = ReturnType<typeof usePromotions>['save']
+export function LinkSuggestions({
+  date,
+  channel,
+}: {
+  date: string
+  channel?: Channel
+}) {
+  const suggestions = useServer((s) => s.config?.marketing?.[date]?.suggestions)
+  const [busy, wait] = useState(false),
+    [error, warn] = useState('')
+  async function decide(id: number, accept: boolean) {
+    if (busy) return
+    wait(true)
+    warn('')
+    try {
+      const marketing = await api('marketing/decision', { date, id, accept })
+      useServer.setState((s) =>
+        s.config ? { config: { ...s.config, marketing } } : {},
+      )
+    } catch {
+      warn(
+        'Bitte prüfe den aktuellen Stand. Die Zuordnung konnte nicht gespeichert werden.',
+      )
+      await refresh()
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <>
+      {suggestions
+        ?.filter((s) => !channel || s.channel === channel)
+        .map((s) => (
+          <div className="linkSuggestion" key={s.id}>
+            <a href={s.url} target="_blank" rel="noopener noreferrer">
+              {titles[s.channel]} · Beitrag prüfen <ArrowUpRight />
+            </a>
+            <blockquote>„{s.excerpt}“</blockquote>
+            <span>{s.reason}</span>
+            <div>
+              <button
+                className="btn primary"
+                disabled={busy}
+                onClick={() => decide(s.id, true)}
+              >
+                <Check />
+                Übernehmen
+              </button>
+              <button disabled={busy} onClick={() => decide(s.id, false)}>
+                Verwerfen
+              </button>
+            </div>
+          </div>
+        ))}
+      {error && <p role="alert">{error}</p>}
+    </>
+  )
+}
 function ChannelLink({
   date,
   channel,
@@ -187,6 +258,7 @@ function ChannelLink({
             : 'Noch kein Link'}
         </small>
       )}
+      {!editing && !entry && <LinkSuggestions date={date} channel={channel} />}
     </div>
   )
 }
@@ -309,7 +381,9 @@ export function Marketing({
                             .join(' + ')}
                         </b>
                         <small>
-                          Offen ·{' '}
+                          {links[d]?.suggestions?.length
+                            ? 'Vorschlag prüfen · '
+                            : 'Offen · '}
                           {channels
                             .filter((ch) => !links[d]?.[ch])
                             .map((ch) => titles[ch])

@@ -20,6 +20,7 @@ import { ask, type Turn, type Answer, useAI } from './assistant'
 import { useDB } from './data'
 import { useLetters, SourceMail } from './Correspondence'
 import { useServer, api, refresh } from './Workspace'
+import { LinkSuggestions } from './Marketing'
 import { live } from './mode'
 
 // Only animate the verified result. An unverified model answer may be
@@ -426,6 +427,9 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                     <DraftText text={answer.text}>{content}</DraftText>
                   ) : (
                     <p>{content}</p>
+                  )}
+                  {live && !typing && answer.suggestionDate && (
+                    <LinkSuggestions date={answer.suggestionDate} />
                   )}
                   {live &&
                     !typing &&

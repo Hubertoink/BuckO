@@ -784,6 +784,8 @@ const app = createServer(async (req, res) => {
       void work()
       return reply(200, { added: rowCount })
     }
+    if (path === '/api/marketing/decision' && !get)
+      return reply(200, await marketing.decide(body, check))
     if (path === '/api/marketing/search' && !get) {
       check(
         typeof body.date === 'string' && /^\d{4}-\d\d-\d\d$/.test(body.date),
