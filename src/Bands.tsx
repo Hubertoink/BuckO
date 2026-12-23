@@ -1,3 +1,4 @@
+import { WindowClose } from './shared'
 import { useState } from 'react'
 import { Dialog } from '@mui/material'
 import { CalendarDays, Plus, Sparkles, X, TriangleAlert } from 'lucide-react'
@@ -642,16 +643,8 @@ export function SuggestionMenu({
         maxWidth="xs"
         onClose={() => toggle(false)}
       >
+        <WindowClose run={() => toggle(false)} />
         <div className="form">
-          <div className="close">
-            <button
-              aria-label="Schließen"
-              className="icon"
-              onClick={() => toggle(false)}
-            >
-              <X />
-            </button>
-          </div>
           <h2>Terminvorschläge</h2>
           {items.map((t) => (
             <Proposal

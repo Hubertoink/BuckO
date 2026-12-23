@@ -83,7 +83,7 @@ try {
   await click('Kontext einfügen')
   await p.locator('.inserts input').fill('blue hours')
   await shot('context')
-  await p.locator('.inserts button').first().click()
+  await p.locator('.inserts > button').first().click()
   await close()
   await p.reload()
   await p.locator('.listtitle .menu>button').click()
@@ -119,6 +119,23 @@ try {
   await shot('artists')
   await p.locator('.portrait').first().click()
   await shot('profile')
+  const x = p.locator('.modal-artist .windowClose')
+  await x.hover()
+  await p.waitForTimeout(180)
+  assert.deepEqual(
+    await x.evaluate((el) => {
+      const rect = el.getBoundingClientRect(),
+        dialog = el.closest('.MuiDialog-paper').getBoundingClientRect()
+      const style = getComputedStyle(el)
+      return [
+        rect.top - dialog.top,
+        dialog.right - rect.right,
+        style.backgroundColor,
+        style.borderRadius,
+      ]
+    }),
+    [1, 1, 'rgb(232, 17, 35)', '0px'],
+  )
   await close()
   await click('Bookings')
   await shot('bookings')

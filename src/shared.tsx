@@ -1,7 +1,76 @@
 import { Dialog } from '@mui/material'
 import { useState, type ReactNode } from 'react'
-import { Star, ChevronDown, Check } from 'lucide-react'
+import { Star, ChevronDown, Check, X, Search } from 'lucide-react'
 import { colors, states, useDB, type Band } from './data'
+export function ClearSearch({ clear }: { clear: () => void }) {
+  return (
+    <button
+      type="button"
+      className="clearSearch"
+      title="Suchtext löschen"
+      aria-label="Suchtext löschen"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => {
+        e.currentTarget.parentElement?.querySelector('input')?.focus()
+        clear()
+      }}
+    >
+      <X />
+    </button>
+  )
+}
+
+export function SearchBox({
+  value,
+  change,
+  placeholder,
+  autoFocus = false,
+  type = 'text',
+}: {
+  value: string
+  change: (s: string) => void
+  placeholder: string
+  autoFocus?: boolean
+  type?: 'search' | 'text'
+}) {
+  return (
+    <div className="lookup">
+      <Search />
+      <input
+        autoFocus={autoFocus}
+        type={type}
+        aria-label={placeholder}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => change(e.target.value)}
+      />
+      {value && <ClearSearch clear={() => change('')} />}
+    </div>
+  )
+}
+
+export function WindowClose({
+  run,
+  label = 'Schließen',
+}: {
+  run: () => void
+  label?: string
+}) {
+  return (
+    <div className="close">
+      <button
+        type="button"
+        className="icon windowClose"
+        title={label}
+        aria-label={label}
+        onClick={run}
+      >
+        <X />
+      </button>
+    </div>
+  )
+}
+
 export function Icon({
   label,
   children,

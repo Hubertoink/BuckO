@@ -1,11 +1,53 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Minus, Sparkles, Trash2, Plus } from 'lucide-react'
+import {
+  ArrowUp,
+  Copy,
+  Check,
+  Minus,
+  Sparkles,
+  Trash2,
+  Plus,
+} from 'lucide-react'
 import { ask, type Turn, type Answer, useAI } from './assistant'
 import { useDB } from './data'
 import { useLetters, SourceMail } from './Correspondence'
 import { useServer, api } from './Workspace'
 import { live } from './mode'
 
+function DraftText({ text }: { text: string }) {
+  const [status, setStatus] = useState<'ready' | 'copied' | 'failed'>('ready')
+  return (
+    <div className="draftText">
+      <div className="flex between">
+        <strong>Vorschlag · nicht versendet</strong>
+        <button
+          type="button"
+          className="flex"
+          aria-label="Vorschlag kopieren"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(text)
+              setStatus('copied')
+            } catch {
+              setStatus('failed')
+            }
+          }}
+        >
+          {status === 'copied' ? <Check /> : <Copy />}
+          <span role="status">
+            {status === 'copied' ? 'Kopiert' : 'Kopieren'}
+          </span>
+        </button>
+      </div>
+      <p>{text}</p>
+      {status === 'failed' && (
+        <small role="alert">
+          Bitte den Text markieren und manuell kopieren.
+        </small>
+      )}
+    </div>
+  )
+}
 function EvidenceList({ answer }: { answer: Answer }) {
   const threads = useLetters((s) => s.threads)
   return (
@@ -249,6 +291,7 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                     ? [
                         'Mail zusammenfassen',
                         'Was ist noch offen?',
+                        'Schlag mir eine Antwort auf die letzte Mail vor.',
                         'Gibt es eine beidseitige Zusage?',
                       ]
                     : [
@@ -272,7 +315,7 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
                 <p className="privacy">
                   {online
                     ? live
-                      ? 'Die KI durchsucht Mails, Bands und Kalender. Frage, kurzer Chatverlauf, Booking-Wissen, Regeln und passende Auszüge gehen an OpenAI. Es können API-Kosten entstehen.'
+                      ? 'Die KI durchsucht Mails, Bands und Kalender. Auf Wunsch formuliert sie einen Vorschlag zum Kopieren. Frage, kurzer Chatverlauf, Booking-Wissen, Regeln und passende Auszüge gehen an OpenAI. Es können API-Kosten entstehen.'
                       : 'Beim Senden gehen deine Frage, der Chatverlauf und ' +
                         (b
                           ? 'die angezeigte Mail mit Booking-Daten'
@@ -285,7 +328,11 @@ export function Chat({ band, hidden }: { band?: number; hidden: boolean }) {
             {turns.map(({ question, answer }, i) => (
               <div key={i}>
                 <p className="bubble">{question}</p>
-                <p>{answer.text}</p>
+                {answer.draft ? (
+                  <DraftText text={answer.text} />
+                ) : (
+                  <p>{answer.text}</p>
+                )}
                 {live && <EvidenceList answer={answer} />}
                 {b &&
                   answer.genres.map((genre) => (

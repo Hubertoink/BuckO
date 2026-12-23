@@ -9,12 +9,11 @@ import {
   Search,
   Settings2,
   Users,
-  X,
 } from 'lucide-react'
 import { Inbox, Inspector } from './Inbox'
 import { Calendar, Directory, Planner } from './Views'
 import { Composer } from './Composer'
-import { Icon, type Actions } from './shared'
+import { SearchBox, WindowClose, Icon, type Actions } from './shared'
 import { Photo } from './Player'
 import { emptyDraft, useDB, pretty, type Slot, type Draft } from './data'
 import './styles.css'
@@ -425,11 +424,7 @@ function App() {
         aria-label="Bucko"
         className={'dialog modal-' + modal?.type}
       >
-        <div className="close">
-          <Icon label="Schließen" run={close}>
-            <X />
-          </Icon>
-        </div>
+        <WindowClose run={close} />
         {modal?.type === 'settings' && live && (
           <Preferences>{palettePicker}</Preferences>
         )}
@@ -541,15 +536,12 @@ function App() {
         {modal?.type === 'search' && (
           <div className="form">
             <h2>Suchen</h2>
-            <label className="lookup">
-              <Search />
-              <input
-                autoFocus
-                value={q}
-                placeholder="Bands, Nachrichten und Termine"
-                onChange={(e) => search(e.target.value)}
-              />
-            </label>
+            <SearchBox
+              autoFocus
+              value={q}
+              placeholder="Bands, Nachrichten und Termine"
+              change={search}
+            />
             {live && q.trim() && <MailResults key={q.trim()} term={q.trim()} />}
             {live && result.length > 0 && <h3>Bands und Termine</h3>}
             {result.map((b) => (

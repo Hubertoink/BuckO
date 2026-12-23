@@ -10,6 +10,7 @@ export type Evidence = {
   message?: number
 }
 export type Answer = {
+  draft?: boolean
   text: string
   genres: string[]
   sources?: Evidence[]
@@ -145,6 +146,19 @@ export async function ask(
   if (genreOnly && b) return { genres: matches(b), text: '' }
   if (!demo) throw new Error('Keine Verbindung')
   const genres = b ? matches(b) : []
+  if (
+    /entwurf|antwortvorschlag|(?:schreib|verfass|formulier).*(?:antwort|mail|nachricht)/i.test(
+      question,
+    )
+  )
+    return {
+      draft: true,
+      text:
+        'Hallo' +
+        (b ? ' ' + b.name : '') +
+        ',\n\nvielen Dank für eure Nachricht! [Deine Antwort hier ergänzen]\n\nViele Grüße',
+      genres: [],
+    }
   if (/genre|richtung|stil|sound/i.test(question))
     return {
       text: genres.length
@@ -155,11 +169,6 @@ export async function ask(
   if (!b || /termin|datum|option|wann|frei|slot|kalender/i.test(question))
     return {
       text: dates.join('\n\n') || 'Keine Kalendereinträge vorhanden.',
-      genres: [],
-    }
-  if (/schreib|entwurf|verfass|formulier/i.test(question))
-    return {
-      text: 'Ich organisiere Anfragen und schreibe keine E-Mails.',
       genres: [],
     }
   if (/spam/i.test(question))

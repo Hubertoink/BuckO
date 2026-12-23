@@ -744,8 +744,7 @@ kbd {
   z-index: -1;
   background: linear-gradient(0deg, #10100ff5, #10100fa8 20%, #10100f00 65%);
 }
-.expand,
-.close .icon {
+.expand {
   position: absolute;
   top: 16px;
   right: 16px;
@@ -1087,11 +1086,19 @@ option {
 }
 .booking {
   display: grid;
-  grid-template-columns: 1.1fr 1fr 1fr auto;
+  grid-template-columns: minmax(0, 1.1fr) repeat(2, minmax(0, 1fr)) 78px;
   align-items: center;
   border-top: 1px solid var(--line);
   padding: 17px 12px;
   gap: 16px;
+}
+.booking > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.booking .thumb {
+  flex: none;
 }
 .booking .status {
   width: fit-content;
@@ -1137,8 +1144,36 @@ option {
   z-index: 3;
 }
 .close .icon {
-  top: 12px;
-  right: 12px;
+  background: #16161b99;
+}
+.icon.windowClose {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 4;
+  width: 46px;
+  height: 34px;
+  border: 0;
+  border-radius: 0;
+  color: #fff;
+  transition: background-color 100ms;
+}
+.icon.windowClose:hover:not(:disabled) {
+  background: #e81123;
+  color: #fff;
+}
+.windowClose svg {
+  width: 17px;
+  height: 17px;
+}
+.modalMailHead.flex {
+  padding-right: 52px;
+}
+.mediaViewer .MuiPaper-root .flex {
+  padding-right: 44px;
+}
+.tagEditor h3 {
+  padding-right: 32px;
 }
 .form,
 .kit {
@@ -1162,6 +1197,31 @@ option {
 }
 .form .lookup {
   display: flex;
+  margin-bottom: 16px;
+}
+.form .lookup input {
+  height: 100%;
+}
+.lookup input::-webkit-search-cancel-button {
+  display: none;
+}
+.clearSearch {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 28px;
+  flex: none;
+  color: var(--mute);
+}
+.lookup .clearSearch {
+  margin-right: -7px;
+}
+.clearSearch:hover {
+  color: white;
+}
+.clearSearch svg {
+  width: 15px;
+  height: 15px;
 }
 .form input,
 .form select,
@@ -1480,7 +1540,7 @@ option {
     gap: 13px;
   }
   .booking {
-    grid-template-columns: 1fr 1fr 1fr auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 78px;
     padding-inline: 0;
   }
 }
@@ -1501,13 +1561,11 @@ option {
     gap: 9px;
   }
   .booking {
-    grid-template-columns: 1fr 1fr;
-  }
-  .booking .flex:last-child {
-    justify-content: flex-end;
+    grid-template-columns: minmax(0, 1fr) minmax(128px, 36%);
   }
   .booking .status {
-    margin-left: auto;
+    gap: 6px;
+    padding-inline: 6px;
   }
 }
 @media (max-width: 760px) {

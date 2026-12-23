@@ -1,6 +1,7 @@
+import { SearchBox, WindowClose } from './shared'
 import { useEffect, useState } from 'react'
 import { Dialog } from '@mui/material'
-import { BookUser, Mail, Pencil, Trash2, X } from 'lucide-react'
+import { BookUser, Mail, Pencil, Trash2 } from 'lucide-react'
 import { live } from './mode'
 import { api, useServer } from './Workspace'
 import { useDB } from './data'
@@ -96,6 +97,7 @@ export function ContactBook({ write }: { write: (email: string) => void }) {
         onClose={() => show(false)}
         aria-label="Kontaktbuch"
       >
+        <WindowClose run={() => show(false)} />
         {open && <Book close={() => show(false)} write={write} />}
       </Dialog>
     </>
@@ -133,11 +135,6 @@ function Book({
   }
   return (
     <div className="form book">
-      <div className="close">
-        <button aria-label="Schließen" className="icon" onClick={close}>
-          <X />
-        </button>
-      </div>
       <h2>Kontaktbuch</h2>
       <form
         onSubmit={(e) => {
@@ -165,11 +162,11 @@ function Book({
       {(msg || error) && (
         <p role="status">{error ? 'Kontaktbuch nicht erreichbar.' : msg}</p>
       )}
-      <input
+      <SearchBox
         type="search"
         placeholder="Kontakte durchsuchen"
         value={q}
-        onChange={(e) => query(e.target.value)}
+        change={query}
       />
       {contacts
         .filter((x) =>

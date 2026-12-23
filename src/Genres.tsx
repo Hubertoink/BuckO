@@ -1,3 +1,4 @@
+import { ClearSearch } from './shared'
 import { useState } from 'react'
 import { Popover } from '@mui/material'
 import { Tags, Plus, Sparkles, X } from 'lucide-react'
@@ -89,7 +90,7 @@ export function Genres({ b, mail = false }: { b: Band; mail?: boolean }) {
         <div className="flex between">
           <h3>{scope} · Genres</h3>
           <button
-            className="icon"
+            className="icon windowClose"
             aria-label="Genres schließen"
             onClick={() => target(null)}
           >
@@ -128,6 +129,7 @@ export function Genres({ b, mail = false }: { b: Band; mail?: boolean }) {
             value={query}
             onChange={(e) => edit(e.target.value)}
           />
+          {query && <ClearSearch clear={() => edit('')} />}
           <button
             className="icon"
             disabled={!query.trim() || has(query.trim())}

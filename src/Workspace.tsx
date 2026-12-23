@@ -535,14 +535,20 @@ export function Preferences({ children }: { children: ReactNode }) {
     <div className="form prefs">
       <div className="prefHead">
         <h2>Dein Workspace</h2>
-        <div className="prefTabs" role="group" aria-label="Einstellungsbereich">
-          {sections.map(([title, Icon], i) => (
-            <button key={title} aria-pressed={page === i} onClick={() => go(i)}>
-              <Icon />
-              {title}
-            </button>
-          ))}
-        </div>
+      </div>
+      <div className="prefTabs" role="group" aria-label="Einstellungsbereich">
+        {sections.map(([title, Icon], i) => (
+          <button
+            key={title}
+            aria-label={title}
+            title={title}
+            aria-pressed={page === i}
+            onClick={() => go(i)}
+          >
+            <Icon />
+            <span>{title}</span>
+          </button>
+        ))}
       </div>
       <div className="prefBody" key={page}>
         {page === 0 && (
@@ -694,8 +700,8 @@ export function Preferences({ children }: { children: ReactNode }) {
                 </label>
                 <p>
                   API-Key und IMAP-Zugang werden verschlüsselt auf dem Server
-                  gespeichert. Die KI organisiert nur und schreibt keine
-                  E-Mails.
+                  gespeichert. Die KI erstellt auf Wunsch Textvorschläge im
+                  Chat. Sie versendet keine E-Mails.
                 </p>
                 <label>
                   OpenAI API-Key{' '}

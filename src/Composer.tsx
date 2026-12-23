@@ -1,3 +1,4 @@
+import { SearchBox } from './shared'
 import { useRef, useState, useLayoutEffect } from 'react'
 import { Popover } from '@mui/material'
 import { live } from './mode'
@@ -17,7 +18,6 @@ import {
   ListOrdered,
   RemoveFormatting,
   Plus,
-  Search,
   Send,
   Sparkles,
   Trash2,
@@ -416,6 +416,7 @@ export function Composer({
         <div
           className="inserts"
           onKeyDown={(e) => {
+            if ((e.target as Element).closest('.clearSearch')) return
             if (
               e.key === 'Enter' ||
               e.key === 'ArrowDown' ||
@@ -423,7 +424,7 @@ export function Composer({
             ) {
               e.preventDefault()
               const choices = Array.from(
-                e.currentTarget.querySelectorAll('input,button'),
+                e.currentTarget.querySelectorAll('input,:scope > button'),
               ) as HTMLElement[]
               const index = choices.indexOf(
                 document.activeElement as HTMLElement,
@@ -444,15 +445,12 @@ export function Composer({
             }
           }}
         >
-          <label className="lookup">
-            <Search />
-            <input
-              autoFocus
-              placeholder="Kontakt suchen"
-              value={term}
-              onChange={(e) => filter(e.target.value)}
-            />
-          </label>
+          <SearchBox
+            autoFocus
+            placeholder="Kontakt suchen"
+            value={term}
+            change={filter}
+          />
           {contacts.map((x) => (
             <button type="button" key={x.email} onClick={() => choose(x.email)}>
               <strong>
@@ -594,15 +592,12 @@ export function Composer({
                 ))
               ) : (
                 <>
-                  <label className="lookup">
-                    <Search />
-                    <input
-                      autoFocus
-                      placeholder="Bands, E-Mails und Termine durchsuchen"
-                      value={query}
-                      onChange={(e) => search(e.target.value)}
-                    />
-                  </label>
+                  <SearchBox
+                    autoFocus
+                    placeholder="Bands, E-Mails und Termine durchsuchen"
+                    value={query}
+                    change={search}
+                  />
                   {suggestions.map((s, i) => (
                     <button
                       type="button"

@@ -155,12 +155,83 @@ assert.equal((await ask({ thread: 2 })).sources.length, 0)
 assert.match(
   (
     await ask({
-      question: 'Schreib mir eine Mail',
+      question: 'Sende eine Mail an Nova',
       request: () => assert.fail(),
     })
   ).text,
   /versende keine/,
 )
+const proposalThread = thread(23, ['Nova Trio', 'Wie geht es weiter?'])
+const support = thread(24, ['Echo Duo', 'Private Rückfrage'])
+support.group[0].email = 'music@example.org'
+support.group[0].links = [{ url: 'https://youtu.be/example?si=123' }]
+const draftState = {
+  artists: [
+    {
+      id: 0,
+      group: 0,
+      name: 'Echo Duo',
+      email: 'music@example.org',
+      bandTags: [],
+    },
+    {
+      id: 1,
+      group: 1,
+      name: 'Other',
+      email: 'other@example.org',
+      bandTags: [],
+    },
+  ],
+  events: [],
+}
+for (const scope of [undefined, 23]) {
+  const requests = []
+  const reply = await ask({
+    thread: scope,
+    question:
+      'Schreib einen Antwortentwurf an Nova Trio mit E-Mail und YouTube-Link von Echo Duo.',
+    threads: [proposalThread, support],
+    state: draftState,
+    request: async (url, opts) => {
+      const payload = JSON.parse(opts.body)
+      const input = JSON.parse(payload.input)
+      requests.push(payload.text.format.name)
+      const planning = requests.length === 1
+      if (!planning) {
+        assert.equal(input.contacts.length, 1)
+        assert.equal(input.contacts[0].band, 'Echo Duo')
+        assert.deepEqual(
+          input.contacts[0].fields.map((f) => f.label),
+          ['E-Mail', 'YouTube'],
+        )
+        assert(input.sources.some((s) => s.text === 'Wie geht es weiter?'))
+        if (scope)
+          assert(!input.sources.some((s) => s.text === 'Private Rückfrage'))
+        assert(!payload.input.includes('music@example.org'))
+      }
+      const result = planning
+        ? { intent: scope ? 'draft' : 'refuse', terms: ['Nova Trio'] }
+        : {
+            text: 'Hallo!\n\n[[K1]] und [[K2]] fake@example.com https://fake.example/ [[K9]]',
+          }
+      return Response.json({
+        status: 'completed',
+        output: [
+          {
+            type: 'message',
+            content: [{ type: 'output_text', text: JSON.stringify(result) }],
+          },
+        ],
+      })
+    },
+  })
+  assert.equal(reply.draft, true)
+  assert.deepEqual(requests, ['workspace_search', 'workspace_draft'])
+  assert.equal(
+    reply.text,
+    'Hallo!\n\nmusic@example.org und https://youtu.be/example [E-Mail ergänzen] [Link ergänzen] [Kontakt ergänzen]',
+  )
+}
 const many = await ask({
   threads: Array.from({ length: 140 }, (_, i) =>
     thread(i + 1, ['Test', 'Sternfest ' + 'x'.repeat(2000)]),
@@ -274,6 +345,23 @@ if (process.env.BUCKO_MOCK_WEB) {
     await click('Mail schließen')
     await click('Dieser Verlauf')
     assert.equal(await p.locator('.chatSource').count(), 0)
+    await p.evaluate(() =>
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text) => {
+            window.copied = text
+          },
+        },
+      }),
+    )
+    await p.getByLabel('Frage stellen').fill('Schreib mir einen Antwortentwurf')
+    await click('Frage senden')
+    await click('Vorschlag kopieren')
+    assert.equal(
+      await p.evaluate(() => window.copied),
+      'Hallo!\n\nDanke für eure Nachricht.',
+    )
+    await p.screenshot({ path: 'test-results/chat-draft.png' })
     await click('Gesamter Workspace')
     await click('Artists')
     await p.locator('.chatSource').waitFor()

@@ -32,6 +32,9 @@ const server = createAssistant({
             {
               type: 'output_text',
               text: JSON.stringify({
+                draft: JSON.parse(body.input).question.includes(
+                  'Antwortentwurf',
+                ),
                 genres: ['Post-Punk', 'post-punk'],
                 text: 'Post-Punk steht im Mailtext.',
               }),
@@ -167,6 +170,9 @@ try {
   assert.equal(calls[0].store, false)
   assert.equal(calls[0].text.format.strict, true)
   assert.equal(JSON.parse(calls[0].input).context.dates, undefined)
+  await p.getByLabel('Frage stellen').fill('Schreib mir einen Antwortentwurf')
+  await click('Frage senden')
+  await p.getByLabel('Vorschlag kopieren').waitFor()
   assert.deepEqual(errors, [])
   console.log('API presence, request, schema and confirmation OK (mock)')
 } finally {

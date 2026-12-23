@@ -62,26 +62,31 @@ globalThis.fetch = async (url, opts) => {
     })
   }
   if (payload.text?.format?.name?.startsWith('workspace_')) {
-    const { sources } = JSON.parse(payload.input)
-    const result = sources
-      ? {
-          answer: 'Nicht verifizierte Modellantwort',
-          findings: sources.map((r) => ({
-            id: r.id,
-            quote: r.text,
-            band: r.sender,
-            kind: 'application',
-          })),
-        }
-      : {
-          intent: 'interest',
-          terms: ['Sternfest'],
-          from: '',
-          until: '',
-          artists: false,
-          calendar: false,
-          mail: true,
-        }
+    const { sources, question } = JSON.parse(payload.input)
+    const result =
+      payload.text.format.name === 'workspace_draft'
+        ? { text: 'Hallo!\n\nDanke für eure Nachricht.' }
+        : sources
+          ? {
+              answer: 'Nicht verifizierte Modellantwort',
+              findings: sources.map((r) => ({
+                id: r.id,
+                quote: r.text,
+                band: r.sender,
+                kind: 'application',
+              })),
+            }
+          : {
+              intent: question?.includes('Antwortentwurf')
+                ? 'draft'
+                : 'interest',
+              terms: ['Sternfest'],
+              from: '',
+              until: '',
+              artists: false,
+              calendar: false,
+              mail: true,
+            }
     return Response.json({
       status: 'completed',
       output: [

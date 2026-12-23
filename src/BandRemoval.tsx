@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Dialog } from '@mui/material'
-import { Trash2, Undo2, X } from 'lucide-react'
+import { Trash2, Undo2 } from 'lucide-react'
 import { useDB, type Band } from './data'
-import { Icon } from './shared'
+import { WindowClose, Icon } from './shared'
 
 export function RestoreBand({ band }: { band: Band }) {
   const { artists, patch } = useDB()
@@ -46,13 +46,9 @@ export function BandBin() {
         maxWidth="sm"
         aria-label="Gelöschte Bands"
       >
+        <WindowClose label="Schließen" run={() => show(false)} />
         <div className="form">
-          <div className="flex between">
-            <h2>Gelöschte Bands</h2>
-            <Icon label="Schließen" run={() => show(false)}>
-              <X />
-            </Icon>
-          </div>
+          <h2>Gelöschte Bands</h2>
           {bands.map((b) => (
             <div key={b.id} className="trashChoice flex bandRestore">
               <span className="grow">
@@ -97,13 +93,9 @@ export function RemoveBand({
         aria-labelledby="remove-band-title"
         onClose={() => show(false)}
       >
+        <WindowClose label="Zurück zum Bandprofil" run={() => show(false)} />
         <div className="form">
-          <div className="flex between">
-            <h2 id="remove-band-title">Band löschen?</h2>
-            <Icon label="Zurück zum Bandprofil" run={() => show(false)}>
-              <X />
-            </Icon>
-          </div>
+          <h2 id="remove-band-title">Band löschen?</h2>
           <strong className="removalName">{band.name}</strong>
           <p>
             Das Profil verschwindet aus Artists, Bookings und der Bandauswahl.

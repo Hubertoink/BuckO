@@ -771,7 +771,7 @@ function Files({ message: m }: { message: Letter }) {
                 <Download />
               </a>
               <button
-                className="icon"
+                className="icon windowClose"
                 aria-label="Bild schließen"
                 onClick={() => show(-1)}
               >
@@ -989,7 +989,7 @@ export function SourceMail({
           <span className="grow" />
           <button
             type="button"
-            className="icon"
+            className="icon windowClose"
             aria-label="Mail schließen"
             onClick={() => show(false)}
           >

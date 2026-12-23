@@ -5,14 +5,12 @@ import {
   CalendarDays,
   Check,
   Trash2,
-  X,
   ChevronLeft,
   ChevronRight,
   Mail,
   LayoutGrid,
   List,
   Plus,
-  Search,
 } from 'lucide-react'
 import {
   calendarColors,
@@ -29,7 +27,14 @@ import { BandBin } from './BandRemoval'
 import { AddBand, SuggestionMenu, Proposal, pendingHint } from './Bands'
 import { CoverPicker, useLetters, SourceMail } from './Correspondence'
 import { Photo } from './Player'
-import { Icon, Rating, Status, type Actions } from './shared'
+import {
+  SearchBox,
+  WindowClose,
+  Icon,
+  Rating,
+  Status,
+  type Actions,
+} from './shared'
 export function Calendar({
   a,
   month,
@@ -307,21 +312,12 @@ export function Planner({
         aria-labelledby="slot-question"
         aria-describedby="slot-summary slot-result"
       >
+        <WindowClose label="Zurück zur Bearbeitung" run={dismiss} />
         {action && (
           <div className="form" data-slot-action={action}>
-            <div className="flex between">
-              <h2 id="slot-question">
-                {removing ? 'Termin entfernen?' : 'Termin bestätigen?'}
-              </h2>
-              <button
-                type="button"
-                className="icon"
-                aria-label="Zurück zur Bearbeitung"
-                onClick={dismiss}
-              >
-                <X />
-              </button>
-            </div>
+            <h2 id="slot-question">
+              {removing ? 'Termin entfernen?' : 'Termin bestätigen?'}
+            </h2>
             <div id="slot-summary">
               <strong>{artists[target.band].name}</strong>
               <span className="flex">
@@ -421,14 +417,11 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
             ))}
           </div>
         )}
-        <label className="lookup">
-          <Search />
-          <input
-            placeholder="Band, Genre oder Stadt"
-            value={q}
-            onChange={(e) => set(e.target.value)}
-          />
-        </label>
+        <SearchBox
+          placeholder="Band, Genre oder Stadt"
+          value={q}
+          change={set}
+        />
       </div>
       {!filtered.length && <div className="empty">Keine Treffer</div>}
       {bookings ? (
