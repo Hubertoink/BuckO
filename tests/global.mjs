@@ -148,6 +148,30 @@ assert.deepEqual(
   date.sources.map((r) => r.type),
   ['calendar', 'artist'],
 )
+plan = { intent: 'question', mail: true, terms: ['Bluesrock'] }
+const historyAnswer = await ask({
+  question: 'Wer spielt Bluesrock?',
+  threads: [
+    thread(8, [
+      'Club',
+      'Klingt gut.\nFrom: T\nWir sind Trio X und spielen Bluesrock.',
+      true,
+    ]),
+  ],
+})
+assert.ok(
+  historyAnswer.sources.some(
+    (s) =>
+      s.type === 'quotedHistory' &&
+      s.message === 80 &&
+      s.quote.includes('Bluesrock'),
+  ),
+)
+assert.ok(
+  !received.sources.some(
+    (s) => s.type === 'venue' && s.text.includes('Bluesrock'),
+  ),
+)
 console.log('Workspace search and verification OK')
 if (process.env.BUCKO_MOCK_WEB) {
   const { browser, page: p } = await launch()

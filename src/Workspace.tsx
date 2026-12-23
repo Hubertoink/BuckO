@@ -34,6 +34,7 @@ type Config = {
   classified: number
   failed: number
   unread: number
+  unreadIds?: number[]
   model: string
   models: string[]
   sentStatus?: string
@@ -764,9 +765,9 @@ export function Preferences({ children }: { children: ReactNode }) {
                 <p>
                   OpenAI erhält Betreff, bis zu 12.000 Zeichen Mailtext pro
                   Eingang und ggf. Bandname und Stadt. Für Zusagen werden auch
-                  gesendete Mails einbezogen (bis zu zehn Nachrichten und 12.000
-                  Zeichen je Verlauf, ohne Anhänge). Es können API-Kosten
-                  entstehen.
+                  gesendete Mails und Zitate als Kontext einbezogen (bis zu zehn
+                  Nachrichten und 12.000 Zeichen je Verlauf, ohne Anhänge). Es
+                  können API-Kosten entstehen.
                 </p>
                 <label className="demoToggle">
                   <input

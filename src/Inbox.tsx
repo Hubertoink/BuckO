@@ -65,6 +65,7 @@ import {
   uniqueTags,
   CoverPicker,
   useLetters,
+  useUnread,
   statusOf,
   fileURL,
 } from './Correspondence'
@@ -550,6 +551,45 @@ export function Inbox({
         Date.parse(x.receivedAt) < Date.now() - 30 * 86400000 &&
         !x.dates.some((d) => d >= new Date().toISOString().slice(0, 10))
   const catalog = useLetters()
+  const unread = useUnread()
+  type Item = (typeof queued)[number] | Band
+  const [reading, keep] = useState<Item>()
+  useEffect(
+    () => keep(undefined),
+    [tab, folder, category, period, term, filter],
+  )
+  async function setUnread(x: Item, value: boolean) {
+    if (!live || !x.receivedId) return patch(x.id, { unread: value })
+    const t = catalog.inbox.get(x.receivedId)
+    const viewed = new Set<number>([x.receivedId])
+    for (const m of t?.messages || []) if (m.inbound) viewed.add(m.inbound)
+    try {
+      await api('review', {
+        action: 'threadRead',
+        id: x.receivedId,
+        viewed: [...viewed],
+        unread: value,
+      })
+      setRows((rows) =>
+        rows.map((r) => (viewed.has(r.id) ? { ...r, unread: value } : r)),
+      )
+      // A pending workspace save can defer refresh. Keep the list and
+      // badge in sync with the just-saved server flags in the meantime.
+      useServer.setState((s) => {
+        if (!s.config?.unreadIds) return {}
+        const ids = new Set(s.config.unreadIds)
+        for (const n of viewed) value ? ids.add(n) : ids.delete(n)
+        return { config: { ...s.config, unreadIds: [...ids] } }
+      })
+      for (const b of useDB.getState().artists) {
+        if (b.receivedId && viewed.has(b.receivedId) && b.unread !== value)
+          patch(b.id, { unread: value })
+      }
+      await refresh()
+    } catch {
+      a.toast('Lesestatus konnte nicht gespeichert werden.')
+    }
+  }
   const [sentId, pickSent] = useState(0)
   const trashFolder = live && folder === 4
   const sentFolder = live && (folder === 2 || trashFolder)
@@ -616,7 +656,7 @@ export function Inbox({
       !catalog.deleted.has(x.receivedId || 0) &&
       (!category || (threadOf(x)?.tag ?? x.category) === category) &&
       (!period || older(x) === (period === 'older')) &&
-      (!tab || (tab === 1 ? x.unread : x.star)) &&
+      (!tab || (tab === 1 ? unread.has(x) : x.star)) &&
       (filter < 0 || filter === x.status),
   )
   if (live)
@@ -649,7 +689,16 @@ export function Inbox({
           ((Date.parse(stamp(b) || '') || 0) -
             (Date.parse(stamp(a) || '') || 0)),
     )
-  const selected = items.find((x) => x.id === id) ?? items[0]
+  // Removing the last unread row must not close the message being read.
+  const retained =
+    tab === 1 &&
+    reading &&
+    reading.id === id &&
+    (threadOf(reading)?.folder ?? reading.folder) === folder &&
+    !catalog.deleted.has(reading.receivedId || 0)
+      ? reading
+      : undefined
+  const selected = items.find((x) => x.id === id) ?? retained ?? items[0]
   id = selected?.id ?? 0
   const b = artists[id]
   const entry = selected && 'row' in selected ? selected.row : undefined
@@ -658,28 +707,21 @@ export function Inbox({
     return () => useServer.setState({ incoming: undefined })
   }, [entry])
   const index = items.indexOf(selected)
-  const read = (x: (typeof items)[number]) => {
-    if ('row' in x) {
-      if (x.unread && tab !== 1) void flags(x.row, { unread: false })
-      incoming(x.id)
-      return
-    }
-    if (x.unread && tab !== 1) patch(x.id, { unread: false })
-    a.select(x.id)
+  const read = (x: Item) => {
+    if (tab === 1) keep(x)
+    if (unread.has(x)) void setUnread(x, false)
+    if ('row' in x) incoming(x.id)
+    else a.select(x.id)
   }
   function rowMenu(e: React.MouseEvent, x: (typeof items)[number]) {
     if (!live) return
     contextMenu(e, {
       current: folder,
       inbound: x.receivedId,
-      unread: x.unread,
+      unread: unread.has(x),
       star: x.star,
       open: () => read(x),
-      read: () => {
-        'row' in x
-          ? void flags(x.row, { unread: !x.unread })
-          : patch(x.id, { unread: !x.unread })
-      },
+      read: () => void setUnread(x, !unread.has(x)),
       mark: () => {
         'row' in x
           ? void flags(x.row, { starred: !x.star })
@@ -718,7 +760,7 @@ export function Inbox({
     a.toast('Verschoben in „' + folderLabel(f) + '“')
   }
   const mail = folder === 1 || sentFolder || folder === 2
-  const active = !mail && items.length && b ? id : undefined
+  const active = !mail && selected && b ? id : undefined
   useEffect(() => context(active), [active, context])
   const letters = drafts.filter(
     (d) =>
@@ -741,7 +783,7 @@ export function Inbox({
     <div
       className={
         'inbox ' +
-        (open && (sentFolder ? sent.length : items.length) ? 'reading' : '')
+        (open && (sentFolder ? sent.length : selected) ? 'reading' : '')
       }
     >
       <Dialog
@@ -1161,7 +1203,7 @@ export function Inbox({
                                 {tags[0].tag}
                               </span>
                             )}
-                            {x.unread && <i className="unread" />}
+                            {unread.has(x) && <i className="unread" />}
                           </div>
                         </div>
                       </button>
@@ -1222,7 +1264,7 @@ export function Inbox({
             </div>
           </div>
         </main>
-      ) : mail || !items.length ? (
+      ) : mail || !selected ? (
         <div className="empty wide">
           {term ? (
             searching ? (
@@ -1264,6 +1306,8 @@ export function Inbox({
           entry={entry}
           back={back}
           review={() => review(entry)}
+          unread={unread.has(selected)}
+          toggleRead={() => void setUnread(selected, !unread.has(selected))}
           flags={flags}
           notify={a.toast}
           folder={folder}
@@ -1311,13 +1355,13 @@ export function Inbox({
                 </Icon>
                 <Icon
                   label={
-                    b.unread
+                    unread.has(b)
                       ? 'Als gelesen markieren'
                       : 'Als ungelesen markieren'
                   }
-                  run={() => patch(id, { unread: !b.unread })}
+                  run={() => void setUnread(b, !unread.has(b))}
                 >
-                  {b.unread ? <MailOpen /> : <Mail />}
+                  {unread.has(b) ? <MailOpen /> : <Mail />}
                 </Icon>
                 {folder !== 4 && (
                   <Icon
@@ -1389,6 +1433,8 @@ export function Inbox({
 }
 
 function Incoming({
+  unread,
+  toggleRead,
   match,
   notify,
   folder,
@@ -1401,6 +1447,8 @@ function Incoming({
   flags,
 }: {
   match?: number
+  unread: boolean
+  toggleRead: () => void
   notify: (s: string) => void
   folder: number
   entry: Entry
@@ -1465,13 +1513,11 @@ function Incoming({
             </Icon>
             <Icon
               label={
-                entry.unread
-                  ? 'Als gelesen markieren'
-                  : 'Als ungelesen markieren'
+                unread ? 'Als gelesen markieren' : 'Als ungelesen markieren'
               }
-              run={() => flags(entry, { unread: !entry.unread })}
+              run={toggleRead}
             >
-              {entry.unread ? <MailOpen /> : <Mail />}
+              {unread ? <MailOpen /> : <Mail />}
             </Icon>
           </div>
           <button

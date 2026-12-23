@@ -77,6 +77,7 @@ export type Thread = {
     local?: boolean
     status: string
     date?: string
+    profile?: Evidence & { band: string }
     venue?: Evidence
     external?: Evidence
   }
@@ -100,6 +101,33 @@ export const useLetters = create<Catalogue>(() => ({
   covers: {},
   inbox: new Map(),
 }))
+// Review items and accepted mail live in separate stores. The list and
+// badge both group their unread flags by the same conversation key.
+export function useUnread() {
+  const { inbox, deleted } = useLetters()
+  const ids = useServer((s) => s.config?.unreadIds)
+  const artists = useDB((s) => s.artists)
+  const key = (id: number) => inbox.get(id)?.id ?? -id
+  const threads = new Set<number>()
+  const primary = new Set<number>()
+  function add(id: number, folder = 0) {
+    if (deleted.has(id)) return
+    threads.add(key(id))
+    if (!(inbox.get(id)?.folder ?? folder)) primary.add(key(id))
+  }
+  for (const id of ids || []) add(id)
+  let standalone = 0
+  for (const b of artists)
+    if (b.unread) {
+      if (b.receivedId) add(b.receivedId, b.folder)
+      else if (!b.folder) standalone++
+    }
+  return {
+    count: primary.size + standalone,
+    has: (x: { receivedId?: number; unread: boolean }) =>
+      x.receivedId && ids ? threads.has(key(x.receivedId)) : x.unread,
+  }
+}
 let sequence = 0
 export async function loadLetters() {
   const req = ++sequence
@@ -929,6 +957,12 @@ export function Conversation({
           {v.external && (
             <p>
               <b>Gegenseite</b> „{v.external.quote}“
+            </p>
+          )}
+          {v.profile && (
+            <p>
+              <b>Band aus dem Verlauf</b> „{v.profile.quote}“{' '}
+              <SourceMail thread={thread} source={v.profile.id} />
             </p>
           )}
           <small>

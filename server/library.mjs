@@ -4,6 +4,7 @@ import {
   judge,
   calendarHint,
   replyAcceptance,
+  quotedProfile,
   assignSides,
 } from './conversations.mjs'
 import { choosePhoto, imageInfo, artistLinkFilter } from './media.mjs'
@@ -177,8 +178,12 @@ export function library({ db, config, changed, runInteractive, check }) {
     const threads = groups.map((group) => {
       const recent = eligible(group)
       const sig = signature(recent, model)
-      const verdict =
+      const result =
         replyAcceptance(group, verdicts.get(sig)) || verdicts.get(sig)
+      const verdict =
+        result?.status === 'both' && !result.profile
+          ? { ...result, profile: quotedProfile(group) }
+          : result
       // A new incoming message should reopen a completed conversation.
       const owner =
         group.filter((m) => m.inbound && !m.sent).at(-1) ||
@@ -274,6 +279,7 @@ export function library({ db, config, changed, runInteractive, check }) {
         if (m.inbound)
           result.set(m.inbound, {
             folder: t.folder,
+            thread: t.id,
             tag: t.tag,
             unread: m.unread,
           })

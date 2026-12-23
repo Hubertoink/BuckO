@@ -4,7 +4,7 @@ import { bands, kinds, pretty, states, useDB, type Band } from './data'
 export type Evidence = {
   label: string
   quote: string
-  type: 'external' | 'venue' | 'artist' | 'calendar'
+  type: 'external' | 'venue' | 'quotedHistory' | 'artist' | 'calendar'
   date?: string
   thread?: number
   message?: number

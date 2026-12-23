@@ -132,6 +132,12 @@ export function authoredText(runs) {
   )
   return text.slice(0, end < 0 ? text.length : end)
 }
+export function splitHistory(runs) {
+  const text = runs.map((r) => r.text).join('')
+  const boundary = runs.findIndex((r) => r.quoted)
+  const authored = authoredText(boundary < 0 ? runs : runs.slice(0, boundary))
+  return { authored, history: text.slice(authored.length).trim() }
+}
 export function authoredLinks(runs) {
   const limit = authoredText(runs).length
   let pos = 0

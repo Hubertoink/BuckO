@@ -28,6 +28,7 @@ import {
   SourceMail,
   useLibrary,
   useLetters,
+  useUnread,
 } from './Correspondence'
 import { Chat } from './Chat'
 import {
@@ -171,11 +172,7 @@ function App() {
     [q, search] = useState('')
   const timer = useRef(0)
   const username = useServer((s) => s.config?.username)
-  const unread =
-    useServer((s) => s.config?.unread ?? 0) +
-    artists.filter(
-      (b) => !locationOf(b) && b.unread && !deleted.has(b.receivedId || 0),
-    ).length
+  const unread = useUnread().count
   const palettePicker = (
     <>
       {' '}

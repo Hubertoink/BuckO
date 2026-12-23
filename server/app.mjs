@@ -90,21 +90,19 @@ async function config() {
 }
 async function publicConfig() {
   const c = await config()
-  const moved = [...(await letters.routing())]
-    .filter(([, r]) => r.folder !== 0)
-    .map(([id]) => id)
+  const routes = await letters.routing()
   const {
-    rows: [{ count, unread, pending, failed, classified, historyRemaining }],
+    rows: [{ count, unreadIds, pending, failed, classified, historyRemaining }],
   } = await query(
     `SELECT
        count(*) FILTER(WHERE decision='review')::int AS count,
-       count(*) FILTER(WHERE decision='review' AND unread AND id<>all($1::int[]))::int AS unread,
+       coalesce(array_agg(id) FILTER(WHERE decision='review' AND unread),'{}') AS "unreadIds",
        count(*) FILTER(WHERE queued)::int AS pending,
-       count(*) FILTER(WHERE analysis->>'failed'='true' AND NOT queued AND ($2 OR (decision='review' AND eligible)))::int AS failed,
+       count(*) FILTER(WHERE analysis->>'failed'='true' AND NOT queued AND ($1 OR (decision='review' AND eligible)))::int AS failed,
        count(*) FILTER(WHERE decision='review' AND analysis->>'source'='KI' AND analysis->>'failed' IS NULL AND NOT queued)::int AS classified,
        count(*) FILTER(WHERE (NOT eligible OR decision<>'review') AND (analysis->>'source' IS DISTINCT FROM 'KI' OR analysis->>'failed'='true') AND NOT queued)::int AS "historyRemaining"
      FROM inbound WHERE decision IN ('review','archived','accepted')`,
-    [moved, !!c.fullHistory],
+    [!!c.fullHistory],
   )
   return {
     build,
@@ -114,7 +112,12 @@ async function publicConfig() {
     configured: !!c.key,
     model: c.model,
     models,
-    unread,
+    unreadIds,
+    unread: new Set(
+      unreadIds
+        .filter((id) => !routes.get(id)?.folder)
+        .map((id) => routes.get(id)?.thread ?? -id),
+    ).size,
     pending,
     failed,
     classified,
@@ -946,6 +949,23 @@ const app = createServer(async (req, res) => {
         )
         check(r)
         await runInteractive(() => classify(r, c, false))
+      } else if (body.action === 'threadRead') {
+        check(Number.isSafeInteger(id) && typeof body.unread === 'boolean')
+        const { threads } = await letters.catalogue()
+        const thread = threads.find((t) =>
+          t.group.some((m) => m.inbound === id),
+        )
+        // Only mark letters already present when the reader opened.
+        const viewed = new Set(Array.isArray(body.viewed) ? body.viewed : [])
+        const ids = thread
+          ? thread.group
+              .map((m) => m.inbound)
+              .filter((n) => n && (n === id || viewed.has(n)))
+          : [id]
+        await query(
+          "UPDATE inbound SET unread=$2 WHERE id=ANY($1::int[]) AND decision='review'",
+          [ids, body.unread],
+        )
       } else if (body.action === 'flags') {
         check(
           typeof body.unread === 'boolean' || typeof body.starred === 'boolean',

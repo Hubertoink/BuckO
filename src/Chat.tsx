@@ -23,6 +23,7 @@ function EvidenceList({ answer }: { answer: Answer }) {
         const kind = {
           external: 'Eingang',
           venue: 'Gesendet',
+          quotedHistory: 'Zitierter Verlauf',
           artist: 'Bandprofil',
           calendar: 'Kalender',
         }[s.type]
@@ -31,7 +32,11 @@ function EvidenceList({ answer }: { answer: Answer }) {
             <div className="flex between">
               <strong>{s.label}</strong>
               {thread && s.message && (
-                <SourceMail thread={thread} source={s.message} history />
+                <SourceMail
+                  thread={thread}
+                  source={s.message}
+                  history={s.type !== 'quotedHistory'}
+                />
               )}
             </div>
             <small>

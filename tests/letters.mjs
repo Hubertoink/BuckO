@@ -9,6 +9,8 @@ import {
   calendarHint,
   assignSides,
   conversationInput,
+  judge,
+  quotedProfile,
   artistFor,
   replyAcceptance,
 } from '../server/conversations.mjs'
@@ -213,6 +215,108 @@ assert.equal(
 )
 assert.equal(calendarHint(pair, { status: 'cancelled' }), undefined)
 const now = new Date('2026-12-20')
+assert.match(conversationInput(pair)[1].quotedHistory, /Zitierter Text/)
+const accepted = [
+  {
+    ...pair[0],
+    subject: 'Booking - Nova',
+    runs: [
+      { text: 'Wir nehmen den 11.12. … toll!\n' },
+      {
+        text: 'Wir sind Nova, ein Trio aus Köln.\nDie Termine im Jahr 2027',
+        quoted: true,
+      },
+    ],
+  },
+  {
+    ...pair[1],
+    subject: 'AW: Booking - Nova',
+    runs: [
+      {
+        text: '11.12 ist fix. Wenn es Probleme wg. der zweiten Band gibt, meldet euch.',
+      },
+    ],
+  },
+]
+const both = {
+  date: '2027-12-11',
+  status: 'both',
+  venue: { id: 2, quote: '11.12 ist fix.' },
+  external: { id: 1, quote: 'Wir nehmen den 11.12.' },
+}
+const mockVerdict = async (result) =>
+  judge('mock', 'test', accepted, async (_, opts) => {
+    const { messages } = JSON.parse(JSON.parse(opts.body).input)
+    assert.ok(messages[0].quotedHistory.includes('Nova'))
+    assert.ok(!messages[0].body.includes('Nova'))
+    return {
+      ok: true,
+      json: async () => ({
+        output: [
+          {
+            type: 'message',
+            content: [{ type: 'output_text', text: JSON.stringify(result) }],
+          },
+        ],
+      }),
+    }
+  })
+const profile = quotedProfile(accepted)
+assert.equal(profile.band, 'Nova')
+const v = await mockVerdict({ ...both, band: 'Nova', profile })
+assert.equal(v.profile.quote, profile.quote)
+assert.equal((await mockVerdict({ ...both, external: profile })).status, 'open')
+const proposal = calendarHint(accepted, v, now)
+assert.equal(proposal.date, '2027-12-11')
+assert.equal(proposal.band, 'Nova')
+assert.equal(proposal.email, pair[0].email)
+assert.equal(proposal.inferred, false)
+assert.equal(
+  calendarHint(accepted, { ...both, date: '2027-12-10' }, now),
+  undefined,
+)
+assert.equal(
+  calendarHint(accepted, { ...both, date: '2026-12-11' }, now),
+  undefined,
+)
+assert.equal(
+  calendarHint(accepted, { ...both, date: '2027-02-31' }, now),
+  undefined,
+)
+assert.equal(
+  calendarHint(
+    [
+      accepted[0],
+      {
+        ...accepted[1],
+        runs: [
+          {
+            text: '11.12 ist fix. Wenn es Probleme mit der Band gibt, müssen wir den Termin verschieben.',
+          },
+        ],
+      },
+    ],
+    both,
+    now,
+  ),
+  undefined,
+)
+const big = conversationInput(
+  Array.from({ length: 15 }, (_, id) => ({
+    ...pair[0],
+    id,
+    runs: [{ text: 'a'.repeat(5000) + '\nFrom: User\n' + 'b'.repeat(6000) }],
+  })),
+)
+assert.ok(big.some((m) => m.quotedHistory))
+assert.ok(
+  big.length <= 10 &&
+    big.reduce(
+      (n, m) => n + m.body.length + (m.quotedHistory || '').length,
+      0,
+    ) <= 12000,
+)
+
 assert.equal(calendarHint(pair, { status: 'open' }, now), undefined)
 assert.equal(
   calendarHint(
@@ -747,6 +851,93 @@ try {
   assert.equal(after.artists[slot.band].deleted, true)
   await click('Wiederherstellen')
   await portrait.waitFor()
+  // Three new messages, two conversations. Keep the reader after removing a row.
+  const importReply = async (suffix, parent = '') => {
+    const source = Buffer.from(
+      [
+        'From: X <read@example.org>',
+        'To: venue@example.org',
+        'Subject: ' +
+          (parent ? 'Re: ' : '') +
+          'Read check ' +
+          (parent || suffix),
+        'Message-ID: <read-' + suffix + '@example.org>',
+        ...(parent ? ['In-Reply-To: <read-' + parent + '@example.org>'] : []),
+        'Date: ' + new Date().toUTCString(),
+        '',
+        'Sample ' + suffix,
+      ].join('\r\n'),
+    ).toString('base64')
+    assert.equal(
+      (
+        await p.request.post(root + '/api/import', {
+          headers: { Origin: root },
+          data: { source },
+        })
+      ).status(),
+      200,
+    )
+  }
+  await importReply('alpha')
+  await importReply('beta', 'alpha')
+  await importReply('gamma')
+  const rows = await (
+    await p.request.get(root + '/api/review?folder=0&tab=1')
+  ).json()
+  const firstInThread = rows.find(
+    (x) => x.message.subject === 'Read check alpha',
+  )
+  assert.equal(
+    (
+      await p.request.post(root + '/api/review', {
+        headers: { Origin: root },
+        data: { action: 'accept', id: firstInThread.id, name: 'Read check' },
+      })
+    ).status(),
+    200,
+  )
+  await p.reload()
+  const checkRows = p.locator('.mailRow').filter({ hasText: 'Read check' })
+  const badge = p.locator('header nav b').first()
+  await click('Ungelesen')
+  const alpha = checkRows.filter({ hasText: 'alpha' })
+  await alpha.locator('.threadBadge').waitFor()
+  assert.equal(await checkRows.count(), 2)
+  const before = Number(await badge.innerText())
+  assert.ok(before >= 2)
+  const persisted = p.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/workspace') && r.request().method() === 'POST',
+  )
+  await alpha.locator('.row').click()
+  await alpha.waitFor({ state: 'detached' })
+  await p
+    .locator('.reader h1')
+    .filter({ hasText: 'Read check alpha' })
+    .waitFor()
+  assert.equal(Number(await badge.innerText()), before - 1)
+  assert.equal((await persisted).status(), 200)
+  await checkRows.locator('.row').click()
+  await checkRows.waitFor({ state: 'detached' })
+  await p
+    .locator('.reader h1')
+    .filter({ hasText: 'Read check gamma' })
+    .waitFor()
+  assert.equal(Number((await badge.allTextContents())[0] || 0), before - 2)
+  await p.reload()
+  await alpha.waitFor()
+  await click('Ungelesen')
+  await checkRows.waitFor({ state: 'detached' })
+  await click('Alle')
+  await alpha.locator('.row').click({ button: 'right' })
+  await action('Als ungelesen markieren')
+  await alpha.locator('.unread').waitFor()
+  await click('Ungelesen')
+  await alpha.locator('.row').click()
+  await alpha.waitFor({ state: 'detached' })
+  console.log(
+    'Unread conversation count, retained reader, persisted read/unread verified',
+  )
   console.log(
     'Private media, external links, threads, proposed year, upload and manual artist verified',
   )
