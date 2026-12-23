@@ -867,6 +867,26 @@ export function Inbox({
   }
   const [choosing, pickTrash] = useState<Thread>()
   const [discard, askDiscard] = useState<Draft>()
+  function openDraftAction(items?: Draft[]) {
+    // saveDraft keeps the last edited draft first. All others stay available in the reader.
+    const draft = items?.[0]
+    if (!draft) return null
+    const label =
+      items.length > 1
+        ? 'Zuletzt bearbeiteten Entwurf öffnen'
+        : 'Entwurf direkt öffnen'
+    return (
+      <button
+        type="button"
+        className="icon rowTool rowDraft"
+        title={label}
+        aria-label={label}
+        onClick={() => edit(draft)}
+      >
+        <SquarePen />
+      </button>
+    )
+  }
   function rowAction(id?: number, t?: Thread) {
     if (!id) return null
     const title = trashFolder
@@ -875,7 +895,7 @@ export function Inbox({
     return (
       <button
         type="button"
-        className="icon trashRow"
+        className="icon rowTool trashRow"
         title={title}
         aria-label={title}
         onClick={() =>
@@ -1479,6 +1499,7 @@ export function Inbox({
                       </div>
                     </div>
                   </button>
+                  {!trashFolder && openDraftAction(forThread(t))}
                   {rowAction(m.id, t)}
                 </div>
               ))
@@ -1495,7 +1516,7 @@ export function Inbox({
                     </button>
                     {!d.sent && (
                       <button
-                        className="icon trashRow"
+                        className="icon rowTool trashRow"
                         type="button"
                         aria-label="Entwurf verwerfen"
                         title="Entwurf verwerfen"
@@ -1607,6 +1628,7 @@ export function Inbox({
                           </div>
                         </div>
                       </button>
+                      {openDraftAction(forMail(x))}
                       {rowAction(m?.id, t)}
                     </div>
                   )

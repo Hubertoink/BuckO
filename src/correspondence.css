@@ -436,7 +436,7 @@
 .mailCard {
   position: relative;
 }
-.mailRow .trashRow,
+.mailRow .rowTool,
 .mailCard > .sourceMail {
   position: absolute;
   z-index: 1;
@@ -452,11 +452,11 @@
   border: 1px solid #ffffff20;
   border-radius: 4px;
 }
-.mailRow .trashRow {
+.mailRow .rowTool {
   top: calc(50% - 17px);
   right: var(--edge);
 }
-.mailRow:is(:hover, :focus-within) .trashRow,
+.mailRow:is(:hover, :focus-within) .rowTool,
 .mailCard:is(:hover, :focus-within) > .sourceMail {
   opacity: 1;
   pointer-events: auto;
@@ -628,15 +628,15 @@
   color: #eee7ff;
 }
 @media (hover: none) {
-  .mailRow .trashRow,
+  .mailRow .rowTool,
   .mailCard > .sourceMail {
     opacity: 1;
     pointer-events: auto;
   }
-  .mailRow:has(.trashRow) .row {
+  .mailRow:has(.rowTool) .row {
     padding-right: 54px;
   }
-  .mailRow .trashRow {
+  .mailRow .rowTool {
     right: 10px;
   }
 }
@@ -767,7 +767,7 @@
   border-radius: 3px;
   border: 1px solid var(--accent);
 }
-.mailRow .trashRow {
+.mailRow .rowTool {
   background: none;
   border: none;
   min-width: 24px;
@@ -777,11 +777,11 @@
   right: var(--edge);
   color: #bfbbcb;
 }
-.mailRow .trashRow svg {
+.mailRow .rowTool svg {
   width: 15px;
   height: 15px;
 }
-.mailRow .icon.trashRow:hover {
+.mailRow .icon.rowTool:hover {
   background: #ffffff0b;
   color: white;
 }
@@ -789,7 +789,7 @@
   transition: opacity 0.16s;
 }
 @media (hover: hover) {
-  .mailRow:has(.trashRow):is(:hover, :focus-within)
+  .mailRow:has(.rowTool):is(:hover, :focus-within)
     .summary
     > .flex:first-child
     small {
@@ -797,7 +797,7 @@
   }
 }
 @media (hover: none) {
-  .mailRow .trashRow {
+  .mailRow .rowTool {
     right: 12px;
   }
   .cityEdit button svg {
@@ -2097,15 +2097,44 @@
 .mailRow .current .summary > .mailExcerpt {
   color: #d2ccdb;
 }
-.mailRow:not(.draftRow) .trashRow {
+.mailRow:not(.draftRow) .rowTool {
   top: 10px;
 }
 @media (hover: none) {
-  .mailRow:has(.trashRow) .summary > .flex:first-child {
+  .mailRow:has(.rowTool) .summary > .flex:first-child {
     padding-right: 17px;
   }
 }
 
+.mailRow .rowDraft:has(+ .trashRow) {
+  right: calc(var(--edge) + 28px);
+}
+.mailRow .icon.rowDraft {
+  color: var(--accent);
+}
+.mailRow .icon.rowDraft:hover {
+  background: #c9b7ff26;
+}
+@media (hover: hover) {
+  .mailRow:has(.rowDraft) .summary > .flex:first-child small {
+    min-width: 55px;
+    text-align: right;
+  }
+  .mailRow:is(:hover, :focus-within) .draftMarker {
+    visibility: hidden;
+  }
+}
+@media (hover: none) {
+  .mailRow .rowDraft:has(+ .trashRow) {
+    right: 44px;
+  }
+  .mailRow:has(.rowDraft + .trashRow) .summary > .flex:first-child {
+    padding-right: 36px;
+  }
+  .mailRow .draftMarker {
+    display: none;
+  }
+}
 .summary .draftMarker {
   flex: none;
   color: var(--accent);

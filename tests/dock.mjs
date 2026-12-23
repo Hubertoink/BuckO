@@ -40,7 +40,7 @@ try {
   await p.locator('.replyScroll').waitFor()
   await click('Bezugsnachricht einklappen')
   const first = await p.locator('#to').inputValue()
-  await rows.first().locator('.draftMarker').waitFor()
+  await rows.first().locator('.draftMarker').waitFor({ state: 'attached' })
   assert.equal(await rows.nth(1).locator('.draftMarker').count(), 0)
   await click('Schließen')
   await click('Entwurf öffnen')
@@ -58,6 +58,14 @@ try {
   await rows.nth(1).click()
   await tabs.first().waitFor()
   assert.equal(await panel.count(), 0)
+  const shortcut = p.locator('.mailRow').first().locator('.rowDraft')
+  assert.equal(await p.locator('.rowDraft').count(), 1)
+  await rows.first().hover()
+  await shortcut.click()
+  assert.equal(await editor.innerText(), 'Notiz eins')
+  assert.match(await p.locator('.row.current').innerText(), /Blue Hours/)
+  assert.equal(await tabs.count(), 0)
+  await click('Minimieren')
   await click('Antworten')
   await editor.fill('Notiz zwei')
   assert.notEqual(await p.locator('#to').inputValue(), first)
@@ -120,6 +128,10 @@ try {
   await click('Antworten')
   await editor.fill('Noch ein Entwurf')
   await click('Schließen')
+  await rows.first().hover()
+  await shortcut.click()
+  assert.equal(await editor.innerText(), 'Noch ein Entwurf')
+  await click('Schließen')
   await click('Entwürfe öffnen')
   const choices = p.locator('.draftLinks .options button')
   assert.equal(await choices.count(), 2)
@@ -133,6 +145,10 @@ try {
   await click('Entwurf verwerfen')
   await click('Verwerfen')
   await rows.first().locator('.draftMarker').waitFor({ state: 'detached' })
+  assert.equal(
+    await p.locator('.mailRow').first().locator('.rowDraft').count(),
+    0,
+  )
   assert.equal(await rows.nth(1).locator('.draftMarker').count(), 1)
   console.log(
     'Preview, parallel replies, navigation, mobile dock, per-thread draft switcher and reduced motion OK',
