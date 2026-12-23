@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { collapsePreviewLinks, type Run } from './mailPreviewLinks'
 import { MailLayout } from './MailLayout'
 import { ConnectionButton } from './ThreadLink'
 import { create } from 'zustand'
@@ -54,7 +55,6 @@ import {
 import { live } from './mode'
 import './correspondence.css'
 
-type Run = { text: string; url?: string }
 type Attachment = {
   name: string
   part: number
@@ -883,7 +883,7 @@ function RecipientDetails({ message: m }: { message: Letter }) {
 }
 function MailText({ runs, full }: { runs: Run[]; full: boolean }) {
   // Earlier imports can have a block break between a bullet and its text.
-  runs = runs.map((r) => ({
+  runs = collapsePreviewLinks(runs).map((r) => ({
     ...r,
     text: r.text.replace(/(^|\n)([ \t]*[•·▪●])[ \t]*\r?\n\s*/g, '$1$2\u00a0'),
   }))
