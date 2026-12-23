@@ -1,7 +1,7 @@
 import { launch } from './browser.mjs'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { findMail } from '../server/mail-search.mjs'
+import { findMail, folderHits } from '../server/mail-search.mjs'
 
 const group = Array.from({ length: 86 }, (_, id) => ({
   id,
@@ -13,6 +13,34 @@ const group = Array.from({ length: 86 }, (_, id) => ({
   to: 'act@example.org',
 }))
 const list = [{ id: 1, group }]
+const artists = [
+  { name: 'Quiet Comet', email: 'ACT@example.org' },
+  { name: 'Removed Act', email: 'act@example.org', deleted: true },
+]
+const catalogue = {
+  threads: [
+    {
+      id: 2,
+      folder: 0,
+      group: [
+        { ...group[0], email: 'act@example.org' },
+        { ...group[1], to: 'act@example.org' },
+      ],
+    },
+  ],
+  trash: [],
+}
+assert.equal(
+  folderHits(catalogue, 0, 'quiet comet', artists).get(2),
+  group[1].id,
+)
+assert.equal(
+  folderHits(catalogue, 2, 'quiet comet', artists).get(2),
+  group[1].id,
+)
+assert.equal(folderHits(catalogue, 3, 'quiet comet', artists).size, 0)
+assert.equal(findMail(catalogue.threads, 'quiet comet', 0, artists).total, 2)
+assert.equal(findMail(catalogue.threads, 'Removed Act', 0, artists).total, 0)
 assert.equal(findMail(list, 'silver shape by water').total, 86)
 assert.equal(findMail(list, 'silver shape by water').rows[0].sent, true)
 assert.equal(findMail(list, 'fete koln', 80).rows.length, 6)

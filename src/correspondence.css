@@ -2033,3 +2033,43 @@
   padding: 4px;
   color: var(--accent);
 }
+
+.conversationActions {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  margin: 10px 0;
+}
+.conversationActions .threadCount {
+  margin: 0;
+}
+.threadActions {
+  gap: 4px;
+  margin-left: auto;
+}
+.threadActions button {
+  gap: 7px;
+  min-height: 32px;
+  padding: 5px 9px;
+  border-radius: 4px;
+  color: #d4d0df;
+  font-size: 12px;
+  font-weight: 550;
+}
+.threadActions button:first-child {
+  background: #c9b7ff12;
+  color: var(--ink);
+}
+.threadActions button:is(:hover, :focus-visible) {
+  background: #c9b7ff24;
+  color: white;
+}
+.threadActions button svg {
+  width: 17px;
+  height: 17px;
+}
+@media (max-width: 620px) {
+  .threadActions button span {
+    display: none;
+  }
+}

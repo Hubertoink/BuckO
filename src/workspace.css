@@ -735,3 +735,91 @@
     white-space: nowrap;
   }
 }
+
+.slashTip {
+  font-size: 11px;
+  color: var(--mute);
+  margin-right: 8px;
+  white-space: nowrap;
+}
+.slashTip kbd,
+.bandInsert kbd {
+  font:
+    11px Jet,
+    monospace;
+  color: #c9c4d2;
+  border: 1px solid #ffffff20;
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+.bandInsert {
+  width: min(340px, calc(100vw - 32px));
+  background: #202024;
+  border: 1px solid #ffffff26;
+  border-radius: 5px;
+  box-shadow: 0 12px 38px #0008;
+  color: var(--ink);
+  font-size: 13px;
+}
+.bandInsertTitle {
+  gap: 7px;
+  padding: 10px 12px;
+  color: var(--accent);
+  border-bottom: 1px solid var(--line);
+}
+.bandInsertTitle strong,
+.bandInsert [role='option'] :is(strong, span:not(.grow)) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bandInsertTitle button {
+  color: var(--mute);
+}
+.bandInsert svg {
+  width: 16px;
+  height: 16px;
+}
+.bandInsert [role='listbox'] {
+  padding: 4px;
+  max-height: min(284px, 36dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bandInsert [role='option'] {
+  width: 100%;
+  text-align: left;
+  gap: 11px;
+  padding: 9px 10px;
+  border-radius: 3px;
+}
+.bandInsert [role='option'] .grow {
+  min-width: 0;
+}
+.bandInsert [role='option'] strong {
+  font-weight: 620;
+}
+.bandInsert [role='option'] svg {
+  color: var(--mute);
+}
+.bandInsert [role='option'] span:not(.grow) {
+  color: var(--mute);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.bandInsert [aria-selected='true'] {
+  background: #c9b7ff1c;
+}
+.bandInsert .noBands {
+  padding: 14px;
+  color: var(--mute);
+}
+@media (max-width: 450px) {
+  .slashTip {
+    font-size: 0;
+  }
+  .slashTip kbd {
+    font-size: 11px;
+  }
+}

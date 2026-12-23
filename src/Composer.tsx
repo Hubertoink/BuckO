@@ -5,6 +5,7 @@ import DOMPurify from 'dompurify'
 import { matchArtist } from './Bands'
 import { ReplyContext } from './Correspondence'
 import { useContacts } from './Contacts'
+import { useBandInsert } from './BandInsert'
 import {
   Bold,
   CalendarCheck,
@@ -190,6 +191,10 @@ export function Composer({
     document.execCommand(cmd, false, value)
     capture()
   }
+  const slash = useBandInsert(input, (range, value) => {
+    selection.current = range
+    format('insertText', value)
+  })
   const b = artists[d.band]
   const recipients = d.to
     .split(',')
@@ -498,8 +503,13 @@ export function Composer({
                 <Glyph />
               </button>
             ))}
+            <span className="grow" />
+            <span className="slashTip">
+              <kbd>/</kbd> Band einfügen
+            </span>
           </div>
         )}
+        {slash.popup}
         <div
           ref={input}
           className="writeBody"
@@ -507,10 +517,23 @@ export function Composer({
           aria-multiline
           aria-label="Nachricht"
           contentEditable={!d.sent}
-          onInput={capture}
-          onMouseUp={remember}
+          aria-autocomplete="list"
+          aria-activedescendant={slash.active}
+          aria-controls={slash.popup ? 'bandChoices' : undefined}
+          onInput={() => {
+            capture()
+            slash.read()
+          }}
+          onKeyDown={slash.keyDown}
+          onMouseUp={() => {
+            remember()
+            slash.cancel()
+          }}
           onKeyUp={remember}
-          onBlur={remember}
+          onBlur={() => {
+            remember()
+            slash.cancel()
+          }}
           onDrop={(e) => e.preventDefault()}
           onPaste={(e) => {
             e.preventDefault()

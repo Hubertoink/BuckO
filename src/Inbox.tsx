@@ -36,7 +36,7 @@ import {
   MapPin,
   Paperclip,
   Plus,
-  Reply,
+  MessageSquareReply,
   SlidersHorizontal,
   Sparkles,
   SquarePen,
@@ -72,6 +72,7 @@ import { matchArtist, calendarArtist } from './Bands'
 import {
   Conversation,
   replyDraft,
+  forwardDraft,
   replyTarget,
   SourceMail,
   loadLetters,
@@ -401,6 +402,41 @@ export function Inspector({
   )
 }
 
+function ThreadActions({
+  answered,
+  reply,
+  forward,
+}: {
+  answered?: number
+  reply: () => void
+  forward: () => void
+}) {
+  return (
+    <div className="threadActions flex">
+      <button
+        type="button"
+        className="flex"
+        aria-label={
+          answered ? 'Im Verlauf weiterschreiben' : 'Auf diese Mail antworten'
+        }
+        onClick={reply}
+      >
+        <MessageSquareReply />
+        {answered ? 'Weiterschreiben' : 'Antworten'}
+      </button>
+      <button
+        type="button"
+        className="flex"
+        aria-label="Diese Mail weiterleiten"
+        title="Weiterleiten"
+        onClick={forward}
+      >
+        <Forward />
+        <span>Weiterleiten</span>
+      </button>
+    </div>
+  )
+}
 function Letter({ b, a, match }: { b: Band; a: Actions; match?: number }) {
   const [detail, toggle] = useState(false)
   const catalog = useLetters()
@@ -414,6 +450,13 @@ function Letter({ b, a, match }: { b: Band; a: Actions; match?: number }) {
     <div className="letter enter">
       <Conversation
         thread={thread}
+        actions={
+          <ThreadActions
+            answered={answered}
+            reply={() => a.compose('reply', b.id)}
+            forward={() => a.compose('forward', b.id)}
+          />
+        }
         match={match}
         focus={thread?.messages.find((m) => m.inbound === b.receivedId)?.id}
         fallback={
@@ -464,7 +507,7 @@ function Letter({ b, a, match }: { b: Band; a: Actions; match?: number }) {
           label={answered ? 'Weiterschreiben' : 'Antworten'}
           run={() => a.compose('reply', b.id)}
         >
-          <Reply />
+          <MessageSquareReply />
         </Icon>
         <Icon label="Weiterleiten" run={() => a.compose('forward', b.id)}>
           <Forward />
@@ -890,11 +933,28 @@ export function Inbox({
   const mail = folder === 1 || sentFolder || folder === 2
   const active = !mail && selected && b ? id : undefined
   useEffect(() => context(active), [active, context])
-  const letters = drafts.filter(
-    (d) =>
-      d.sent === (folder === 2) &&
-      (!term || localMatch(d.to, d.cc, d.bcc, d.subject, d.body)),
-  )
+  const letters = drafts.filter((d) => {
+    if (d.sent !== (folder === 2)) return false
+    if (!term) return true
+    const addresses = new Set(
+      [d.to, d.cc, d.bcc]
+        .join(',')
+        .toLowerCase()
+        .split(',')
+        .map((s) => s.trim()),
+    )
+    const bands = artists.filter(
+      (b) => !b.deleted && b.email && addresses.has(b.email.toLowerCase()),
+    )
+    return localMatch(
+      d.to,
+      d.cc,
+      d.bcc,
+      d.subject,
+      d.body,
+      ...bands.map((b) => b.name),
+    )
+  })
   const match =
     appliedTerm && selected
       ? hits?.get(threadOf(selected)?.id ?? -1)
@@ -1510,6 +1570,7 @@ export function Inbox({
           notify={a.toast}
           folder={folder}
           reply={() => edit(replyDraft(entry.message, entry.id))}
+          forward={() => edit(forwardDraft(entry.message))}
           prev={index > 0 ? () => read(items[index - 1]) : undefined}
           next={
             index < items.length - 1 ? () => read(items[index + 1]) : undefined
@@ -1641,6 +1702,7 @@ function Incoming({
   back,
   review,
   reply,
+  forward,
   prev,
   next,
   flags,
@@ -1654,6 +1716,7 @@ function Incoming({
   back: () => void
   review: () => void
   reply: () => void
+  forward: () => void
   prev?: () => void
   next?: () => void
   flags: (
@@ -1752,6 +1815,13 @@ function Incoming({
           <div className="letter enter inbound">
             <Conversation
               thread={thread}
+              actions={
+                <ThreadActions
+                  answered={answered}
+                  reply={reply}
+                  forward={forward}
+                />
+              }
               match={match}
               focus={thread?.messages.find((m) => m.inbound === entry.id)?.id}
               fallback={
@@ -1784,9 +1854,12 @@ function Incoming({
             </div>
             <div className="actions flex">
               <button className="btn" onClick={reply}>
-                <Reply />
+                <MessageSquareReply />
                 {answered ? 'Weiterschreiben' : 'Antworten'}
               </button>
+              <Icon label="Weiterleiten" run={forward}>
+                <Forward />
+              </Icon>
             </div>
           </div>
         </div>

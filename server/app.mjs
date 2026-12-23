@@ -89,6 +89,13 @@ async function config() {
     error: row.sync_error,
   }
 }
+async function searchArtists() {
+  const { rows } =
+    await query(`select b.name,b.email,b."originalEmail",b."receivedId",b."sourceThread",b."researchDecisions"
+    from bucko_workspace w, jsonb_to_recordset(w.state->'artists') as b(name text,email text,"originalEmail" text,"receivedId" int,"sourceThread" int,"researchDecisions" jsonb,deleted boolean)
+    where w.id=1 and b.deleted is not true`)
+  return rows
+}
 async function publicConfig(knownVersion) {
   const snapshot = version
   const includeIndex = knownVersion !== String(snapshot)
@@ -913,7 +920,12 @@ const app = createServer(async (req, res) => {
       const offset = body.offset ?? 0
       check(Number.isSafeInteger(offset) && offset >= 0)
       const found = term
-        ? findMail((await letters.catalogue()).threads, term, offset)
+        ? findMail(
+            (await letters.catalogue()).threads,
+            term,
+            offset,
+            await searchArtists(),
+          )
         : { rows: [], total: 0 }
       return reply(
         200,
@@ -925,7 +937,12 @@ const app = createServer(async (req, res) => {
       const p = url.searchParams
       const folder = Number(p.get('folder') || 0)
       const hits = filtering
-        ? folderHits(await letters.catalogue(), folder, label(body.term, 160))
+        ? folderHits(
+            await letters.catalogue(),
+            folder,
+            label(body.term, 160),
+            await searchArtists(),
+          )
         : null
       if (hits && (folder === 2 || folder === 4))
         return reply(200, { hits: [...hits], rows: [] })

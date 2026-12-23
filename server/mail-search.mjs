@@ -19,13 +19,42 @@ export function matcher(term) {
     )
   }
 }
-function content(m, matches) {
+// A profile is a search alias, even when the name never occurs in the message.
+function artistIndex(artists) {
+  const aliases = new Map()
+  function add(key, name) {
+    if (!key || !name) return
+    const names = aliases.get(key) ?? new Set()
+    names.add(name)
+    aliases.set(key, names)
+  }
+  for (const b of artists) {
+    if (b.deleted) continue
+    for (const email of [b.email, b.originalEmail])
+      add(email?.trim().toLowerCase(), b.name)
+    if (b.receivedId) add('in:' + b.receivedId, b.name)
+    if (b.sourceThread) add('thread:' + b.sourceThread, b.name)
+    for (const d of b.researchDecisions ?? [])
+      if (d.accepted && d.source.startsWith('mail:')) add(d.source, b.name)
+  }
+  return (m, thread) => {
+    const addresses = m.sent ? [m.to, ...(m.recipients || [])] : [m.email]
+    return [
+      ...addresses.map((email) => email?.trim().toLowerCase()),
+      'mail:' + m.id,
+      'in:' + m.inbound,
+      'thread:' + thread,
+    ].flatMap((key) => [...(aliases.get(key) ?? [])])
+  }
+}
+function content(m, matches, names) {
   const text = m.runs
     .map((r) => r.text)
     .join('')
     .replace(/\s+/g, ' ')
     .trim()
   const headers = [
+    ...names,
     m.subject,
     m.email,
     m.sender,
@@ -42,24 +71,28 @@ function content(m, matches) {
 }
 
 // A folder lists conversations. Keep the newest matching message per row.
-export function folderHits({ threads, trash }, folder, term) {
+export function folderHits({ threads, trash }, folder, term, artists = []) {
+  const names = artistIndex(artists)
   const matches = matcher(term)
   const hits = new Map()
   for (const t of folder === 4 ? trash : threads) {
     if (folder !== 4 && folder !== 2 && t.folder !== folder) continue
     const m = t.group.findLast(
-      (m) => (folder !== 2 || m.sent) && content(m, matches) !== null,
+      (m) =>
+        (folder !== 2 || m.sent) &&
+        content(m, matches, names(m, t.id)) !== null,
     )
     if (m) hits.set(t.id, m.id)
   }
   return hits
 }
-export function findMail(threads, term, offset = 0) {
+export function findMail(threads, term, offset = 0, artists = []) {
+  const names = artistIndex(artists)
   const matches = matcher(term)
   const hits = []
   for (const { group, id: thread } of threads)
     for (const m of group) {
-      const text = content(m, matches)
+      const text = content(m, matches, names(m, thread))
       if (text !== null) hits.push({ thread, m, text })
     }
   hits.sort((a, b) => b.m.stamp.localeCompare(a.m.stamp) || b.m.id - a.m.id)

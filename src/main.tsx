@@ -25,6 +25,7 @@ import { BandForm } from './Bands'
 import { ProfileFrame } from './ProfileFrame'
 import {
   replyDraft,
+  forwardDraft,
   SourceMail,
   useLibrary,
   useLetters,
@@ -303,12 +304,10 @@ function App() {
             )
           : emptyDraft(mode === 'new' ? -1 : i)
       if (fresh || mode === 'contact') d.to = b.email
-      if (mode === 'forward') {
-        d.subject = 'Fwd: ' + b.subject
-        d.body =
-          '\n\n— Weitergeleitete Nachricht von ' + b.sender + ' —\n' + b.body
-      }
-      show({ type: 'draft', draft: d })
+      show({
+        type: 'draft',
+        draft: mode === 'forward' ? forwardDraft(b, i) : d,
+      })
     },
   }
   const profile = modal?.type === 'artist' ? artists[modal.id] : null

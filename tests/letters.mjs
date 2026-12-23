@@ -524,6 +524,16 @@ try {
   assert.match(pdf.headers()['content-disposition'], /attachment/)
   assert.equal(await pdf.text(), '%PDF-1.4\n%%EOF')
   await shot('reader')
+  const actions = p.locator('.reader .threadActions')
+  await actions.getByRole('button', { name: 'Diese Mail weiterleiten' }).click()
+  assert.match(await p.locator('#subject').inputValue(), /^Fwd: Booking: Nova/)
+  assert.match(await p.locator('.writeBody').innerText(), /Wir sind Nova/)
+  await click('Schließen')
+  await actions
+    .getByRole('button', { name: 'Auf diese Mail antworten' })
+    .click()
+  assert.equal(await p.locator('#to').inputValue(), 'sam@example.org')
+  await click('Schließen')
   const proposalButton = p.locator('.reader .proposalBtn').first()
   await proposalButton.click()
   await click('Vorschlag verwerfen')
@@ -956,6 +966,44 @@ try {
   )
   assert.equal(await p.locator('.writeBody').innerText(), '')
   await shot('composeOption')
+  const editor = p.locator('.writeBody')
+  const picker = p.locator('.bandInsert')
+  await editor.fill('Kontakt und mehr')
+  await editor.press('Home')
+  for (let n = 0; n < 8; n++) await editor.press('ArrowRight')
+  await editor.pressSequentially('/nova')
+  await picker.getByRole('option').first().waitFor()
+  await editor.press('Enter')
+  await picker.getByText('E-Mail', { exact: true }).waitFor()
+  await shot('bandInsert')
+  await editor.press('Enter')
+  assert.equal(
+    (await editor.innerText()).replaceAll('\u00a0', ' '),
+    'Kontakt sam@example.org und mehr',
+  )
+  await editor.press('End')
+  await editor.pressSequentially(' /nova')
+  await picker.getByRole('option').first().click()
+  await picker.getByText('YouTube', { exact: true }).first().click()
+  assert.match(
+    await editor.innerText(),
+    /mehr\s+https:\/\/www.youtube.com\/watch\?v=abc/,
+  )
+  assert.equal(await p.locator('#to').inputValue(), 'sam@example.org')
+  await editor.pressSequentially(' /nova')
+  await editor.press('Enter')
+  await picker.getByText('Alles zusammen', { exact: true }).click()
+  assert.match(
+    await editor.innerText(),
+    /Nova\s+sam@example.org[\s\S]+youtube\.com/,
+  )
+  await editor.pressSequentially(' https://example.org/')
+  assert.equal(await picker.count(), 0)
+  await editor.pressSequentially(' /nova')
+  await editor.press('Escape')
+  await picker.waitFor({ state: 'detached' })
+  await editor.waitFor()
+  console.log('Band inserts via keyboard, pointer, literal URLs and Escape OK')
   await click('Schließen')
   await portrait.locator('.portrait').click()
   if (process.env.BUCKO_MOCK_WEB) {

@@ -32,9 +32,28 @@ export function useContacts() {
     string,
     { name: string; sender: string; email: string; saved: boolean }
   >()
-  function add(email: string, sender: string, name: string, saved = false) {
+  const labels = new Map<string, Set<string>>()
+  function add(
+    email: string,
+    sender: string,
+    name: string,
+    saved = false,
+    artist = false,
+  ) {
     email = email.trim().toLowerCase()
-    if (email && !map.has(email)) map.set(email, { name, sender, email, saved })
+    if (!email) return
+    const contact = map.get(email)
+    if (!contact) map.set(email, { name, sender, email, saved })
+    if (artist) {
+      const names = labels.get(email) ?? new Set<string>()
+      if (name) names.add(name)
+      labels.set(email, names)
+      if (
+        contact &&
+        (!contact.sender || contact.sender.toLowerCase() === email)
+      )
+        contact.sender = sender || email
+    }
   }
   for (const x of saved)
     add(
@@ -44,12 +63,15 @@ export function useContacts() {
       true,
     )
   for (const x of artists)
-    if (!x.deleted) add(x.email, x.contactName || x.sender, x.name)
+    if (!x.deleted) add(x.email, x.contactName || x.sender, x.name, false, true)
   for (const d of drafts.filter((d) => d.sent))
     for (const email of [d.to, d.cc, d.bcc].join(',').split(','))
       add(email, email, 'Gesendet')
   return {
-    contacts: [...map.values()],
+    contacts: [...map.values()].map((x) => ({
+      ...x,
+      name: [...(labels.get(x.email) ?? [])].join(' · ') || x.name,
+    })),
     error,
     refresh: () => update((i) => i + 1),
   }

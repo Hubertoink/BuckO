@@ -97,7 +97,17 @@ try {
   await click('Kontakt speichern')
   await p.locator('.bookRow').filter({ hasText: 'Mara' }).waitFor()
   await click('Schließen')
+  await p.request.post(root + '/api/contacts', {
+    headers: { Origin: root },
+    data: { address: 'emilia@example.org', label: 'Emilia Kontakt' },
+  })
   await click('Neue Nachricht')
+  await p.locator('#to').fill('Aster')
+  const aster = p.getByRole('option').filter({ hasText: 'emilia@example.org' })
+  await aster.filter({ hasText: 'Emilia Kontakt' }).waitFor()
+  assert.equal(await aster.count(), 1)
+  assert.match(await aster.innerText(), /Emilia Kontakt/)
+  await p.locator('#to').clear()
   assert.equal(await p.locator('.replyContext').count(), 0)
   await p.locator('#to').fill('mar')
   await p.getByRole('option').filter({ hasText: 'Mara' }).waitFor()

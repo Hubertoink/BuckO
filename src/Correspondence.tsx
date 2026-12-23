@@ -223,7 +223,7 @@ const services: [string[], string, typeof FaSpotify, string][] = [
   [['dropbox.com'], 'Dropbox', FaDropbox, '#76a3ff'],
   [['drive.google.com'], 'Google Drive', FaGoogleDrive, '#ffcf60'],
 ]
-function site(url?: string) {
+export function site(url?: string) {
   if (!url) return
   try {
     const u = new URL(url)
@@ -316,6 +316,20 @@ export function replyTarget(
       m.inbound &&
       m.email.trim().toLowerCase() === email.trim().toLowerCase(),
   )
+}
+export function forwardDraft(
+  message: { subject: string; sender: string; body: string },
+  band = -1,
+): Draft {
+  return {
+    ...emptyDraft(band),
+    subject: 'Fwd: ' + message.subject,
+    body:
+      '\n\n— Weitergeleitete Nachricht von ' +
+      message.sender +
+      ' —\n' +
+      message.body,
+  }
 }
 // Pin both sides by ID. Quoted text must never end up in the draft body.
 export function replyDraft(
@@ -428,9 +442,7 @@ function CheckRules({ mail }: { mail: Letter }) {
     </div>
   )
 }
-export function BandLinks({ b }: { b: Band }) {
-  const artists = useDB((s) => s.artists)
-  const cat = useLetters()
+export function bandLinks(b: Band, artists: Band[], cat: Catalogue) {
   const links = new Map<string, Run>()
   const blocked = new Set<string>()
   for (const decision of b.researchDecisions || []) {
@@ -493,6 +505,12 @@ export function BandLinks({ b }: { b: Band }) {
         links.set(dest.href, item)
     }
   }
+  return { links, researched }
+}
+export function BandLinks({ b }: { b: Band }) {
+  const artists = useDB((s) => s.artists)
+  const cat = useLetters()
+  const { links, researched } = bandLinks(b, artists, cat)
   if (!links.size) return null
   return (
     <section className="bandLinks">
@@ -992,6 +1010,7 @@ export function SourceMail({
 export function Conversation({
   thread,
   fallback,
+  actions,
   focus,
   mode = 'reader',
   match,
@@ -1000,6 +1019,7 @@ export function Conversation({
   mode?: 'reader' | 'original' | 'history'
   thread?: Thread
   fallback?: ReactNode
+  actions?: ReactNode
   focus?: number
 }) {
   const [rows, set] = useState<Record<number, Run[]>>({})
@@ -1023,7 +1043,13 @@ export function Conversation({
       active = false
     }
   }, [id, length])
-  if (!thread) return <>{fallback}</>
+  if (!thread)
+    return (
+      <>
+        {actions}
+        {fallback}
+      </>
+    )
   const normal = mode === 'reader'
   const all = [...thread.messages]
     .reverse()
@@ -1063,14 +1089,19 @@ export function Conversation({
               />
             </div>
           ))}
-      {all.length > 1 && (
-        <div className="threadCount">
-          {all.length} Nachrichten ·{' '}
-          {match
-            ? 'Treffer zuerst'
-            : normal
-              ? 'Neueste zuerst'
-              : 'Quelle zuerst'}
+      {(all.length > 1 || actions) && (
+        <div className="conversationActions flex">
+          {all.length > 1 && (
+            <div className="threadCount">
+              {all.length} Nachrichten ·{' '}
+              {match
+                ? 'Treffer zuerst'
+                : normal
+                  ? 'Neueste zuerst'
+                  : 'Quelle zuerst'}
+            </div>
+          )}
+          {actions}
         </div>
       )}
       {normal && label && v && (
