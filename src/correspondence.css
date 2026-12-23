@@ -2073,3 +2073,35 @@
     display: none;
   }
 }
+
+.mailRow:not(.draftRow) .row {
+  padding-block: 12px;
+}
+.mailRow:not(.draftRow) .summary > .flex:first-child {
+  min-height: 19px;
+}
+.mailRow .summary > .flex:first-child small {
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding-left: 6px;
+}
+.mailRow .summary > p {
+  margin: 3px 0 0;
+  line-height: 17px;
+}
+.mailRow .summary > .mailExcerpt {
+  color: #a09eab;
+  font-size: 12.5px;
+  margin: 1px 0 6px;
+}
+.mailRow .current .summary > .mailExcerpt {
+  color: #d2ccdb;
+}
+.mailRow:not(.draftRow) .trashRow {
+  top: 10px;
+}
+@media (hover: none) {
+  .mailRow:has(.trashRow) .summary > .flex:first-child {
+    padding-right: 17px;
+  }
+}

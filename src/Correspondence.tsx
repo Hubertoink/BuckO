@@ -54,6 +54,7 @@ type Attachment = {
 }
 type RuleHit = { id: string; tag: string; quote: string }
 type Letter = {
+  preview?: string
   answeredBy?: number
   ruleHits?: RuleHit[]
   id: number

@@ -518,6 +518,20 @@ function Letter({ b, a, match }: { b: Band; a: Actions; match?: number }) {
   )
 }
 
+function MailPreview({ text }: { text: string }) {
+  return <p className="mailExcerpt">{text || 'Kein Nachrichtentext'}</p>
+}
+function localPreview(text: string) {
+  const body = text.trim()
+  const opening = body.split(/\n\s*\n/)[0]
+  return (
+    opening.length < 50 &&
+    /^(hallo|hi|hoi|hey|liebe|moin|guten)\b/i.test(opening)
+      ? body.slice(opening.length).trim() || body
+      : body
+  ).replace(/\s+/g, ' ')
+}
+
 export function Inbox({
   inboxPage,
   incoming,
@@ -1383,6 +1397,7 @@ export function Inbox({
                         </small>
                       </div>
                       <p>{m.subject}</p>
+                      <MailPreview text={m.preview ?? ''} />
                       <div className="flex between">
                         <span className="kindBadge">
                           {trashFolder
@@ -1489,6 +1504,14 @@ export function Inbox({
                             {latest?.sent ? 'Du · ' : ''}
                             {latest?.subject || x.subject}
                           </p>
+                          <MailPreview
+                            text={
+                              latest?.preview ??
+                              localPreview(
+                                'row' in x ? x.row.message.body : x.body,
+                              )
+                            }
+                          />
                           <div className="flex between">
                             {x.category ? (
                               <span

@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "description": "Privater Booking-Workspace für Musikclubs",
   "scripts": {
-    "test": "node tests/smoke.mjs && node tests/revision.mjs",
+    "test": "node tests/smoke.mjs && node tests/revision.mjs && node tests/dock.mjs",
     "assistant": "node assistant-server.mjs",
     "build": "tsc && vite build",
     "dev": "vite",

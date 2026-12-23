@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { Inbox, Inspector } from './Inbox'
 import { Calendar, Directory, Planner } from './Views'
-import { Composer } from './Composer'
+import { DraftDock, useDraftDock } from './DraftDock'
 import { SearchBox, WindowClose, Icon, type Actions } from './shared'
 import { Photo } from './Player'
 import { emptyDraft, useDB, pretty, type Slot, type Draft } from './data'
@@ -55,7 +55,6 @@ type Modal =
   | { type: 'newArtist'; date?: string }
   | { type: 'settings' | 'search' | 'review'; initial?: Entry }
   | { type: 'artist'; id: number }
-  | { type: 'draft'; draft: Draft }
   | { type: 'planner'; slot: Slot }
 type MailHit = {
   thread: number
@@ -217,6 +216,14 @@ function App() {
     </>
   )
   const close = () => show(null)
+  const dock = useDraftDock()
+  function compose(draft: Draft) {
+    close()
+    dock.start(draft)
+  }
+  useEffect(() => {
+    if (modal) dock.focus(undefined)
+  }, [modal, dock.focus])
   function change(f: number) {
     move(f)
     if (live && f === 0) {
@@ -243,18 +250,18 @@ function App() {
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        if (modal?.type === 'draft') {
+        if (dock.active) {
           e.preventDefault()
           return
         }
         e.preventDefault()
         find()
       }
-      if (e.key === 'Escape' && !modal) open(false)
+      if (e.key === 'Escape' && !modal && !dock.active) open(false)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [modal])
+  }, [modal, dock.active])
   const a: Actions = {
     toast(m) {
       notify(m)
@@ -329,10 +336,7 @@ function App() {
             )
           : emptyDraft(mode === 'new' ? -1 : i)
       if (fresh || mode === 'contact') d.to = b.email
-      show({
-        type: 'draft',
-        draft: mode === 'forward' ? forwardDraft(b, i) : d,
-      })
+      compose(mode === 'forward' ? forwardDraft(b, i) : d)
     },
   }
   const profile = modal?.type === 'artist' ? artists[modal.id] : null
@@ -425,16 +429,17 @@ function App() {
           change={change}
           open={reading}
           back={() => open(false)}
-          edit={(draft) => show({ type: 'draft', draft })}
+          edit={compose}
         />
       ) : page === 2 ? (
         <Calendar a={a} month={month} setMonth={showMonth} />
       ) : (
         <Directory key={page} a={a} bookings={page === 1} />
       )}
+      <DraftDock dock={dock} toast={a.toast} />
       <Chat
         key={'chat-' + session}
-        hidden={!!modal}
+        hidden={!!modal || !!dock.active}
         band={page === 0 ? active : undefined}
       />
       <Dialog
@@ -444,11 +449,9 @@ function App() {
         maxWidth={
           modal?.type === 'settings' && live
             ? 'md'
-            : modal?.type === 'draft'
-              ? 'md'
-              : live && modal?.type === 'search'
-                ? 'sm'
-                : 'xs'
+            : live && modal?.type === 'search'
+              ? 'sm'
+              : 'xs'
         }
         aria-label="Bucko"
         className={'dialog modal-' + modal?.type}
@@ -501,6 +504,7 @@ function App() {
                       )
                     ) {
                       reset()
+                      dock.reset()
                       newSession((n) => n + 1)
                       navigate(0)
                       showMonth(demo)
@@ -554,9 +558,7 @@ function App() {
             }}
           />
         )}
-        {modal?.type === 'draft' && (
-          <Composer draft={modal.draft} close={close} toast={a.toast} />
-        )}
+
         {profile && (
           <ProfileFrame key={profile.id + (profile.deleted ? '-bin' : '')}>
             <Inspector b={profile} a={a} profile dismiss={close} />

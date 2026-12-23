@@ -8,9 +8,36 @@ import {
   quotedProfile,
   assignSides,
 } from './conversations.mjs'
-import { choosePhoto, imageInfo, artistLinkFilter } from './media.mjs'
+import {
+  choosePhoto,
+  imageInfo,
+  artistLinkFilter,
+  splitHistory,
+} from './media.mjs'
 import { relevance } from './mailbox.mjs'
 import { local, decode, activePrompts, ruleId } from './organize.mjs'
+
+// Expose one short excerpt with the existing list response. Never pick up
+// an older quoted reply when a message only contains an attachment.
+export function mailPreview(runs, files = []) {
+  const { authored } = splitHistory(runs || [])
+  const text = authored.split(/\n-- ?\r?\n/)[0].trim()
+  const message =
+    text
+      .replace(
+        /^(?:hallo|hey|hi|hoi|liebe[rns]?|guten (?:tag|morgen|abend)|dear|hello|moin|servus)\b[^,\n.!?]{0,40}[,!]?[ \t]*\r?\n+/iu,
+        '',
+      )
+      .trim() || text
+  return message
+    ? message.replace(/\s+/g, ' ').slice(0, 200).toWellFormed()
+    : files.length
+      ? files
+          .map((f) => f.name)
+          .join(' · ')
+          .slice(0, 200)
+      : ''
+}
 
 function visibleHint(group, verdict, dismissals) {
   const hint = calendarHint(group, verdict)
@@ -560,6 +587,7 @@ export function library({ db, config, changed, runInteractive, check }) {
                 to,
                 recipientName,
                 subject,
+                runs,
                 files,
                 photo,
                 links,
@@ -568,6 +596,7 @@ export function library({ db, config, changed, runInteractive, check }) {
               }) => ({
                 id,
                 answeredBy: answers?.get(id),
+                preview: mailPreview(runs, files),
                 inbound,
                 sent,
                 stamp,

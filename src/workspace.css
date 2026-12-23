@@ -841,9 +841,6 @@
   }
 }
 
-.modal-draft .MuiDialog-paper {
-  max-width: 820px;
-}
 .composer .tools button:first-child {
   width: auto;
   padding: 0 10px;

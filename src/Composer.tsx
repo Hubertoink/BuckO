@@ -129,10 +129,12 @@ function ComposerCalendar({
   )
 }
 export function Composer({
+  active,
   draft,
   close,
   toast,
 }: {
+  active: boolean
   draft: Draft
   close: () => void
   toast: (msg: string) => void
@@ -180,6 +182,31 @@ export function Composer({
     linkEditor(el)
     return () => window.clearTimeout(linkTimer.current)
   }, [draft.id])
+  useLayoutEffect(() => {
+    if (!active) return
+    const editor = input.current!
+    const frame = requestAnimationFrame(() => {
+      if (draft.sent) return
+      if (!d.to)
+        editor
+          .closest('form')
+          ?.querySelector<HTMLInputElement>('#to')
+          ?.focus({ preventScroll: true })
+      else {
+        editor.focus({ preventScroll: true })
+        const s = window.getSelection()
+        if (
+          s &&
+          selection.current &&
+          editor.contains(selection.current.commonAncestorContainer)
+        ) {
+          s.removeAllRanges()
+          s.addRange(selection.current)
+        }
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [active])
   function remember() {
     const s = window.getSelection()
     if (s?.rangeCount && input.current?.contains(s.anchorNode))
@@ -333,15 +360,6 @@ export function Composer({
         decide('send')
       }}
     >
-      <h2>
-        {d.sent
-          ? 'Gesendete Nachricht'
-          : draft.replySentId
-            ? 'Weiterschreiben'
-            : replying
-              ? 'Antworten'
-              : 'Neue Nachricht'}
-      </h2>
       {!d.sent && calendarBand && (
         <ComposerCalendar
           key={calendarBand.group}
@@ -354,9 +372,11 @@ export function Composer({
         (f) =>
           (f === 'to' || more) && (
             <div key={f} className="field flex">
-              <label htmlFor={f}>{f === 'to' ? 'An' : f.toUpperCase()}</label>
+              <label htmlFor={active ? f : undefined}>
+                {f === 'to' ? 'An' : f.toUpperCase()}
+              </label>
               <input
-                id={f}
+                id={active ? f : undefined}
                 type="email"
                 multiple
                 required={f === 'to'}
@@ -503,9 +523,9 @@ export function Composer({
         </div>
       </Popover>
       <div className="field flex">
-        <label htmlFor="subject">Betreff</label>
+        <label htmlFor={active ? 'subject' : undefined}>Betreff</label>
         <input
-          id="subject"
+          id={active ? 'subject' : undefined}
           required
           readOnly={d.sent}
           value={d.subject}
@@ -547,7 +567,7 @@ export function Composer({
             </span>
           </div>
         )}
-        {slash.popup}
+        {active && slash.popup}
         <div
           ref={input}
           className="writeBody"

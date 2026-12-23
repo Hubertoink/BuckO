@@ -1,0 +1,197 @@
+.draftDock {
+  --panel-width: min(clamp(570px, 44vw, 820px), calc(100vw - 32px));
+  --offset: 20px;
+}
+.draftDock.enlarged {
+  --panel-width: min(940px, calc(100vw - 40px));
+}
+.draftWindow {
+  position: fixed;
+  z-index: 20;
+  right: var(--offset);
+  bottom: 0;
+  width: var(--panel-width);
+  max-height: calc(100dvh - var(--header) - 16px);
+  border: 1px solid #49444f;
+  border-bottom: none;
+  background: #19191c;
+  box-shadow: 0 12px 40px #0008;
+  border-radius: 6px 6px 0 0;
+  overflow: hidden;
+}
+.draftWindow:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  animation: openDraft 0.17s var(--ease);
+}
+@keyframes openDraft {
+  from {
+    opacity: 0.5;
+    transform: translateY(12px);
+  }
+}
+.draftTitle,
+.draftTab {
+  position: relative;
+  background: linear-gradient(112deg, #302b46, #302733);
+  isolation: isolate;
+}
+.draftTitle:before,
+.draftTab:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--grain), var(--veil);
+  opacity: 0.14;
+}
+.draftTitle {
+  flex: none;
+  border-bottom: 1px solid #ffffff0f;
+}
+.draftTitle h2 {
+  font-size: 16px;
+  letter-spacing: -0.4px;
+  margin: 0;
+}
+.draftTitle button,
+.draftTab button {
+  height: 44px;
+  flex: none;
+  width: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #d5cfdc;
+}
+.draftDock .icon.windowClose {
+  position: static;
+  height: 44px;
+  width: 44px;
+}
+.draftTitle button:not(:first-child):hover {
+  background: #ffffff12;
+  color: white;
+}
+.draftTitle button:first-child,
+.draftTab button:first-child {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  padding-left: 18px;
+  gap: 10px;
+  color: #faf8ff;
+}
+.draftTitle svg,
+.draftTab svg {
+  width: 16px;
+  height: 16px;
+}
+.draftWindow .form.composer {
+  padding: 12px 22px 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.draftWindow .composeCalendar {
+  margin: 0 0 4px;
+}
+.draftWindow .composer .bottom {
+  position: sticky;
+  bottom: 0;
+  background: #19191c;
+  z-index: 2;
+  padding: 12px 0 14px;
+}
+.draftWindow .composer .writeBody {
+  height: clamp(128px, 24dvh, 310px);
+}
+.draftWindow .composer:has(.replyContext) .writeBody {
+  height: clamp(126px, 19dvh, 270px);
+}
+.draftWindow .replyScroll {
+  max-height: clamp(94px, 16dvh, 190px);
+}
+.enlarged .draftWindow .composer .writeBody,
+.enlarged .draftWindow .composer:has(.replyContext) .writeBody {
+  height: clamp(160px, 35dvh, 440px);
+}
+.draftTabs {
+  display: flex;
+  gap: 8px;
+  position: fixed;
+  bottom: 0;
+  right: 88px;
+  max-width: calc(100vw - 108px);
+  z-index: 19;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.draftTabs:empty {
+  display: none;
+}
+.draftWindow:not([hidden]) ~ .draftTabs {
+  right: calc(var(--panel-width) + var(--offset) + 10px);
+  max-width: calc(100vw - var(--panel-width) - var(--offset) - 30px);
+}
+.draftTab {
+  flex: 1 1 232px;
+  min-width: 148px;
+  max-width: 245px;
+  display: flex;
+  align-items: center;
+  border: 1px solid #50495d;
+  border-bottom: none;
+  border-radius: 5px 5px 0 0;
+  overflow: hidden;
+}
+.draftTab button:first-child {
+  padding-left: 12px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.draftTab button:first-child:hover {
+  background: #ffffff0b;
+}
+.draftTab span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.draftTab button,
+.draftTab .icon.windowClose {
+  height: 39px;
+}
+.draftTab .icon.windowClose {
+  width: 36px;
+}
+.draftTab svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 760px) {
+  .draftDock,
+  .draftDock.enlarged {
+    --panel-width: calc(100vw - 16px);
+    --offset: 8px;
+  }
+  .draftWindow {
+    max-height: calc(100dvh - 44px);
+  }
+  .draftWindow .form.composer {
+    padding: 8px 14px 0;
+  }
+  .draftWindow:not([hidden]) ~ .draftTabs,
+  .draftTitle button.resizeDraft {
+    display: none;
+  }
+  .draftTabs {
+    right: 76px;
+    max-width: calc(100vw - 88px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draftWindow:not([hidden]) {
+    animation: none;
+  }
+}
