@@ -1,3 +1,4 @@
+import { marketingService, sources as marketingSources } from './marketing.mjs'
 import { outgoing, smtpHost } from './outgoing.mjs'
 import { findMail, folderHits } from './mail-search.mjs'
 import { workspaceChat, inspectBand } from './workspace-chat.mjs'
@@ -83,6 +84,7 @@ async function config() {
     model: defaultModel,
     ...unseal(row.vault),
     rules: row.mail_rules,
+    marketingScan: row.marketing_scan,
     sent: row.sent_state,
     outbox: row.outbox_state,
     cursor: row.cursor_state,
@@ -97,6 +99,12 @@ async function searchArtists() {
     where w.id=1 and b.deleted is not true`)
   return rows
 }
+const marketing = marketingService({
+  query,
+  config,
+  changed: () => version++,
+  runInteractive,
+})
 async function publicConfig(knownVersion) {
   const snapshot = version
   const includeIndex = knownVersion !== String(snapshot)
@@ -129,6 +137,9 @@ async function publicConfig(knownVersion) {
   )
   return {
     build,
+    marketing: await marketing.links(),
+    marketingScan: c.marketingScan,
+    marketingSources: c.marketingSources,
     memory: c.memory || '',
     promptRules: c.promptRules || [],
     username: user,
@@ -769,6 +780,8 @@ const app = createServer(async (req, res) => {
       void work()
       return reply(200, { added: rowCount })
     }
+    if (path === '/api/marketing' && !get)
+      return reply(200, await marketing.manual(body, check))
     if (path === '/api/settings' && !get) {
       check(!busy || (!body.mail && !body.disconnect), 409)
       const c = await config()
@@ -824,7 +837,13 @@ const app = createServer(async (req, res) => {
       check(
         body.fullHistory === undefined || typeof body.fullHistory === 'boolean',
       )
+      const sources =
+        body.marketingSources === undefined
+          ? c.marketingSources
+          : marketingSources(body.marketingSources, check)
+      if (sources && !key) sources.enabled = false
       const settings = {
+        marketingSources: sources,
         fullHistory: body.fullHistory ?? !!c.fullHistory,
         promptRules,
         memory: body.memory?.trim() ?? c.memory,
@@ -864,6 +883,7 @@ const app = createServer(async (req, res) => {
         ],
       )
       automationEpoch++
+      if (sources?.enabled) void marketing.scan()
       if (enqueue) void work()
       version++
       letters.invalidate()
@@ -894,6 +914,7 @@ const app = createServer(async (req, res) => {
         rows: [{ state }],
       } = await query('select state from bucko_workspace where id=1')
       const { rows: folders } = await query('select id,name from mail_folders')
+      state.marketing = await marketing.links()
       const answer = await runInteractive(() =>
         workspaceChat({
           question,
@@ -1107,6 +1128,8 @@ process.on('SIGTERM', () => {
 // Single app instance. Never repeat an interrupted, potentially billed request.
 await query("update artist_research set status='failed' where status='running'")
 await query("update web_covers set status='queued' where status='running'")
+setInterval(marketing.scan, 3600000).unref()
+void marketing.scan()
 setInterval(photos.refresh, 60000).unref()
 void photos.refresh()
 setInterval(research.work, 30000).unref()

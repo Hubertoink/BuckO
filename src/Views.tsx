@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { Marketing, progress, usePromotions } from './Marketing'
+import { Megaphone } from 'lucide-react'
+import { useState, useEffect } from 'react'
 import { Dialog } from '@mui/material'
 import {
   ArrowUpRight,
@@ -48,6 +50,21 @@ export function Calendar({
   const threads = useLetters((s) => s.threads)
   const ideas = threads.filter((t) => pendingHint(t, events, artists))
   const [visible, toggle] = useState([true, true, true])
+  const [selection, select] = useState('')
+  const { links, save } = usePromotions()
+  const nights = new Map<string, Slot[]>()
+  for (const s of events
+    .filter((e) => e.kind === 2)
+    .sort((a, b) => a.time.localeCompare(b.time))) {
+    if (!nights.has(s.date)) nights.set(s.date, [])
+    nights.get(s.date)!.push(s)
+  }
+  const openDates = [...nights.keys()]
+    .filter(
+      (d) => d.slice(0, 7) === month.slice(0, 7) && progress(links[d]) < 3,
+    )
+    .sort()
+  useEffect(() => select(''), [month])
   const first = day(month.slice(0, 7) + '-01'),
     year = first.getFullYear(),
     m = first.getMonth()
@@ -88,60 +105,104 @@ export function Calendar({
             {k}
           </button>
         ))}
+        <button
+          className="promoFilter"
+          aria-pressed={selection === 'list'}
+          onClick={() => select(selection === 'list' ? '' : 'list')}
+        >
+          <Megaphone />
+          Marketing offen · {openDates.length}
+        </button>
       </div>
-      <div className="gridScroll" key={month}>
-        <div className="grid">
-          {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => (
-            <small key={d}>{d}</small>
-          ))}
-          {Array.from({ length: count }, (_, i) => {
-            const date = new Date(year, m, i - offset + 1),
-              key = dateKey(date)
-            return (
-              <div
-                className={'day ' + (date.getMonth() !== m ? 'dim' : '')}
-                key={key}
-              >
-                <button
-                  className={today === key ? 'daynum today' : 'daynum'}
-                  aria-label={'Termin am ' + pretty(key)}
-                  onClick={() => a.plan(key)}
+      <div className="calendarBody">
+        <div className="gridScroll" key={month}>
+          <div className="grid">
+            {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((d) => (
+              <small key={d}>{d}</small>
+            ))}
+            {Array.from({ length: count }, (_, i) => {
+              const date = new Date(year, m, i - offset + 1),
+                key = dateKey(date)
+              return (
+                <div
+                  className={
+                    'day ' +
+                    (selection === key ? 'promoActive ' : '') +
+                    (date.getMonth() !== m ? 'dim' : '')
+                  }
+                  key={key}
                 >
-                  <span>
-                    <em>
-                      {date.toLocaleDateString('de-DE', {
-                        weekday: 'short',
-                      })}{' '}
-                    </em>
-                    {date.getDate()}
-                  </span>
-                  <Plus />
-                </button>
-                {ideas
-                  .filter((t) => t.hint?.date === key)
-                  .map((t) => (
-                    <Proposal calendar key={t.id} thread={t} done={setMonth} />
-                  ))}
-                {events
-                  .filter((s) => s.date === key && visible[s.kind])
-                  .sort((a, b) => a.time.localeCompare(b.time))
-                  .map((s) => (
+                  <button
+                    className={today === key ? 'daynum today' : 'daynum'}
+                    aria-label={'Termin am ' + pretty(key)}
+                    onClick={() => a.plan(key)}
+                  >
+                    <span>
+                      <em>
+                        {date.toLocaleDateString('de-DE', {
+                          weekday: 'short',
+                        })}{' '}
+                      </em>
+                      {date.getDate()}
+                    </span>
+                    <Plus />
+                  </button>
+                  {visible[2] && nights.has(key) && (
                     <button
-                      key={s.id}
-                      className="event"
-                      style={{ background: calendarColors[s.kind] }}
-                      onClick={() => a.plan(key, s.id, s.band)}
+                      className={
+                        'promoScore' +
+                        (progress(links[key]) === 3 ? ' complete' : '')
+                      }
+                      title="Marketing öffnen"
+                      aria-label={
+                        'Marketing am ' +
+                        pretty(key) +
+                        ' · ' +
+                        progress(links[key]) +
+                        ' von 3 Links'
+                      }
+                      onClick={() => select(key)}
                     >
-                      <strong>{artists[s.band].name}</strong>
-                      <span>
-                        {s.time} · {kinds[s.kind]}
-                      </span>
+                      <Megaphone />
+                      {progress(links[key])}/3
                     </button>
-                  ))}
-              </div>
-            )
-          })}
+                  )}
+                  {ideas
+                    .filter((t) => t.hint?.date === key)
+                    .map((t) => (
+                      <Proposal
+                        calendar
+                        key={t.id}
+                        thread={t}
+                        done={setMonth}
+                      />
+                    ))}
+                  {events
+                    .filter((s) => s.date === key && visible[s.kind])
+                    .sort((a, b) => a.time.localeCompare(b.time))
+                    .map((s) => (
+                      <button
+                        key={s.id}
+                        className="event"
+                        style={{ background: calendarColors[s.kind] }}
+                        onClick={() =>
+                          s.kind === 2 ? select(key) : a.plan(key, s.id, s.band)
+                        }
+                      >
+                        <strong>{artists[s.band].name}</strong>
+                        <span>
+                          {s.time} · {kinds[s.kind]}
+                        </span>
+                      </button>
+                    ))}
+                </div>
+              )
+            })}
+          </div>
         </div>
+        <Marketing
+          {...{ selection, select, nights, openDates, links, save, a }}
+        />
       </div>
     </div>
   )

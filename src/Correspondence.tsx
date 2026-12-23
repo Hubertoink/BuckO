@@ -8,9 +8,10 @@ import {
   type ReactNode,
 } from 'react'
 import { create } from 'zustand'
-import { Dialog } from '@mui/material'
+import { Dialog, Popover } from '@mui/material'
 import {
   ArrowUpRight,
+  CalendarCheck,
   Camera,
   ChevronDown,
   ChevronLeft,
@@ -1205,6 +1206,47 @@ function ThreadMessage({
     </details>
   )
 }
+function ThreadInfo({
+  label,
+  icon,
+  children,
+}: {
+  label: string
+  icon: ReactNode
+  children: ReactNode
+}) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  return (
+    <>
+      <button
+        type="button"
+        className="threadInfo"
+        aria-label={label}
+        title={label}
+        aria-haspopup="dialog"
+        aria-expanded={!!anchor}
+        onClick={(e) => setAnchor(e.currentTarget)}
+      >
+        {icon}
+      </button>
+      <Popover
+        anchorEl={anchor}
+        open={!!anchor}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{
+          paper: {
+            className: 'threadInfoBox',
+            role: 'dialog',
+            'aria-label': label,
+          },
+        }}
+      >
+        {children}
+      </Popover>
+    </>
+  )
+}
 export function Conversation({
   thread,
   fallback,
@@ -1257,85 +1299,86 @@ export function Conversation({
   const label = statusOf(thread)
   const hint = thread.hint
   const matched = hint && calendarArtist(artists, events, hint)
+  const records = events.filter(
+    (e) =>
+      (e.sourceMail && all.some((m) => m.id === e.sourceMail)) ||
+      (matched &&
+        hint &&
+        e.date === hint.date &&
+        artists[e.band]?.group === matched.group),
+  )
   const v = thread.verdict
   return (
     <div className="conversation">
       <h1>{all[0].subject}</h1>
-      {normal && <Proposal thread={thread} />}
-      {normal && <DismissedProposals thread={thread} />}
-      {normal &&
-        events
-          .filter(
-            (e) =>
-              (e.sourceMail && all.some((m) => m.id === e.sourceMail)) ||
-              (matched &&
-                hint &&
-                e.date === hint.date &&
-                artists[e.band]?.group === matched.group),
-          )
-          .map((e) => (
-            <div key={e.id} className="calendarRecord flex">
-              <span className="grow">
-                Kalender · {kinds[e.kind]} · {pretty(e.date)} · {e.role}
-              </span>
-              <SourceMail
-                thread={thread}
-                source={
-                  all.find((m) => m.id === e.sourceMail)?.id ?? hint!.source
-                }
-                history
-              />
-            </div>
-          ))}
-      {(all.length > 1 || actions) && (
+
+      {(normal || all.length > 1 || actions) && (
         <div className="conversationActions flex">
-          {all.length > 1 && (
-            <div className="threadCount">
-              {all.length} Nachrichten ·{' '}
-              {match
-                ? 'Treffer zuerst'
+          <div className="threadCount">
+            {all.length}{' '}
+            {all.length === 1
+              ? 'Nachricht'
+              : match
+                ? 'Nachrichten · Treffer zuerst'
                 : normal
-                  ? 'Neueste zuerst'
-                  : 'Quelle zuerst'}
-            </div>
+                  ? 'Nachrichten · Neueste zuerst'
+                  : 'Nachrichten · Quelle zuerst'}
+          </div>
+          {normal && records.length > 0 && (
+            <ThreadInfo label="Kalendereinträge" icon={<CalendarCheck />}>
+              {records.map((e) => (
+                <div key={e.id} className="calendarRecord flex">
+                  <span className="grow">
+                    Kalender · {kinds[e.kind]} · {pretty(e.date)} · {e.role}
+                  </span>
+                  <SourceMail
+                    thread={thread}
+                    source={
+                      all.find((m) => m.id === e.sourceMail)?.id ?? hint!.source
+                    }
+                    history
+                  />
+                </div>
+              ))}
+            </ThreadInfo>
+          )}
+          {normal && label && v && (
+            <ThreadInfo label="KI-Einschätzung" icon={<Sparkles />}>
+              <div className="promise">
+                <strong>
+                  {label}
+                  {v.date ? ' · ' + pretty(v.date) : ''}
+                </strong>
+                {v.venue && (
+                  <p>
+                    <b>Wir</b> „{v.venue.quote}“
+                  </p>
+                )}
+                {v.external && (
+                  <p>
+                    <b>Gegenseite</b> „{v.external.quote}“
+                  </p>
+                )}
+                {v.profile && (
+                  <p>
+                    <b>Band aus dem Verlauf</b> „{v.profile.quote}“{' '}
+                    <SourceMail thread={thread} source={v.profile.id} />
+                  </p>
+                )}
+                <small>
+                  {v.local
+                    ? 'Angebot und Antwort im Verlauf erkannt'
+                    : 'KI-Einschätzung'}{' '}
+                  · Keine automatische Buchung
+                </small>
+              </div>
+            </ThreadInfo>
           )}
           {actions}
         </div>
       )}
-      {normal && label && v && (
-        <details className="promise">
-          <summary>
-            <Sparkles />
-            {label}
-            {v.date
-              ? ' · ' + new Date(v.date + 'T12:00').toLocaleDateString('de-DE')
-              : ''}{' '}
-            <ChevronDown />
-          </summary>
-          {v.venue && (
-            <p>
-              <b>Wir</b> „{v.venue.quote}“
-            </p>
-          )}
-          {v.external && (
-            <p>
-              <b>Gegenseite</b> „{v.external.quote}“
-            </p>
-          )}
-          {v.profile && (
-            <p>
-              <b>Band aus dem Verlauf</b> „{v.profile.quote}“{' '}
-              <SourceMail thread={thread} source={v.profile.id} />
-            </p>
-          )}
-          <small>
-            {v.local
-              ? 'Angebot und Antwort im Verlauf erkannt'
-              : 'KI-Einschätzung'}{' '}
-            · Keine automatische Buchung
-          </small>
-        </details>
-      )}
+      {normal && <Proposal thread={thread} />}
+      {normal && <DismissedProposals thread={thread} />}
       {all.map((m, i) => (
         <div
           className={

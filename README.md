@@ -4,6 +4,14 @@ Privater Booking-Workspace für kleine Konzertlocations. Die Anwendung verbindet
 
 [Web-App](https://buco.stato-okja.de/) · [Desktop-Downloads](https://github.com/Hubertoink/BuckO/releases) · [Serverbetrieb](server/README.md)
 
+## Konzertmarketing
+
+Im Mailverlauf stehen unter dem Betreff die Anzahl und die Reihenfolge der Nachrichten. Bei vorhandenen Informationen öffnet das Kalender-Symbol die zugeordneten Termine mit Quellmail. Das Funkeln zeigt die Einschätzung und Belege aus dem Verlauf.
+
+Im Kalender öffnet ein Klick auf einen bestätigten Slot die Seitenleiste für das Datum. Alle bestätigten Bands desselben Tages teilen sich die Links zu Website, Instagram und Facebook. Über den Stift lässt sich ein einzelner Slot bearbeiten. **Marketing offen** zeigt Abende des Monats mit fehlenden Links. Die Workspace-KI kann die hinterlegten Links und Lücken bei Fragen zum Kalender berücksichtigen. Ein fehlender Link sagt nichts darüber aus, ob der Beitrag bereits veröffentlicht ist.
+
+Unter **Einstellungen → KI & Routinen → Marketing** kannst du öffentliche Quellen hinterlegen und die Websuche einschalten. Ohne Aktivierung gibt es keine automatischen Marketinganfragen. Mit OpenAI-Key prüft der Server höchstens einmal in sieben Tagen bis zu sechs bestätigte Abende der nächsten 90 Tage, auch bei geschlossener App. Öffentliche Quelladressen, Datum und Bandnamen gehen dafür an die kostenpflichtige OpenAI-Websuche. Die Suche hat keinen Zugriff auf angemeldete Social-Media-Konten. Sie kann Beiträge übersehen oder falsch zuordnen. Automatisch ergänzte Links sind als **KI-Fund** gekennzeichnet und lassen sich korrigieren. Manuell entfernte Links bleiben für diesen Abend von der Suche ausgenommen. Bucko veröffentlicht selbst keine Beiträge.
+
 ## Erste Schritte
 
 Die Windows-App öffnet denselben HTTPS-Workspace wie der Browser. Ein Konto wird durch den Betreiber im App-Container eingerichtet. Es gibt keine öffentliche Registrierung. Wer den Quelltext oder den Installer hat, erhält damit keinen Zugriff auf die Daten.

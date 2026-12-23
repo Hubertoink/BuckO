@@ -2251,3 +2251,50 @@ a.mailAddress:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.conversation .conversationActions {
+  justify-content: flex-start;
+  gap: 4px;
+  margin: 6px 0 14px;
+}
+.conversationActions .threadCount {
+  margin-right: 6px;
+}
+.threadInfo {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  width: 30px;
+  border-radius: 4px;
+  color: #cebbff;
+}
+.threadInfo:has(.lucide-calendar-check) {
+  color: #87dabc;
+}
+.threadInfo:is(:hover, [aria-expanded='true']) {
+  background: #ffffff12;
+}
+.threadInfo svg {
+  width: 17px;
+  height: 17px;
+}
+.threadInfoBox.MuiPaper-root {
+  margin-top: 5px;
+  width: min(385px, calc(100vw - 36px));
+  padding: 14px;
+  background: #1f1e24;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.threadInfoBox :is(.promise, .calendarRecord) {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+}
+.threadInfoBox .calendarRecord + .calendarRecord {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 8px;
+}

@@ -91,3 +91,7 @@ CREATE TABLE IF NOT EXISTS mail_dispatch (
  status text NOT NULL CHECK (status IN ('pending','sent','partial','unknown')),
  created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- One shared set of publication links per concert night, independent of slot edits.
+CREATE TABLE IF NOT EXISTS marketing (day date PRIMARY KEY, links jsonb NOT NULL DEFAULT '{}');
+ALTER TABLE bucko_settings ADD COLUMN IF NOT EXISTS marketing_scan jsonb;

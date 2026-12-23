@@ -1,0 +1,263 @@
+.calendarBody {
+  --panel: clamp(355px, 30vw, 430px);
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.calendarBody .gridScroll {
+  min-width: 0;
+}
+.legend .promoFilter {
+  margin-left: auto;
+  color: var(--ink);
+  font-weight: 550;
+}
+.promoFilter svg,
+.promoScore svg,
+.promo svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.legend .promoFilter:is([aria-pressed='true'], :hover) {
+  color: var(--accent);
+}
+.calendar .promoActive {
+  box-shadow: inset 0 0 0 1px #cab9ff;
+  background: #26222e;
+}
+.promoScore,
+.promoMeter span {
+  color: #f5c977;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.promoScore,
+.promoHead button,
+.promoNight,
+.promoAdd,
+.promoRow form button {
+  display: flex;
+  align-items: center;
+}
+.promoScore {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  gap: 4px;
+  padding: 4px 5px;
+  border-radius: 3px;
+}
+.promoScore:hover {
+  background: #ffffff14;
+}
+.promoScore svg {
+  width: 14px;
+  height: 14px;
+}
+.promoScore.complete,
+.promoMeter span.complete {
+  color: #79e0b4;
+}
+.day:has(.promoScore) .daynum {
+  padding-right: 60px;
+}
+.promoSlide {
+  width: 0;
+  flex: none;
+  overflow: hidden;
+  transition: width 0.28s var(--ease);
+}
+.promoSlide.shown {
+  width: calc(var(--panel) + 18px);
+}
+.promoShade {
+  display: none;
+}
+.promo {
+  position: relative;
+  margin-left: 18px;
+  width: var(--panel);
+  height: 100%;
+  border: 1px solid var(--line);
+  background: #19191d;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  animation: promoIn 0.28s var(--ease);
+}
+@keyframes promoIn {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+.promo .promoHead {
+  background: linear-gradient(#15141966, #19191def), var(--grain), var(--veil);
+  padding: 21px 24px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.promo .promoHead .flex {
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.promo h2 {
+  font-size: clamp(24px, 1.8vw, 30px);
+  letter-spacing: -0.05em;
+  margin: 24px 0 12px;
+}
+.promo .promoHead button,
+.promoNight {
+  width: 100%;
+  text-align: left;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+.promo small,
+.promo p {
+  font-size: 12px;
+  color: #b9b5c3;
+  font-weight: 450;
+}
+.promo .promoHead small {
+  white-space: nowrap;
+}
+.promo .promoHead button svg {
+  width: 14px;
+  opacity: 0.65;
+}
+.promoContent {
+  padding: 0 24px 20px;
+}
+.promoMeter {
+  padding: 22px 0 8px;
+  font-size: 14px;
+}
+.promoMeter .flex {
+  gap: 4px;
+}
+.promoMeter i {
+  margin-top: 11px;
+  height: 4px;
+  background: #38373e;
+  flex: 1;
+}
+.promoMeter i.filled {
+  background: #79dcb2;
+}
+.promoRow,
+.promoNight {
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
+}
+.promoRow .flex {
+  gap: 9px;
+  font-size: 14px;
+  min-height: 30px;
+}
+.promoRow .flex > svg {
+  color: #cbbaff;
+  width: 18px;
+  height: 18px;
+}
+.promoRow.instagram .flex > svg {
+  color: #ff84b4;
+}
+.promoRow.facebook .flex > svg {
+  color: #729fff;
+}
+.promoAdd,
+.promoRow form button {
+  gap: 5px;
+  font-weight: 550;
+  font-size: 12px;
+  padding: 7px;
+}
+.promoAdd,
+.promoRow a {
+  color: var(--accent);
+}
+.promoRow a,
+.promoRow > small {
+  display: flex;
+  align-items: center;
+  margin: 4px 0 0 27px;
+  gap: 6px;
+  font-size: 13px;
+}
+.promoRow a span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.promoRow input {
+  width: 100%;
+  margin: 10px 0;
+  padding: 9px;
+  background: #101014;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  border-radius: 3px;
+}
+.promo p {
+  margin: 18px 0 0;
+  line-height: 1.55;
+}
+.promo p[role='alert'] {
+  color: #ff9898;
+  margin: 0 0 10px;
+}
+.promoNight b {
+  display: block;
+  margin: 5px 0;
+}
+.promoNight:hover,
+.promo .promoHead button:hover {
+  color: var(--accent);
+}
+@media (max-width: 1150px) {
+  .promoSlide.shown {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    width: 100%;
+    transition: none;
+  }
+  .promoShade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: #0006;
+    width: 100%;
+  }
+  .promo {
+    margin: 0 0 0 auto;
+    max-width: 100%;
+  }
+}
+@media (max-width: 900px) {
+  .calendar .legend {
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .calendar .day .promoScore {
+    position: static;
+  }
+  .calendar .day:has(.promoScore) .daynum {
+    padding: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .promoSlide {
+    transition: none;
+  }
+  .promo {
+    animation: none;
+  }
+}

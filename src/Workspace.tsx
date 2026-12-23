@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { channels, titles, type Sources, type Promotions } from './Marketing'
 import { create } from 'zustand'
 import { GrainFlow, Logowave } from './GrainFlow'
 import { useDB } from './data'
@@ -24,6 +25,9 @@ export type Activity = {
   busy: boolean
 }
 type Config = {
+  marketing?: Promotions
+  marketingSources?: Sources
+  marketingScan?: { status: string; at: number; added?: number }
   build?: string
   promptRules?: PromptRule[]
   memory?: string
@@ -417,6 +421,15 @@ export function Preferences({ children }: { children: ReactNode }) {
     ['KI & Routinen', Sparkles],
   ] as const
   const c = useServer((s) => s.config)!
+  const [sources, changeSources] = useState<Sources>(
+    c.marketingSources || {
+      website: '',
+      facebook: '',
+      instagram: '',
+      enabled: false,
+    },
+  )
+  const scan = c.marketingScan
   const [memory, remember] = useState(c.memory || '')
   const [promptRules, editPrompts] = useState(c.promptRules || [])
   const [previousRules, rememberRules] = useState(c.promptRules || [])
@@ -478,6 +491,36 @@ export function Preferences({ children }: { children: ReactNode }) {
       note('Bitte Host, Benutzername und App-Passwort angeben.')
       return
     }
+    if (sources.enabled && !removeKey) {
+      if (!key && !c.configured)
+        return note('Bitte zuerst einen OpenAI-Key hinterlegen.')
+      if (!channels.some((ch) => sources[ch].trim()))
+        return note(
+          'Bitte mindestens eine öffentliche Marketing-Quelle eintragen.',
+        )
+    }
+    for (const ch of channels) {
+      if (!sources[ch].trim()) continue
+      try {
+        const u = new URL(sources[ch])
+        if (
+          !/^https?:$/.test(u.protocol) ||
+          !u.hostname.includes('.') ||
+          u.password ||
+          u.username ||
+          (ch !== 'website' &&
+            (u.hostname.replace(/^(www|m)\./, '') !== ch + '.com' ||
+              !/^\/[a-z0-9._-]+\/?$/i.test(u.pathname)))
+        )
+          throw Error()
+      } catch {
+        return note(
+          'Bitte die öffentliche ' +
+            titles[ch] +
+            '-Adresse mit https:// prüfen.',
+        )
+      }
+    }
     const prompts = promptRules.map((r) => ({ ...r, prompt: r.prompt.trim() }))
     if (prompts.some((r) => !r.prompt))
       return note('Bitte leere KI-Regeln ausfüllen oder löschen.')
@@ -489,6 +532,7 @@ export function Preferences({ children }: { children: ReactNode }) {
     try {
       const next = await api('settings', {
         promptRules: prompts,
+        marketingSources: sources,
         previousRules,
         memory,
         previousMemory,
@@ -503,6 +547,7 @@ export function Preferences({ children }: { children: ReactNode }) {
       })
       applyConfig(next)
       setSMTP('')
+      changeSources(next.marketingSources)
       rememberRules(next.promptRules || [])
       editPrompts(next.promptRules || [])
       saved(next.memory || '')
@@ -853,6 +898,68 @@ export function Preferences({ children }: { children: ReactNode }) {
                   %. Spamverdacht bleibt zur Sichtung. Termine werden nie
                   gebucht.
                 </p>
+              </section>
+            </div>
+            <div className="prefGrid connection">
+              <section>
+                <h3>Marketing</h3>
+                <label className="demoToggle">
+                  <input
+                    type="checkbox"
+                    checked={sources.enabled}
+                    onChange={(e) =>
+                      changeSources({ ...sources, enabled: e.target.checked })
+                    }
+                  />
+                  Öffentliche Beiträge wöchentlich suchen
+                </label>
+                <p>
+                  Bucko sucht nach fehlenden Links für bis zu sechs bestätigte
+                  Abende in den nächsten 90 Tagen. Datum, Bandnamen und Quellen
+                  gehen dafür an die OpenAI-Websuche. Es können API-Kosten
+                  entstehen.
+                </p>
+                <p>
+                  Nur eindeutige Treffer werden ergänzt. Instagram und Facebook
+                  sind öffentlich oft nur teilweise auffindbar. Bucko
+                  veröffentlicht nichts.
+                </p>
+                {scan && (
+                  <p role="status">
+                    {new Date(scan.at).toLocaleDateString('de-DE')} ·{' '}
+                    {scan.status === 'running'
+                      ? Date.now() - scan.at > 180000
+                        ? 'Suche unterbrochen'
+                        : 'Suche läuft …'
+                      : scan.status === 'ok'
+                        ? scan.added + ' Links ergänzt'
+                        : scan.status === 'cancelled'
+                          ? 'Suche abgebrochen'
+                          : 'Suche fehlgeschlagen'}
+                  </p>
+                )}
+              </section>
+              <section>
+                <h3>Öffentliche Quellen</h3>
+                {channels.map((ch) => (
+                  <label key={ch}>
+                    {titles[ch]}
+                    {ch === 'website' ? '' : '-Profil'}
+                    <input
+                      type="url"
+                      maxLength={600}
+                      value={sources[ch]}
+                      placeholder={
+                        ch === 'website'
+                          ? 'https://club.de/konzerte'
+                          : 'https://' + ch + '.com/club'
+                      }
+                      onChange={(e) =>
+                        changeSources({ ...sources, [ch]: e.target.value })
+                      }
+                    />
+                  </label>
+                ))}
               </section>
             </div>
           </>
