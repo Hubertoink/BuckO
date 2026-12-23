@@ -1530,3 +1530,53 @@
 .mailResults .btn {
   margin-top: 14px;
 }
+
+.listtitle .bookTools {
+  flex-shrink: 0;
+}
+.listtitle .bookTools .icon.active {
+  color: var(--accent);
+  background: #c9b0ff15;
+}
+.folderSearch {
+  margin: 3px var(--edge) 8px;
+  padding: 0 6px 0 11px;
+  gap: 9px;
+  height: 38px;
+  flex-shrink: 0;
+  background: #101015aa;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--mute);
+  animation: rise 0.17s var(--ease);
+}
+.folderSearch:focus-within {
+  border-color: var(--accent);
+}
+.folderSearch svg,
+.folderSearch .icon svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.folderSearch .icon {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+.folderSearch input,
+.folderSearch input:focus-visible {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  outline: none;
+}
+.folderSearch small {
+  font-size: 11px;
+  color: var(--accent);
+}

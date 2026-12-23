@@ -1,4 +1,4 @@
-import { findMail } from './mail-search.mjs'
+import { findMail, folderHits } from './mail-search.mjs'
 import { workspaceChat } from './workspace-chat.mjs'
 import { artistResearch } from './research.mjs'
 import { artistFor } from './conversations.mjs'
@@ -885,10 +885,16 @@ const app = createServer(async (req, res) => {
         body.offset === undefined ? found.rows.filter((r) => r.id) : found,
       )
     }
-    if (path === '/api/review' && get) {
+    const filtering = path === '/api/review/filter' && !get
+    if ((path === '/api/review' && get) || filtering) {
       const p = url.searchParams
-      const routes = p.has('folder') ? await letters.routing() : null
       const folder = Number(p.get('folder') || 0)
+      const hits = filtering
+        ? folderHits(await letters.catalogue(), folder, label(body.term, 160))
+        : null
+      if (hits && (folder === 2 || folder === 4))
+        return reply(200, { hits: [...hits], rows: [] })
+      const routes = p.has('folder') ? await letters.routing(hits) : null
       const category = p.get('category')
       const matches = routes
         ? [...routes]
@@ -914,10 +920,10 @@ const app = createServer(async (req, res) => {
           p.get('asc') === '1',
           Math.max(0, Number(p.get('offset')) || 0),
           matches,
-          !folder && !category,
+          !hits && !folder && !category,
         ],
       )
-      return reply(200, rows)
+      return reply(200, hits ? { rows, hits: [...hits] } : rows)
     }
     if (path === '/api/import' && !get) {
       const raw = Buffer.from(body.source, 'base64')

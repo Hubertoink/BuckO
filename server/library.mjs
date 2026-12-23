@@ -265,10 +265,11 @@ export function library({ db, config, changed, runInteractive, check }) {
       running = false
     }
   }
-  async function routing() {
+  async function routing(hits) {
     const { threads } = await catalogue()
     const result = new Map()
-    for (const t of threads)
+    for (const t of threads) {
+      if (hits && !hits.has(t.id)) continue
       for (const m of t.group)
         if (m.inbound)
           result.set(m.inbound, {
@@ -276,6 +277,7 @@ export function library({ db, config, changed, runInteractive, check }) {
             tag: t.tag,
             unread: m.unread,
           })
+    }
     return result
   }
   async function folders(cx = db) {

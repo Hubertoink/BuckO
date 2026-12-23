@@ -1,4 +1,6 @@
 import { launch } from './browser.mjs'
+import { folderHits } from '../server/mail-search.mjs'
+import { artistHint, researchWeb } from '../server/research.mjs'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { strict as assert } from 'node:assert'
@@ -13,6 +15,55 @@ import {
 import { readText, artistLinkFilter } from '../server/media.mjs'
 import { decode, analyze } from '../server/organize.mjs'
 // Uses only the isolated test instance.
+const handle = { name: 'Novamusic', website: 'https://novamusic.example/' }
+assert.equal(artistHint(handle), 'Nova')
+assert.equal(artistHint({ ...handle, website: 'https://agency.example/' }), '')
+const findings = await researchWeb(
+  handle,
+  { key: 'mock', model: 'test' },
+  [],
+  async (url, opts) => {
+    const payload = JSON.parse(opts.body)
+    assert.equal(JSON.parse(payload.input).nameHint, 'Nova')
+    const sources = [
+      { url: 'https://www.novamusic.example/' },
+      { url: 'https://other.example/' },
+    ]
+    const rows = [
+      { name: 'Not Nova', url: handle.website },
+      { name: 'Nova', url: handle.website, genres: ['Rock'] },
+      { name: 'Nova', url: 'https://other.example/' },
+      { name: 'Novamusic', url: 'https://unverified.example/' },
+    ]
+    return Response.json({
+      status: 'completed',
+      output: [
+        { type: 'web_search_call', action: { sources } },
+        {
+          type: 'message',
+          content: [{ type: 'output_text', text: JSON.stringify(rows) }],
+        },
+      ],
+    })
+  },
+)
+assert.equal(findings.length, 1)
+assert.equal(findings[0].alias, 'Nova')
+assert.equal(findings[0].confirmed, false)
+const messages = [
+  { id: 10, runs: [{ text: 'Sommerauftritt' }], files: [] },
+  { id: 11, sent: true, runs: [{ text: 'Zusage' }], files: [] },
+]
+const mailbox = {
+  threads: [{ id: 10, folder: 7, group: messages }],
+  trash: [{ id: 3, group: [messages[0]] }],
+}
+assert.equal(folderHits(mailbox, 0, 'Sommer').size, 0)
+assert.equal(folderHits(mailbox, 7, 'Sommer').get(10), 10)
+assert.equal(folderHits(mailbox, 2, 'Sommer').size, 0)
+assert.equal(folderHits(mailbox, 2, 'Zusage').get(10), 11)
+assert.equal(folderHits(mailbox, 4, 'Sommer').get(3), 10)
+
 const filterLinks = artistLinkFilter(
   [
     {
@@ -403,6 +454,28 @@ try {
   await action('Sommer')
   await mail.waitFor({ state: 'detached' })
   await p.reload()
+  await pickFolder('Sommer')
+  await mail.waitFor()
+  const folderInput = p.getByLabel('In diesem Ordner suchen')
+  await click('Ordner durchsuchen')
+  await folderInput.fill('no-matching-text-here')
+  await p.getByText('Keine Treffer in diesem Ordner', { exact: true }).waitFor()
+  await folderInput.fill('aus Köln')
+  await p.locator('.folderSearch small').filter({ hasText: /^1$/ }).waitFor()
+  await mail.waitFor()
+  await p.locator('.reader .sourceCard').waitFor()
+  assert.equal(await p.locator('.modal-search').count(), 0)
+  await shot('folderSearch')
+  await p.setViewportSize({ width: 390, height: 770 })
+  await shot('folderMobile')
+  await p.setViewportSize({ width: 1400, height: 840 })
+  await folderInput.press('Escape')
+  await folderInput.waitFor({ state: 'detached' })
+  await click('Ordner durchsuchen')
+  await folderInput.fill('nonsenseFilter')
+  await p.getByText('Keine Treffer in diesem Ordner', { exact: true }).waitFor()
+  await pickFolder('Posteingang')
+  await folderInput.waitFor({ state: 'detached' })
   await pickFolder('Sommer')
   await mail.waitFor()
   const data = await (await p.request.get(root + '/api/letters')).json()

@@ -19,31 +19,48 @@ export function matcher(term) {
     )
   }
 }
+function content(m, matches) {
+  const text = m.runs
+    .map((r) => r.text)
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const headers = [
+    m.subject,
+    m.email,
+    m.sender,
+    m.to,
+    m.recipientName,
+    ...(m.recipients || []),
+    m.analysis?.band,
+    m.analysis?.city,
+    ...(m.analysis?.genres || []),
+    ...(m.ruleHits || []).map((h) => h.tag),
+    ...m.files.map((f) => f.name),
+  ]
+  return matches(headers.join(' ') + ' ' + text) ? text : null
+}
+
+// A folder lists conversations. Keep the newest matching message per row.
+export function folderHits({ threads, trash }, folder, term) {
+  const matches = matcher(term)
+  const hits = new Map()
+  for (const t of folder === 4 ? trash : threads) {
+    if (folder !== 4 && folder !== 2 && t.folder !== folder) continue
+    const m = t.group.findLast(
+      (m) => (folder !== 2 || m.sent) && content(m, matches) !== null,
+    )
+    if (m) hits.set(t.id, m.id)
+  }
+  return hits
+}
 export function findMail(threads, term, offset = 0) {
   const matches = matcher(term)
   const hits = []
   for (const { group, id: thread } of threads)
     for (const m of group) {
-      const text = m.runs
-        .map((r) => r.text)
-        .join('')
-        .replace(/\s+/g, ' ')
-        .trim()
-      const headers = [
-        m.subject,
-        m.email,
-        m.sender,
-        m.to,
-        m.recipientName,
-        ...(m.recipients || []),
-        m.analysis?.band,
-        m.analysis?.city,
-        ...(m.analysis?.genres || []),
-        ...(m.ruleHits || []).map((h) => h.tag),
-        ...m.files.map((f) => f.name),
-      ]
-      if (!matches(headers.join(' ') + ' ' + text)) continue
-      hits.push({ thread, m, text })
+      const text = content(m, matches)
+      if (text !== null) hits.push({ thread, m, text })
     }
   hits.sort((a, b) => b.m.stamp.localeCompare(a.m.stamp) || b.m.id - a.m.id)
   const terms = term

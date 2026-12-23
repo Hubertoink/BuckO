@@ -833,7 +833,9 @@ export function Conversation({
   fallback,
   focus,
   mode = 'reader',
+  match,
 }: {
+  match?: number
   mode?: 'reader' | 'original' | 'history'
   thread?: Thread
   fallback?: ReactNode
@@ -865,8 +867,8 @@ export function Conversation({
   const all = [...thread.messages]
     .reverse()
     .filter((m) => mode !== 'original' || m.id === focus)
-  if (mode === 'history')
-    all.sort((a, b) => Number(b.id === focus) - Number(a.id === focus))
+  const first = match ?? (mode === 'history' ? focus : undefined)
+  if (first) all.sort((a, b) => Number(b.id === first) - Number(a.id === first))
   const label = statusOf(thread)
   const hint = thread.hint
   const matched = hint && matchArtist(artists, hint.email, hint.band)
@@ -902,7 +904,11 @@ export function Conversation({
       {all.length > 1 && (
         <div className="threadCount">
           {all.length} Nachrichten ·{' '}
-          {normal ? 'Neueste zuerst' : 'Quelle zuerst'}
+          {match
+            ? 'Treffer zuerst'
+            : normal
+              ? 'Neueste zuerst'
+              : 'Quelle zuerst'}
         </div>
       )}
       {normal && label && v && (
@@ -938,7 +944,7 @@ export function Conversation({
           className={
             'mailCard ' +
             (m.sent ? 'own' : 'other') +
-            (mode === 'history' && focus === m.id ? ' sourceCard' : '')
+            (first === m.id ? ' sourceCard' : '')
           }
           key={m.id}
         >
@@ -957,7 +963,11 @@ export function Conversation({
               </span>
               <span className="senderName">
                 <strong>
-                  {mode === 'history' && focus === m.id ? 'Quelle · ' : ''}
+                  {match === m.id
+                    ? 'Treffer · '
+                    : mode === 'history' && focus === m.id
+                      ? 'Quelle · '
+                      : ''}
                   {m.sent ? 'Du · Gesendet' : m.sender}
                 </strong>
                 <small>

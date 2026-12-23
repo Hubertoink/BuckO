@@ -35,6 +35,8 @@ import {
   SlidersHorizontal,
   Sparkles,
   SquarePen,
+  Search,
+  X,
   Star,
   Trash2,
   Undo2,
@@ -281,13 +283,14 @@ export function Inspector({
   )
 }
 
-function Letter({ b, a }: { b: Band; a: Actions }) {
+function Letter({ b, a, match }: { b: Band; a: Actions; match?: number }) {
   const [detail, toggle] = useState(false)
   const thread = useLetters((s) => s.inbox.get(b.receivedId ?? 0))
   return (
     <div className="letter enter">
       <Conversation
         thread={thread}
+        match={match}
         focus={thread?.messages.find((m) => m.inbound === b.receivedId)?.id}
         fallback={
           <>
@@ -395,6 +398,34 @@ export function Inbox({
     [hasMore, setMore] = useState(false),
     [category, choose] = useState(''),
     [period, range] = useState('')
+  const [query, search] = useState<string | null>(null)
+  const term = query?.trim() || ''
+  const [matches, setMatches] = useState<{
+    term: string
+    folder: number
+    hits: Map<number, number>
+  }>()
+  // Keep the last list and reader stable until the next search finishes.
+  const hits = matches?.folder === folder ? matches.hits : undefined
+  const appliedTerm =
+    live && folder !== 1 ? (hits ? matches?.term || '' : '') : term
+  const searching = live && folder !== 1 && term !== appliedTerm && !loadError
+  const rowsRef = useRef<HTMLDivElement>(null)
+  const queryRef = useRef<HTMLInputElement>(null)
+  const localMatch = (...fields: string[]) => {
+    const text = fields.join(' ').toLowerCase()
+    return appliedTerm
+      .toLowerCase()
+      .split(/\s+/)
+      .every((word) => text.includes(word))
+  }
+  useEffect(() => {
+    search(null)
+    setMatches(undefined)
+  }, [folder])
+  useEffect(() => {
+    if (rowsRef.current) rowsRef.current.scrollTop = 0
+  }, [term, folder, tab, category, period])
   const initialId = useRef(id).current
   const selectedId =
     initialId < 0 &&
@@ -404,10 +435,11 @@ export function Inbox({
       : 0
   useEffect(() => {
     more(100)
-  }, [category, period, tab, folder, reverse])
+  }, [category, period, tab, folder, reverse, term])
   useEffect(() => {
     if (!live) return
-    if (config?.count === 0) {
+    if (folder === 1 || (!term && config?.count === 0)) {
+      setMatches(undefined)
       setMore(false)
       setRows([])
       return
@@ -416,9 +448,10 @@ export function Inbox({
     async function readPages() {
       const data: Entry[] = []
       let page: Entry[] = []
+      let found: [number, number][] = []
       for (let offset = 0; offset < limit && current; offset += 100) {
-        page = await api(
-          'review?' +
+        const result = await api(
+          (term ? 'review/filter?' : 'review?') +
             new URLSearchParams({
               category,
               folder: String(folder),
@@ -427,12 +460,16 @@ export function Inbox({
               asc: reverse ? '1' : '0',
               offset: String(offset),
             }),
+          term ? { term } : undefined,
         )
+        if (term) found = result.hits
+        page = term ? result.rows : result
         data.push(...page)
         if (page.length < 100) break
       }
       const extra =
         selectedId &&
+        !term &&
         !data.some((r) => r.id === selectedId) &&
         !category &&
         !period &&
@@ -440,18 +477,25 @@ export function Inbox({
           ? await api('review?one=' + selectedId)
           : []
       if (current) {
+        setMatches(term ? { term, folder, hits: new Map(found) } : undefined)
         setRows([...data, ...extra])
         setMore(page.length === 100 && data.length < count)
         fail(false)
       }
     }
-    readPages().catch(() => {
-      if (current) fail(true)
-    })
+    const timer = window.setTimeout(
+      () =>
+        readPages().catch(() => {
+          if (current) fail(true)
+        }),
+      term ? 160 : 0,
+    )
     return () => {
+      clearTimeout(timer)
       current = false
     }
   }, [
+    term,
     config?.version,
     count,
     limit,
@@ -544,7 +588,9 @@ export function Inbox({
   }
   const sent = (trashFolder ? catalog.trash : catalog.threads)
     .flatMap((t) => {
-      const latest = t.messages.filter((m) => trashFolder || m.sent).at(-1)
+      const latest = appliedTerm
+        ? t.messages.find((m) => m.id === hits?.get(t.id))
+        : t.messages.filter((m) => trashFolder || m.sent).at(-1)
       return latest ? [{ thread: t, latest }] : []
     })
     .sort((a, b) => b.latest.stamp.localeCompare(a.latest.stamp))
@@ -554,6 +600,19 @@ export function Inbox({
   const candidates = [...artists, ...queued].filter(
     (x) =>
       (threadOf(x)?.folder ?? x.folder) === folder &&
+      (!appliedTerm ||
+        hits?.has(threadOf(x)?.id ?? -1) ||
+        (!('row' in x) &&
+          localMatch(
+            x.name,
+            x.email,
+            x.city,
+            x.subject,
+            x.body,
+            x.sender,
+            ...x.bandTags,
+            ...x.mailTags,
+          ))) &&
       !catalog.deleted.has(x.receivedId || 0) &&
       (!category || (threadOf(x)?.tag ?? x.category) === category) &&
       (!period || older(x) === (period === 'older')) &&
@@ -661,7 +720,15 @@ export function Inbox({
   const mail = folder === 1 || sentFolder || folder === 2
   const active = !mail && items.length && b ? id : undefined
   useEffect(() => context(active), [active, context])
-  const letters = drafts.filter((d) => d.sent === (folder === 2))
+  const letters = drafts.filter(
+    (d) =>
+      d.sent === (folder === 2) &&
+      (!term || localMatch(d.to, d.cc, d.bcc, d.subject, d.body)),
+  )
+  const match =
+    appliedTerm && selected
+      ? hits?.get(threadOf(selected)?.id ?? -1)
+      : undefined
   const pick = (f: number) => {
     change(f)
     setTab(0)
@@ -734,6 +801,16 @@ export function Inbox({
             notify={a.toast}
           />
           <div className="flex bookTools">
+            <Icon
+              label="Ordner durchsuchen"
+              active={query !== null}
+              run={() => {
+                search(query === null ? '' : null)
+                back()
+              }}
+            >
+              <Search />
+            </Icon>
             {live && (
               <ContactBook
                 write={(email) => edit({ ...emptyDraft(), to: email })}
@@ -744,6 +821,51 @@ export function Inbox({
             </Icon>
           </div>
         </div>
+        {query !== null && (
+          <div className="folderSearch flex">
+            <Search />
+            <input
+              ref={queryRef}
+              autoFocus
+              aria-label="In diesem Ordner suchen"
+              maxLength={160}
+              placeholder={folderLabel(folder) + ' durchsuchen …'}
+              value={query}
+              onChange={(e) => {
+                search(e.target.value)
+                fail(false)
+                back()
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  search(null)
+                }
+              }}
+            />
+            {searching && (
+              <small role="status" aria-label="Suche läuft">
+                …
+              </small>
+            )}
+            {term && !searching && !loadError && (
+              <small aria-live="polite">
+                {(sentFolder ? sent : mail ? letters : items).length}
+                {!mail && hasMore ? '+' : ''}
+              </small>
+            )}
+            <Icon
+              label={query ? 'Suchtext löschen' : 'Ordnersuche schließen'}
+              run={() => {
+                search(query ? '' : null)
+                queryRef.current?.focus()
+              }}
+            >
+              <X />
+            </Icon>
+          </div>
+        )}
         {resolved && (
           <RowMenu
             actions={resolved}
@@ -858,6 +980,8 @@ export function Inbox({
         )}
         <div
           className="rows"
+          aria-busy={searching}
+          ref={rowsRef}
           onScroll={(e) => {
             const el = e.currentTarget
             if (
@@ -953,7 +1077,9 @@ export function Inbox({
               : items.map((x) => {
                   const t = threadOf(x),
                     m = t?.messages.find((m) => m.inbound === x.receivedId),
-                    latest = t?.messages.at(-1),
+                    latest =
+                      t?.messages.find((m) => m.id === hits?.get(t.id)) ||
+                      t?.messages.at(-1),
                     tags = t ? uniqueTags(t.messages) : []
                   return (
                     <div
@@ -1043,7 +1169,7 @@ export function Inbox({
                     </div>
                   )
                 })}
-          {!mail && hasMore && (
+          {!mail && !searching && hasMore && (
             <button className="btn full" onClick={() => more(limit + 100)}>
               Weitere Nachrichten
             </button>
@@ -1051,9 +1177,16 @@ export function Inbox({
           {loadError && (
             <p role="alert">Nachrichten konnten nicht geladen werden.</p>
           )}
-          {!(sentFolder ? sent : mail ? letters : items).length && (
-            <div className="empty">Keine Nachrichten</div>
-          )}
+          {!loadError &&
+            !(sentFolder ? sent : mail ? letters : items).length && (
+              <div className="empty">
+                {searching
+                  ? 'Suche …'
+                  : term
+                    ? 'Keine Treffer in diesem Ordner'
+                    : 'Keine Nachrichten'}
+              </div>
+            )}
         </div>
       </aside>
       {sentFolder && outgoing ? (
@@ -1083,6 +1216,7 @@ export function Inbox({
             <div className="letter enter">
               <Conversation
                 thread={outgoing.thread}
+                match={appliedTerm ? outgoing.latest.id : undefined}
                 focus={outgoing.latest.id}
               />
             </div>
@@ -1090,7 +1224,13 @@ export function Inbox({
         </main>
       ) : mail || !items.length ? (
         <div className="empty wide">
-          {live && count > 0 && !mail ? (
+          {term ? (
+            searching ? (
+              'Suche …'
+            ) : (
+              'Keine passenden Nachrichten'
+            )
+          ) : live && count > 0 && !mail ? (
             tab || filter >= 0 || category || period || folder !== 0 ? (
               'Keine passenden Nachrichten'
             ) : loadError ? (
@@ -1119,7 +1259,8 @@ export function Inbox({
         </div>
       ) : entry ? (
         <Incoming
-          key={entry.id}
+          match={match}
+          key={entry.id + '-' + match}
           entry={entry}
           back={back}
           review={() => review(entry)}
@@ -1237,7 +1378,7 @@ export function Inbox({
               </button>
             </div>
             <div className="letterScroll" key={id}>
-              <Letter b={b} a={a} />
+              <Letter b={b} a={a} match={match} />
             </div>
           </main>
           <Inspector key={id} b={b} a={a} />
@@ -1248,6 +1389,7 @@ export function Inbox({
 }
 
 function Incoming({
+  match,
   notify,
   folder,
   entry,
@@ -1258,6 +1400,7 @@ function Incoming({
   next,
   flags,
 }: {
+  match?: number
   notify: (s: string) => void
   folder: number
   entry: Entry
@@ -1352,6 +1495,7 @@ function Incoming({
           <div className="letter enter inbound">
             <Conversation
               thread={thread}
+              match={match}
               focus={thread?.messages.find((m) => m.inbound === entry.id)?.id}
               fallback={
                 <>

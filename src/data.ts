@@ -207,6 +207,7 @@ export const bands = info.map(
   }),
 )
 export type ResearchDecision = {
+  alias?: string
   source: string
   accepted: boolean
   links: string[]

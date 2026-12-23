@@ -17,7 +17,8 @@ type Match = Facts & { confirmed: boolean }
 type Findings = {
   status: 'idle' | 'queued' | 'running' | 'done' | 'failed'
   local: (Match & { id: number; thread: number; links: string[] })[]
-  web: (Match & { url: string })[]
+  nameHint?: string
+  web: (Match & { url: string; alias?: string })[]
 }
 const isBusy = (f?: Findings) =>
   f?.status === 'queued' || f?.status === 'running'
@@ -123,11 +124,16 @@ export function Research({ band: b }: { band: Band }) {
         : 'Zuordnung zurückgesetzt',
     )
   }
-  function actions(source: string, f: Facts, links: string[]) {
+  function actions(
+    source: string,
+    f: Facts & { alias?: string },
+    links: string[],
+  ) {
     const save = (accepted: boolean) =>
       decide(source, {
         source,
         links,
+        alias: f.alias,
         accepted,
         city: f.city,
         genres: f.genres,
@@ -177,7 +183,13 @@ export function Research({ band: b }: { band: Band }) {
       </div>
     )
   }
-  const official = found?.web.find((f) => f.url === b.website)
+  const official = found?.web.find(
+    (f) =>
+      !f.alias &&
+      f.confirmed &&
+      b.website &&
+      f.url.replace(/\/$/, '') === b.website.replace(/\/$/, ''),
+  )
   const local = found?.local.filter((f) => !reviewed.has('mail:' + f.id)) || []
   return (
     <section className="research">
@@ -296,7 +308,17 @@ export function Research({ band: b }: { band: Band }) {
         .filter((f) => f !== official && !reviewed.has('web:' + f.url))
         .map((f) => (
           <div className="finding" key={f.url}>
-            <small>{f.confirmed ? 'Bekannter Link' : 'Webfund'}</small>
+            {f.alias ? (
+              <>
+                <small>Abweichender Name auf der Website</small>
+                <strong>{f.alias}</strong>
+                <small>
+                  Zuordnen verknüpft die Quelle. Der Profilname bleibt erhalten.
+                </small>
+              </>
+            ) : (
+              <small>{f.confirmed ? 'Bekannter Link' : 'Webfund'}</small>
+            )}
             {link(f.url, f.confirmed)}
             {actions('web:' + f.url, f, [f.url])}
           </div>
@@ -313,6 +335,7 @@ export function Research({ band: b }: { band: Band }) {
                   Rückgängig
                 </button>
               </div>
+              {d.alias && <strong>{d.alias}</strong>}
               {d.source.startsWith('mail:') && mail(Number(d.source.slice(5)))}
               {d.links.map((url) => link(url, d.accepted))}
               {d.accepted && facts(d)}
@@ -336,7 +359,15 @@ export function Research({ band: b }: { band: Band }) {
             Websuche fehlgeschlagen. Prüfe Modellzugriff und Kontingent.
           </small>
         ) : found?.status === 'done' && !found.web.length ? (
-          <small>Keine belegten Webtreffer gefunden.</small>
+          <small>
+            {b.website
+              ? 'Die Website ist gespeichert. Die Suche konnte keine zusätzlichen Bandangaben belegen.'
+              : 'Keine belegten Webtreffer gefunden.'}
+            {found.nameHint &&
+              ' Ist „' +
+                found.nameHint +
+                '“ der Bandname? Bei der nächsten Suche wird diese Variante mitgeprüft.'}
+          </small>
         ) : null}
       </div>
       {configured && !busy && (
