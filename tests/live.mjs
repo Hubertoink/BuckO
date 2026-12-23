@@ -231,7 +231,8 @@ try {
   )
   // Simulate the already synced sent folder without sending anything.
   const sentId = 80001
-  const sentText = 'Der Soundcheck ist um 17 Uhr bestätigt.'
+  const sentText =
+    'Der Soundcheck ist um 17 Uhr bestätigt. ✉ Kontakt: band+booking@example.org.'
   const thread = (
     await (await p.request.get(root + '/api/letters')).json()
   ).threads.find((t) => t.messages.some((m) => m.inbound === draft.replyTo))
@@ -249,6 +250,8 @@ try {
       sender: 'Venue',
       email: 'venue@example.org',
       to: incoming.email,
+      toList: [incoming.email, 'booking@example.org'],
+      ccList: ['stage@example.org', 'tech@example.org'],
       stamp: new Date(Date.parse(incoming.stamp) + 60000).toISOString(),
     })
     await route.fulfill({ response, json })
@@ -286,6 +289,28 @@ try {
     await route.fulfill({ response, json })
   })
   await p.reload()
+  await p.locator('.listtitle .menu>button').click()
+  await click('Gesendet')
+  const own = p.locator('.sentReader .mailCard.own').first()
+  await own.locator('.recipientsToggle').click()
+  const details = own.locator('.recipientDetails')
+  assert.match(await details.innerText(), /stage@example.org/)
+  assert.equal(await details.locator('a').count(), 5)
+  await shot('sentAddresses')
+  await p.setViewportSize({ width: 390, height: 770 })
+  await p.locator('.rows .row').first().click()
+  await own.locator('.recipientsToggle span').waitFor()
+  await shot('sentAddressesMobile')
+  await p.setViewportSize({ width: 1360, height: 860 })
+  const link = own.locator('.richMail .mailAddress').first()
+  assert.equal(
+    await link.getAttribute('href'),
+    'mailto:band+booking@example.org',
+  )
+  await link.click()
+  assert.equal(await p.locator('#to').inputValue(), 'band+booking@example.org')
+  await click('Schließen')
+  console.log('Sent To/Cc disclosure and in-app address links verified')
   await click('Artists')
   await p
     .locator('.gallery .portrait')

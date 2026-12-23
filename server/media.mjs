@@ -252,17 +252,22 @@ export function extract(parser, m) {
   }
   collectContinuations(parser.root)
   const runs = readText(m.html, m.text)
-  const recipients = [...(m.to || []), ...(m.cc || [])]
-    .flatMap((a) => a.group || [a])
-    .map((a) => safe(a.address, 256).toLowerCase())
-    .filter(Boolean)
+  const addresses = (entries = []) =>
+    entries
+      .flatMap((a) => a.group || [a])
+      .map((a) => safe(a.address, 256).toLowerCase())
+      .filter(Boolean)
+  const toList = addresses(m.to)
+  const ccList = addresses(m.cc)
   const messageId = ids(m.messageId)[0] || safe(m.messageId).toLowerCase()
   return {
     runs,
     files,
     messageId,
     refs: [...new Set([...ids(m.inReplyTo), ...ids(m.references)])],
-    recipients,
+    toList,
+    ccList,
+    recipients: [...toList, ...ccList],
     recipientName: safe(m.to?.[0]?.name, 120),
   }
 }

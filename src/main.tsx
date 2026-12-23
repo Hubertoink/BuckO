@@ -23,6 +23,7 @@ import { useAI } from './assistant'
 import { BandForm } from './Bands'
 import { ProfileFrame } from './ProfileFrame'
 import {
+  WriteMail,
   replyDraft,
   forwardDraft,
   SourceMail,
@@ -403,7 +404,9 @@ function App() {
       ]),
   )
   return (
-    <>
+    <WriteMail.Provider
+      value={(email) => compose({ ...emptyDraft(), to: email })}
+    >
       <GrainFlow palette={palette} />
       <header>
         <button
@@ -641,7 +644,7 @@ function App() {
           {msg}
         </div>
       )}
-    </>
+    </WriteMail.Provider>
   )
 }
 createRoot(document.getElementById('root')!).render(

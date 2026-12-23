@@ -2182,3 +2182,72 @@
     display: none;
   }
 }
+
+a.mailAddress {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+a.mailAddress:hover {
+  color: var(--ink);
+}
+.senderName .recipientsToggle {
+  margin-left: auto;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+.senderName .recipientsToggle span {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: 0;
+}
+.senderName .recipientsToggle b {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+.senderName .recipientsToggle svg {
+  flex: none;
+}
+.senderName .recipientsToggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.senderName .recipientsToggle:hover span {
+  color: var(--ink);
+}
+.recipientDetails {
+  padding: 12px 14px;
+  margin: 0 0 16px;
+  border: 1px solid var(--line);
+  background: #11111566;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.recipientDetails > div {
+  display: flex;
+  gap: 12px;
+}
+.recipientDetails > div + div {
+  margin-top: 7px;
+}
+.recipientDetails dt {
+  flex: 0 0 38px;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+.recipientDetails .unsortedRecipients {
+  display: block;
+}
+.recipientDetails dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

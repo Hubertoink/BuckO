@@ -160,6 +160,60 @@ export function library({ db, config, changed, runInteractive, check }) {
       }
     }
   }
+  // Older sent mail only kept one combined recipient list. Recover the
+  // split from matching IMAP headers without re-importing bodies or files.
+  async function repairRecipients(client, previous, state) {
+    const before =
+      previous?.validity === state.validity
+        ? previous.recipientBefore
+        : undefined
+    if (before === 0 || !client.mailbox.exists) return 0
+    const { rowCount } = await query(
+      "select 1 from letters where sent and not (data ? 'toList') and jsonb_array_length(data->'recipients') > 1 limit 1",
+    )
+    if (!rowCount) return 0
+    const ids = await client.search({ all: true }, { uid: true })
+    if (!Array.isArray(ids)) throw Error('UID')
+    const candidates = ids
+      .filter((uid) => !before || uid < before)
+      .sort((a, b) => b - a)
+    const batch = candidates.slice(0, 200)
+    if (!batch.length) return 0
+    const headers = await client.fetchAll(
+      batch.join(','),
+      { headers: ['From', 'Message-ID', 'To', 'Cc'] },
+      { uid: true },
+    )
+    const updates = []
+    for (const row of headers) {
+      if (!row.headers) continue
+      let mail
+      try {
+        mail = await decode(row.headers)
+      } catch {
+        continue
+      }
+      const { toList, ccList, recipients, messageId } = mail.detail
+      if (!messageId || recipients.length < 2) continue
+      for (const prefix of ['sent:', 'in:'])
+        updates.push({
+          fingerprint: prefix + mail.key,
+          recipients,
+          fields: { toList, ccList },
+        })
+    }
+    if (updates.length) {
+      const result = await query(
+        `UPDATE letters AS l SET data=l.data || h.fields
+        FROM jsonb_to_recordset($1::jsonb) AS h(fingerprint text, recipients jsonb, fields jsonb)
+        WHERE l.fingerprint=h.fingerprint AND NOT (l.data ? 'toList')
+        AND l.data->'recipients'=h.recipients`,
+        [JSON.stringify(updates)],
+      )
+      if (result.rowCount) invalidate()
+    }
+    return candidates.length > batch.length ? batch.at(-1) : 0
+  }
   async function catalogue() {
     if (cache) return cache
     const start = edition
@@ -586,6 +640,9 @@ export function library({ db, config, changed, runInteractive, check }) {
                 email,
                 to,
                 recipientName,
+                toList,
+                ccList,
+                recipients,
                 subject,
                 runs,
                 files,
@@ -604,6 +661,12 @@ export function library({ db, config, changed, runInteractive, check }) {
                 email,
                 to,
                 recipientName,
+                toList,
+                ccList,
+                otherRecipients:
+                  sent && !toList
+                    ? recipients?.filter((x) => x !== to?.toLowerCase())
+                    : undefined,
                 subject,
                 files,
                 photo,
@@ -698,6 +761,7 @@ export function library({ db, config, changed, runInteractive, check }) {
   return {
     save,
     repair,
+    repairRecipients,
     route,
     routing,
     catalogue,

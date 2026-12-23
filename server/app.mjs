@@ -439,6 +439,20 @@ async function syncContacts(client, c) {
     )
     version++
   }
+  if (folder) {
+    try {
+      state.recipientBefore = await letters.repairRecipients(
+        client,
+        c.sent,
+        state,
+      )
+    } catch {
+      // Retry the same batch later without blocking delivery of new sent mail.
+      if (state.validity === c.sent?.validity)
+        state.recipientBefore = c.sent.recipientBefore
+      console.error('Could not restore sent recipient headers')
+    }
+  }
   await query('UPDATE bucko_settings SET sent_state=$1 WHERE id=1', [state])
   if (folder)
     await scanInbox(

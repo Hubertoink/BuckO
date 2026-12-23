@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -71,6 +73,9 @@ type Letter = {
   email: string
   to: string
   recipientName: string
+  toList?: string[]
+  ccList?: string[]
+  otherRecipients?: string[]
   subject: string
   files: Attachment[]
   photo?: number
@@ -806,6 +811,72 @@ export function statusOf(thread?: Thread) {
   const v = thread?.verdict?.status
   return v && v !== 'open' ? verdicts[v] : undefined
 }
+export const WriteMail = createContext<((email: string) => void) | null>(null)
+const emailToken =
+  /(?<![\p{L}\d._%+'-])[\p{L}\d._%+'-]{1,64}@[\p{L}\d-]+(?:\.[\p{L}\d-]+)*\.[\p{L}]{2,}(?![\p{L}\d_-])/giu
+
+function EmailLink({ address }: { address: string }) {
+  const write = useContext(WriteMail)
+  if (!/^[\p{L}\d._%+'-]+@[\p{L}\d.-]+\.[\p{L}]{2,}$/iu.test(address))
+    return address
+  return (
+    <a
+      className="mailAddress"
+      href={'mailto:' + address.replaceAll('%', '%25')}
+      onClick={(e) => {
+        if (!write || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        write(address)
+      }}
+    >
+      {address}
+    </a>
+  )
+}
+function linkAddresses(text: string) {
+  const parts: ReactNode[] = []
+  let pos = 0
+  for (const match of text.matchAll(emailToken)) {
+    parts.push(
+      text.slice(pos, match.index),
+      <EmailLink key={match.index} address={match[0]} />,
+    )
+    pos = match.index + match[0].length
+  }
+  return pos ? [...parts, text.slice(pos)] : text
+}
+function RecipientDetails({ message: m }: { message: Letter }) {
+  const groups: [string, string[]][] = [
+    ['Von', [m.email]],
+    ['An', m.toList ?? [m.to]],
+    ['Cc', m.ccList ?? []],
+    ['Weitere Empfänger', m.otherRecipients ?? []],
+  ]
+  return (
+    <dl className="recipientDetails">
+      {groups.map(
+        ([label, addresses]) =>
+          addresses.some(Boolean) && (
+            <div
+              key={label}
+              className={
+                addresses === m.otherRecipients
+                  ? 'unsortedRecipients'
+                  : undefined
+              }
+            >
+              <dt>{label}</dt>
+              <dd>
+                {addresses.map((address, index) => (
+                  <EmailLink key={index} address={address} />
+                ))}
+              </dd>
+            </div>
+          ),
+      )}
+    </dl>
+  )
+}
 function MailText({ runs, full }: { runs: Run[]; full: boolean }) {
   // Earlier imports can have a block break between a bullet and its text.
   runs = runs.map((r) => ({
@@ -824,7 +895,11 @@ function MailText({ runs, full }: { runs: Run[]; full: boolean }) {
       pos += r.text.length
       if (pos <= start || offset >= end) return null
       const part = r.text.slice(Math.max(start - offset, 0), end - offset)
-      return r.url ? <SmartLink key={n} item={{ ...r, text: part }} /> : part
+      return r.url ? (
+        <SmartLink key={n} item={{ ...r, text: part }} />
+      ) : (
+        linkAddresses(part)
+      )
     })
   }
   return (
@@ -990,6 +1065,7 @@ export function SourceMail({
   children?: ReactNode
 }) {
   const [open, show] = useState(false)
+  const write = useContext(WriteMail)
   const label = history ? 'Zum Mailverlauf' : 'Originalmail öffnen'
   const Glyph = history ? MailOpen : Expand
   const selected = thread.messages.find((m) => m.id === source)
@@ -1026,14 +1102,107 @@ export function SourceMail({
           </button>
         </div>
         {open && (
-          <Conversation
-            thread={thread}
-            focus={source}
-            mode={history ? 'history' : 'original'}
-          />
+          <WriteMail.Provider
+            value={
+              write
+                ? (email) => {
+                    show(false)
+                    write(email)
+                  }
+                : null
+            }
+          >
+            <Conversation
+              thread={thread}
+              focus={source}
+              mode={history ? 'history' : 'original'}
+            />
+          </WriteMail.Provider>
         )}
       </Dialog>
     </>
+  )
+}
+function ThreadMessage({
+  m,
+  match,
+  mode,
+  focus,
+  initiallyOpen,
+  children,
+  canCollapse,
+}: {
+  m: Letter
+  match?: number
+  mode: string
+  focus?: number
+  initiallyOpen: boolean
+  children: ReactNode
+  canCollapse: boolean
+}) {
+  const [showRecipients, setRecipients] = useState(false)
+  const to = m.toList?.[0] || m.to
+  const extra =
+    m.otherRecipients?.length || Math.max(0, (m.toList?.length || 0) - 1)
+  const cc = m.ccList?.length || 0
+  return (
+    <details className="threadItem" open={initiallyOpen}>
+      <summary className="flex">
+        <span className={'avatar' + (m.sent ? ' fromUs' : '')}>
+          {m.sent
+            ? 'Du'
+            : m.sender
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((x) => x[0])
+                .join('')
+                .toUpperCase()}
+        </span>
+        <span className="senderName">
+          <strong>
+            {match === m.id
+              ? 'Treffer · '
+              : mode === 'history' && focus === m.id
+                ? 'Quelle · '
+                : ''}
+            {m.sent ? 'Du · Gesendet' : m.sender}
+          </strong>
+          {m.sent ? (
+            <button
+              type="button"
+              className="recipientsToggle flex"
+              aria-expanded={showRecipients}
+              aria-label={
+                showRecipients ? 'Empfänger ausblenden' : 'Empfänger anzeigen'
+              }
+              onClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                e.currentTarget.closest('details')!.open = true
+                setRecipients(!showRecipients)
+              }}
+            >
+              <span>
+                {to ? 'An ' + to : 'Empfänger'}
+                {extra ? ' +' + extra : ''}
+              </span>
+              {!!cc && <b>Cc {cc}</b>}
+              <ChevronDown />
+            </button>
+          ) : (
+            <small>
+              {m.email}
+              {mode === 'original' && ' · An ' + m.to}
+            </small>
+          )}
+        </span>
+        {m.files.length > 0 && <Paperclip />}
+        <span className="when">{time(m.stamp)}</span>
+        {canCollapse && <ChevronDown />}
+      </summary>
+      {showRecipients && <RecipientDetails message={m} />}
+      {children}
+    </details>
   )
 }
 export function Conversation({
@@ -1177,37 +1346,14 @@ export function Conversation({
           key={m.id}
         >
           {mode !== 'original' && <SourceMail thread={thread} source={m.id} />}
-          <details className="threadItem" open={i === 0 || m.id === focus}>
-            <summary className="flex">
-              <span className={'avatar' + (m.sent ? ' fromUs' : '')}>
-                {m.sent
-                  ? 'Du'
-                  : m.sender
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((x) => x[0])
-                      .join('')
-                      .toUpperCase()}
-              </span>
-              <span className="senderName">
-                <strong>
-                  {match === m.id
-                    ? 'Treffer · '
-                    : mode === 'history' && focus === m.id
-                      ? 'Quelle · '
-                      : ''}
-                  {m.sent ? 'Du · Gesendet' : m.sender}
-                </strong>
-                <small>
-                  {m.sent ? 'An ' + m.to : m.email}
-                  {mode === 'original' &&
-                    (m.sent ? ' · Von ' + m.email : ' · An ' + m.to)}
-                </small>
-              </span>
-              {m.files.length > 0 && <Paperclip />}
-              <span className="when">{time(m.stamp)}</span>
-              {all.length > 1 && <ChevronDown />}
-            </summary>
+          <ThreadMessage
+            m={m}
+            focus={focus}
+            match={match}
+            mode={mode}
+            initiallyOpen={i === 0 || m.id === focus}
+            canCollapse={all.length > 1}
+          >
             <RuleTags hits={uniqueTags([m])} />
             <Files message={m} />
             {rows[m.id] ? (
@@ -1220,7 +1366,7 @@ export function Conversation({
               </p>
             )}
             {normal && !thread.trashed && <CheckRules mail={m} />}
-          </details>
+          </ThreadMessage>
         </div>
       ))}
     </div>

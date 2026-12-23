@@ -4,6 +4,8 @@ import pg from 'pg'
 import PostalMime from 'postal-mime'
 import { outgoing, composeMail, smtpHost } from '../server/outgoing.mjs'
 import { readText } from '../server/media.mjs'
+import { decode } from '../server/organize.mjs'
+import { library } from '../server/library.mjs'
 import { launch } from './browser.mjs'
 
 const from = 'club@example.org'
@@ -27,6 +29,11 @@ const { raw, envelope } = await composeMail(draft, from, {
 assert.deepEqual(envelope.to, [draft.to, draft.cc, draft.bcc])
 assert(!raw.toString().includes(draft.bcc))
 const parsed = await new PostalMime().parse(raw)
+const sent = await decode(raw)
+assert.deepEqual(sent.detail.toList, [draft.to])
+assert.deepEqual(sent.detail.ccList, [draft.cc])
+assert.deepEqual(sent.detail.recipients, [draft.to, draft.cc])
+assert(!JSON.stringify(sent.detail).includes(draft.bcc))
 assert.equal(parsed.inReplyTo, '<abc@example.org>')
 assert.match(parsed.references, /prior@example.org/)
 assert.match(parsed.html, /href="mailto:act@example.org"/)
@@ -58,6 +65,49 @@ if (process.env.BUCKO_MOCK_WEB) {
           table +
           ' INCLUDING ALL)',
       )
+    await query(
+      'CREATE TEMP TABLE letters (fingerprint text primary key, sent boolean, data jsonb)',
+    )
+    const oldData = {
+      recipients: sent.detail.recipients,
+      runs: sent.detail.runs,
+    }
+    await query('INSERT INTO letters VALUES ($1,true,$2)', [
+      'sent:' + sent.key,
+      oldData,
+    ])
+    const lib = library({ db, changed: () => {} })
+    const client = {
+      mailbox: { exists: 1 },
+      search: async () => [9],
+      fetchAll: async (ids, request) => {
+        assert.equal(ids, '9')
+        assert.deepEqual(request.headers, ['From', 'Message-ID', 'To', 'Cc'])
+        return [
+          {
+            headers: Buffer.from(
+              'From: ' +
+                from +
+                '\r\nMessage-ID: ' +
+                parsed.messageId +
+                '\r\nTo: ' +
+                draft.to +
+                '\r\nCc: ' +
+                draft.cc +
+                '\r\n\r\n',
+            ),
+          },
+        ]
+      },
+    }
+    const cursor = { validity: 'Sent:1' }
+    assert.equal(await lib.repairRecipients(client, cursor, cursor), 0)
+    assert.deepEqual((await query('select data from letters')).rows[0].data, {
+      ...oldData,
+      toList: [draft.to],
+      ccList: [draft.cc],
+    })
+    console.log('Legacy sent recipients recovered by headers only')
     await query('INSERT INTO bucko_workspace(id,state) VALUES(1,$1)', [
       { drafts: [draft] },
     ])
