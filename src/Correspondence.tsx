@@ -91,6 +91,16 @@ type Catalogue = {
   deleted: Set<number>
   threads: Thread[]
   covers: Record<number, number>
+  webCovers: Record<
+    number,
+    {
+      name: string
+      status: 'queued' | 'running' | 'ready' | 'hidden' | 'empty' | 'failed'
+      kind?: 'artist' | 'album' | 'website'
+      source?: string
+      updated: number
+    }
+  >
   inbox: Map<number, Thread>
 }
 export const useLetters = create<Catalogue>(() => ({
@@ -100,6 +110,7 @@ export const useLetters = create<Catalogue>(() => ({
   trash: [],
   deleted: new Set(),
   covers: {},
+  webCovers: {},
   inbox: new Map(),
 }))
 // Review items and accepted mail live in separate stores. The list and
@@ -326,7 +337,10 @@ export function useCover(id: number) {
   const m =
     ms.find((x) => x.inbound === b.receivedId && x.photo != null) ||
     ms.find((x) => x.photo != null)
-  return m && m.photo != null ? fileURL(m.id, m.photo, true) : undefined
+  if (m && m.photo != null) return fileURL(m.id, m.photo, true)
+  const found = cat.webCovers?.[b.group]
+  if (found?.status === 'ready' && found.name === b.name)
+    return '/api/covers/' + b.group + '/web?v=' + found.updated
 }
 export function uniqueTags(messages: Letter[]) {
   return [
@@ -468,6 +482,79 @@ export function BandLinks({ b }: { b: Band }) {
         <SmartLink key={item.url} item={item} compact />
       ))}
     </section>
+  )
+}
+export function WebCover({ b }: { b: Band }) {
+  const found = useLetters((s) => s.webCovers?.[b.group])
+  const cover = useCover(b.id)
+  const [busy, wait] = useState(false),
+    [error, note] = useState('')
+  if (cover && !cover.includes('/web?')) return null
+  const p = found?.name === b.name ? found : undefined
+  const active = p?.status === 'ready'
+  const hidden = p?.status === 'hidden'
+  const loading = busy || p?.status === 'queued' || p?.status === 'running'
+  async function change(action: string) {
+    wait(true)
+    note('')
+    try {
+      await flushWorkspace()
+      await api('web-covers/' + b.group, { action })
+      await loadLetters()
+    } catch {
+      note('Cover konnte nicht aktualisiert werden.')
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <div className="webCover" role="status">
+      {loading ? (
+        <span>Suche nach einem Cover …</span>
+      ) : active && p.source ? (
+        <>
+          <a
+            href={p.source}
+            rel="noreferrer noopener"
+            target="_blank"
+            title={p.source}
+          >
+            <Globe />
+            {p.kind === 'album'
+              ? 'Albumcover'
+              : p.kind === 'artist'
+                ? 'Künstlerbild'
+                : 'Webcover'}{' '}
+            · {new URL(p.source).hostname.replace(/^www\./, '')}
+            <ArrowUpRight />
+          </a>
+          <button onClick={() => change('hide')}>Ausblenden</button>
+        </>
+      ) : hidden ? (
+        <button onClick={() => change('restore')}>
+          <RotateCcw />
+          Webcover wieder anzeigen
+        </button>
+      ) : (
+        <>
+          <button
+            onClick={() => change('search')}
+            title="Bandseiten und Deezer nach einem Bild durchsuchen"
+          >
+            <Globe />
+            {p ? 'Cover erneut suchen' : 'Cover im Web suchen'}
+          </button>
+          {p && (
+            <small>
+              {p.status === 'failed'
+                ? 'Bildsuche nicht erreichbar.'
+                : 'Kein passendes Bild gefunden.'}
+            </small>
+          )}
+        </>
+      )}
+      {error && <small>{error}</small>}
+    </div>
   )
 }
 export function CoverPicker({ b }: { b: Band }) {

@@ -5,8 +5,17 @@ import { useCover } from './Correspondence'
 import { live } from './mode'
 export function Photo({ id }: { id: number }) {
   const cover = useCover(id)
-  if (live && cover)
-    return <img className="photo bandPhoto" src={cover} alt="" loading="lazy" />
+  const [broken, failed] = useState('')
+  if (live && cover && broken !== cover)
+    return (
+      <img
+        className="photo bandPhoto"
+        src={cover}
+        alt=""
+        loading="lazy"
+        onError={() => failed(cover)}
+      />
+    )
   if (live)
     return (
       <span

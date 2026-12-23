@@ -251,6 +251,7 @@ export async function researchWeb(b, c, local, request = fetch) {
 }
 
 export function artistResearch({
+  onResearch,
   db,
   config,
   letters,
@@ -397,6 +398,7 @@ export function artistResearch({
         )
         if (supplement) edition++
         changed()
+        onResearch?.()
       }
     } catch {
       console.error('Artist queue unavailable')

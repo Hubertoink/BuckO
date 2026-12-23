@@ -1748,3 +1748,42 @@
     flex-wrap: wrap;
   }
 }
+
+.webCover {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--mute);
+}
+.webCover a,
+.webCover button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  text-decoration: none;
+}
+.webCover a + button {
+  color: var(--mute);
+  margin-left: auto;
+}
+.webCover a:hover,
+.webCover button:hover {
+  color: var(--ink);
+}
+.webCover svg {
+  height: 14px;
+  width: 14px;
+  flex-shrink: 0;
+}
+.webCover small {
+  font-size: 12px;
+}

@@ -1,5 +1,6 @@
 import { findMail, folderHits } from './mail-search.mjs'
 import { workspaceChat, inspectBand } from './workspace-chat.mjs'
+import { coverQueue } from './web-covers.mjs'
 import { artistResearch } from './research.mjs'
 import { artistFor } from './conversations.mjs'
 import { library } from './library.mjs'
@@ -383,7 +384,9 @@ const letters = library({
   runInteractive,
   check,
 })
+const photos = coverQueue({ db, letters, check })
 const research = artistResearch({
+  onResearch: () => void photos.refresh(),
   db,
   config,
   letters,
@@ -567,6 +570,9 @@ const app = createServer(async (req, res) => {
       setCookie('', 0)
       return reply(200, {})
     }
+    const webCover = path.match(/^\/api\/web-covers\/(\d+)$/)
+    if (webCover && !get)
+      return await photos.route(Number(webCover[1]), body, reply)
     if (/^\/api\/(letters|files|covers)(\/|$)/.test(path))
       return await letters.route(path, get, body, res, reply)
     const artist = path.match(/^\/api\/research\/(\d+)$/)
@@ -1049,6 +1055,9 @@ process.on('SIGTERM', () => {
 })
 // Single app instance. Never repeat an interrupted, potentially billed request.
 await query("update artist_research set status='failed' where status='running'")
+await query("update web_covers set status='queued' where status='running'")
+setInterval(photos.refresh, 60000).unref()
+void photos.refresh()
 setInterval(research.work, 30000).unref()
 void research.work()
 setInterval(work, 15000).unref()

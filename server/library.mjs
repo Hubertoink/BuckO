@@ -462,8 +462,17 @@ export function library({ db, config, changed, runInteractive, check }) {
     }
     if (get && path === '/api/letters') {
       const { threads, trash, covers, rules } = await catalogue()
+      const { rows: previews } = await query(
+        'select band,name,status,kind,source,updated from web_covers',
+      )
       return reply(200, {
         covers,
+        webCovers: Object.fromEntries(
+          previews.map(({ band, updated, ...item }) => [
+            band,
+            { ...item, updated: +updated },
+          ]),
+        ),
         folders: await folders(),
         rules,
         threads: [...threads, ...trash].map(
@@ -554,6 +563,17 @@ export function library({ db, config, changed, runInteractive, check }) {
       )
       check(r && (!file[3] || r.info.image), 404)
       return stream(r.bytes, file[3] ? r.info.image : null, r.info.name)
+    }
+    const web = path.match(/^\/api\/covers\/(\d+)\/web$/)
+    if (get && web) {
+      const {
+        rows: [r],
+      } = await query(
+        "select bytes from web_covers where band=$1 and status='ready'",
+        [Number(web[1])],
+      )
+      check(r?.bytes, 404)
+      return stream(r.bytes, imageInfo(r.bytes).image, 'Webcover')
     }
     if (cover) {
       const band = Number(cover[1])

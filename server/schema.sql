@@ -63,3 +63,15 @@ CREATE TABLE IF NOT EXISTS mail_folders (
  parent integer not null
 );
 CREATE UNIQUE INDEX IF NOT EXISTS mail_folder_siblings ON mail_folders(parent, lower(name));
+
+-- Web previews are independent of uploaded covers and original mail files.
+CREATE TABLE IF NOT EXISTS web_covers (
+ band integer PRIMARY KEY,
+ name text NOT NULL,
+ fingerprint text NOT NULL,
+ status text NOT NULL,
+ bytes bytea,
+ source text,
+ kind text,
+ updated timestamptz NOT NULL DEFAULT now()
+);

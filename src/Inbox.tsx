@@ -70,6 +70,7 @@ import {
   BandRuleTags,
   uniqueTags,
   CoverPicker,
+  WebCover,
   useLetters,
   useUnread,
   statusOf,
@@ -203,6 +204,7 @@ export function Inspector({
       </div>
       {profile && (
         <div className="kit">
+          {live && <WebCover key={b.group} b={b} />}
           {live ? (
             <BandContact
               key={b.id}
