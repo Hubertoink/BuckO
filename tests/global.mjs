@@ -1,7 +1,7 @@
 import { launch } from './browser.mjs'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { workspaceChat } from '../server/workspace-chat.mjs'
+import { inspectBand, workspaceChat } from '../server/workspace-chat.mjs'
 
 const question = 'Welche Bands interessieren sich explizit für das Sternfest?'
 const samples = [
@@ -37,6 +37,42 @@ threads.push(
     ['Quartett', 'Ja, wir sind dabei!'],
   ),
 )
+const pitch = thread(
+  19,
+  ['Act', 'Wir sind Beispiel.'],
+  ...Array.from({ length: 15 }, () => ['Crew', 'Terminplanung '.repeat(400)]),
+  ['Duo', 'Aprillicht spielt Punk.'],
+  ...Array.from({ length: 12 }, () => ['Crew', 'Weitere Infos.']),
+)
+const bandCheck = await inspectBand(
+  { key: 'mock', model: 'test' },
+  pitch.group,
+  'Suche Aprillicht',
+  async (url, opts) => {
+    const { messages } = JSON.parse(JSON.parse(opts.body).input)
+    assert.ok(messages.some((m) => m.id === 190))
+    const hit = messages.find((m) => m.body.includes('Aprillicht'))
+    assert.ok(hit)
+    assert.ok(messages.length <= 10)
+    const result = {
+      name: 'Aprillicht',
+      genres: ['Punk', 'Metal'],
+      city: 'Falsch',
+      sources: [{ id: hit.id, quote: 'Aprillicht spielt Punk.' }],
+    }
+    return Response.json({
+      status: 'completed',
+      output: [
+        {
+          type: 'message',
+          content: [{ type: 'output_text', text: JSON.stringify(result) }],
+        },
+      ],
+    })
+  },
+)
+assert.equal(bandCheck.city, '')
+assert.deepEqual(bandCheck.genres, ['Punk'])
 const state = {
   artists: [
     { id: 0, group: 0, name: 'Quartett', bandTags: ['Jazz'], status: 1 },

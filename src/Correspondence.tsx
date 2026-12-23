@@ -72,6 +72,7 @@ export type Thread = {
   trashed?: boolean
   id: number
   hint?: Hint
+  mailDates?: string[]
   messages: Letter[]
   verdict?: {
     local?: boolean

@@ -9,6 +9,7 @@ import {
   type FolderEdit,
   type RowActions,
 } from './Folders'
+import { BandCheck } from './BandCheck'
 import { BandContact, BandName } from './BandContact'
 import { Research } from './Research'
 import { RemoveBand, RestoreBand } from './BandRemoval'
@@ -19,6 +20,9 @@ import {
   ArrowLeft,
   ArrowUpRight,
   CalendarDays,
+  CalendarCheck,
+  CalendarClock,
+  CalendarRange,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -48,6 +52,8 @@ import {
   emptyDraft,
   type Band,
   pretty,
+  kinds,
+  today,
   useDB,
   type Draft,
   states,
@@ -71,6 +77,72 @@ import {
 } from './Correspondence'
 import { Photo, Player } from './Player'
 
+function MailDate({ thread: t }: { thread?: Thread }) {
+  const { artists, events } = useDB()
+  if (!t || t.trashed) return null
+  const h = t.hint
+  const artist = h && matchArtist(artists, h.email, h.band)
+  const slot = events.find(
+    (e) =>
+      e.sourceThread === t.id ||
+      (e.sourceMail && t.messages.some((m) => m.id === e.sourceMail)) ||
+      (h &&
+        artist &&
+        e.date === h.date &&
+        artists[e.band]?.group === artist.group),
+  )
+  const blocked =
+    ['spam', 'done', 'cancellation'].includes(t.tag || '') ||
+    t.verdict?.status === 'cancelled'
+  const dates = blocked
+    ? []
+    : [...new Set(t.mailDates?.filter((d) => d >= today))].sort()
+  const date = slot?.date || h?.date || dates[0]
+  if (!date) return null
+  const warning = !slot && !!(h?.caution || h?.inferred)
+  const Glyph =
+    slot?.kind === 2
+      ? CalendarCheck
+      : warning
+        ? CalendarClock
+        : slot || h
+          ? CalendarDays
+          : CalendarRange
+  const status = slot
+    ? 'Kalender · ' + kinds[slot.kind]
+    : h?.caution
+      ? 'Vorbehalt prüfen'
+      : h?.inferred
+        ? 'Jahr prüfen'
+        : h
+          ? 'Terminvorschlag'
+          : 'In der Mail erwähnt'
+  const label =
+    status + ' · ' + (slot || h ? pretty(date) : dates.map(pretty).join(', '))
+  return (
+    <span
+      className="mailDate"
+      data-tone={
+        warning
+          ? 'warning'
+          : slot?.kind === 2
+            ? 'confirmed'
+            : slot
+              ? 'saved'
+              : h
+                ? 'idea'
+                : 'mentioned'
+      }
+      title={label}
+      aria-label={label}
+    >
+      <Glyph />
+      {date.slice(8, 10)}.{date.slice(5, 7)}.
+      {!slot && !h && dates.length > 1 ? ' +' + (dates.length - 1) : ''}
+    </span>
+  )
+}
+
 export function Inspector({
   b,
   a,
@@ -84,6 +156,7 @@ export function Inspector({
 }) {
   const { events, patch, artists } = useDB()
   const [history, show] = useState(false)
+  const thread = useLetters((s) => s.inbox.get(b.receivedId || 0))
   if (b.deleted)
     return (
       <aside className="inspector">
@@ -178,7 +251,12 @@ export function Inspector({
             KI-Zuordnung bestätigen
           </button>
         )}
-        {!profile && live && <BandLinks b={b} />}
+        {!profile && live && (
+          <>
+            <BandCheck thread={thread} />
+            <BandLinks b={b} />
+          </>
+        )}
         {live && profile && <Research key={b.group} band={b} />}
         {live && <BandRuleTags band={b} />}
         <Genres b={b} />
@@ -1098,6 +1176,7 @@ export function Inbox({
                               : 'Eingang'
                             : statusOf(t) || 'Gesendet'}
                         </span>
+                        <MailDate thread={t} />
                         <small>{t.messages.length} im Verlauf</small>
                       </div>
                     </div>
@@ -1195,6 +1274,7 @@ export function Inbox({
                             ) : (
                               <Tag value={x.status} />
                             )}
+                            <MailDate thread={t} />
                             {tags.length > 0 && (
                               <span
                                 className="threadRuleTag"
@@ -1250,7 +1330,8 @@ export function Inbox({
               </>
             ) : (
               <>
-                <Mail /> Gesendet
+                <Mail /> Gesendet <span className="grow" />
+                <BandCheck thread={outgoing.thread} />
               </>
             )}
           </div>
@@ -1336,6 +1417,7 @@ export function Inbox({
                 />
               )}
               <Genres key={id} b={b} mail />
+              <BandCheck compact thread={threadOf(b)} />
               <span className="grow" />
               <div className="mailTools flex">
                 <Icon
@@ -1493,6 +1575,7 @@ function Incoming({
             <ArrowLeft />
           </button>
           <MailTag thread={thread} fallback={a.type} notify={notify} />
+          <BandCheck compact thread={thread} />
           <span className="grow" />
           <div className="mailTools flex">
             <Icon
@@ -1586,6 +1669,7 @@ function Incoming({
             <Sparkles /> {reason}
           </div>
           <h3>{tagName(thread, a.type)}</h3>
+          <BandCheck thread={thread} />
           {thread?.manual && (
             <p>Manuell geändert · Ursprünglich {categories[a.type]}</p>
           )}

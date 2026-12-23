@@ -271,6 +271,34 @@ assert.equal(proposal.date, '2027-12-11')
 assert.equal(proposal.band, 'Nova')
 assert.equal(proposal.email, pair[0].email)
 assert.equal(proposal.inferred, false)
+assert.match(proposal.caution.quote, /zweiten Band/)
+const conditional = await mockVerdict({
+  ...both,
+  status: 'open',
+  reservation: {
+    id: 2,
+    quote: 'Wenn es Probleme mit der zweiten Band gibt, meldet euch.',
+  },
+})
+assert.equal(calendarHint(accepted, conditional, now).caution.id, 2)
+assert.equal(
+  (await mockVerdict({ ...both, reservation: { id: 1, quote: 'erfunden' } }))
+    .reservation,
+  undefined,
+)
+assert.equal(
+  calendarHint(
+    [
+      {
+        ...accepted[1],
+        runs: [{ text: 'Der Termin am 11.12.2027 ist abgesagt.' }],
+      },
+    ],
+    both,
+    now,
+  ),
+  undefined,
+)
 assert.equal(
   calendarHint(accepted, { ...both, date: '2027-12-10' }, now),
   undefined,
@@ -298,8 +326,8 @@ assert.equal(
     ],
     both,
     now,
-  ),
-  undefined,
+  ).caution.id,
+  2,
 )
 const big = conversationInput(
   Array.from({ length: 15 }, (_, id) => ({
@@ -339,8 +367,8 @@ assert.equal(
     ],
     undefined,
     now,
-  ),
-  undefined,
+  ).caution.id,
+  2,
 )
 assert.equal(
   artistFor(
@@ -849,8 +877,13 @@ try {
     .state
   assert.deepEqual(after.events, state.events)
   assert.equal(after.artists[slot.band].deleted, true)
+  const restored = p.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/workspace') && r.request().method() === 'POST',
+  )
   await click('Wiederherstellen')
   await portrait.waitFor()
+  assert.equal((await restored).status(), 200)
   // Three new messages, two conversations. Keep the reader after removing a row.
   const importReply = async (suffix, parent = '') => {
     const source = Buffer.from(
@@ -938,6 +971,94 @@ try {
   console.log(
     'Unread conversation count, retained reader, persisted read/unread verified',
   )
+  if (process.env.BUCKO_MOCK_WEB) {
+    const stamp = proposed.split('-').reverse().join('.')
+    const body = Buffer.from(
+      [
+        'From: X <changed@example.org>',
+        'To: venue@example.org',
+        'Subject: Booking: Nova check',
+        'Date: ' + new Date().toUTCString(),
+        'Message-ID: <test-conditional@example.org>',
+        '',
+        'Der Termin am ' +
+          stamp +
+          ' ist fix. Falls es Probleme mit der zweiten Band gibt, bitte melden.',
+        'From: Office',
+        'Sent: Monday',
+        'Nova plays Ambient',
+      ].join('\r\n'),
+    ).toString('base64')
+    assert.equal(
+      (
+        await p.request.post(root + '/api/import', {
+          headers: { Origin: root },
+          data: { source: body },
+        })
+      ).status(),
+      200,
+    )
+    await p.reload()
+    const warning = p.locator('.mailRow').filter({ hasText: 'Nova check' })
+    await warning.locator('.mailDate[data-tone=warning]').waitFor()
+    await warning.locator('.row').click()
+    await p.locator('.reader .proposalBtn.cautious').waitFor()
+    await shot('checks')
+    await click('Band im Verlauf prüfen')
+    await p.getByLabel('Hinweis (optional)').fill('Falscher Act')
+    await click('Prüfen')
+    await p.getByText(/Keine eindeutige Band gefunden/).waitFor()
+    await p.getByLabel('Hinweis (optional)').fill('Im Zitat suchen')
+    await click('Prüfen')
+    await p.locator('.bandFind').waitFor()
+    assert.doesNotMatch(
+      await p.locator('.bandFind').innerText(),
+      /Unbelegt|Fake/,
+    )
+    await shot('checkResult')
+    await p.locator('.bandFind .sourceMail').click()
+    await p.locator('.mailModal .quoteTail[open]').waitFor()
+    await click('Mail schließen')
+    assert.equal(
+      await p.locator('.checkForm select').inputValue(),
+      String(slot.band),
+    )
+    await p.locator('.checkForm select').selectOption('-1')
+    await click('Weiter zur Band')
+    assert.equal(
+      await p.getByLabel('Bandname', { exact: true }).inputValue(),
+      'Nova',
+    )
+    assert.equal(
+      await p.getByLabel('Genres', { exact: true }).inputValue(),
+      'Ambient',
+    )
+    await click('Abbrechen')
+    await click('Band im Verlauf prüfen')
+    await click('Prüfen')
+    await p.locator('.bandFind').waitFor()
+    const saved = p.waitForResponse(
+      (r) =>
+        r.url().endsWith('/api/workspace') && r.request().method() === 'POST',
+    )
+    await click('Profil ergänzen')
+    assert.equal((await saved).status(), 200)
+    const stored = await (await p.request.get(root + '/api/workspace')).json()
+    assert.equal(stored.state.artists[slot.band].city, 'Dresden')
+    assert.ok(stored.state.artists[slot.band].bandTags.includes('Ambient'))
+    await p.locator('.reader .proposalBtn.cautious').click()
+    await p
+      .locator('.calendarCaution')
+      .filter({ hasText: 'zweiten Band' })
+      .waitFor()
+    await shot('caution')
+    await click('Trotzdem als Option speichern')
+    await warning.locator('.mailDate[data-tone=saved]').waitFor()
+    assert.equal(await p.locator('.reader .proposalBtn').count(), 0)
+    console.log(
+      'Conditional proposal, mail date badge and grounded band check verified',
+    )
+  }
   console.log(
     'Private media, external links, threads, proposed year, upload and manual artist verified',
   )

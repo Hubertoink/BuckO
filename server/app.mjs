@@ -1,5 +1,5 @@
 import { findMail, folderHits } from './mail-search.mjs'
-import { workspaceChat } from './workspace-chat.mjs'
+import { workspaceChat, inspectBand } from './workspace-chat.mjs'
 import { artistResearch } from './research.mjs'
 import { artistFor } from './conversations.mjs'
 import { library } from './library.mjs'
@@ -678,6 +678,17 @@ const app = createServer(async (req, res) => {
         }
       }
       return reply(200, { status })
+    }
+    if (path === '/api/band-check' && !get) {
+      const c = await config()
+      check(c.key && Number.isSafeInteger(body.thread))
+      const { threads } = await letters.catalogue()
+      const thread = threads.find((t) => t.id === body.thread)
+      check(thread, 404)
+      const band = await runInteractive(() =>
+        inspectBand(c, thread.group, label(body.hint, 500)),
+      )
+      return reply(200, { band })
     }
     if (path === '/api/apply-prompts' && !get) {
       const c = await config()

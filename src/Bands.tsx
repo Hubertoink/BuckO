@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Dialog } from '@mui/material'
-import { CalendarDays, Plus, Sparkles, X } from 'lucide-react'
+import { CalendarDays, Plus, Sparkles, X, TriangleAlert } from 'lucide-react'
 import { useDB, pretty, type Band } from './data'
 import { useServer } from './Workspace'
 import { live } from './mode'
@@ -9,6 +9,7 @@ import { SourceMail, type Thread } from './Correspondence'
 export type Hint = {
   date: string
   role?: string
+  caution?: { id: number; quote: string }
   inferred: boolean
   excerpt: string
   email: string
@@ -99,18 +100,26 @@ function ResearchChoice({
   ) : null
 }
 export function BandForm({
+  initial,
   close,
   done,
 }: {
+  initial?: {
+    name: string
+    email: string
+    city: string
+    genres: string[]
+    sourceThread: number
+  }
   close: () => void
   done?: (id: number) => void
 }) {
   const [web, choose] = useState(!!useServer.getState().config?.configured)
   const [website, url] = useState('')
-  const [name, set] = useState(''),
-    [email, address] = useState(''),
-    [city, town] = useState(''),
-    [genres, tag] = useState('')
+  const [name, set] = useState(initial?.name || ''),
+    [email, address] = useState(initial?.email || ''),
+    [city, town] = useState(initial?.city || ''),
+    [genres, tag] = useState(initial?.genres.join(', ') || '')
   const { artists } = useDB()
   const duplicate = artists.some(
     (x) =>
@@ -130,7 +139,7 @@ export function BandForm({
           email,
           city,
           genres,
-          undefined,
+          initial?.sourceThread,
           website.trim(),
           web,
         )
@@ -253,20 +262,27 @@ export function Proposal({
   return (
     <>
       <button
-        className={calendar ? 'event proposalEvent' : 'proposalBtn'}
+        className={
+          (calendar ? 'event proposalEvent' : 'proposalBtn') +
+          (h.caution ? ' cautious' : '')
+        }
         onClick={() => show(true)}
-        title={h.excerpt}
+        title={h.caution?.quote || h.excerpt}
       >
-        <Sparkles />
+        {h.caution ? <TriangleAlert /> : <Sparkles />}
         {calendar ? (
-          <strong>{h.band || 'Band prüfen'} · Vorschlag</strong>
+          <strong>
+            {h.band || 'Band prüfen'} · {h.caution ? 'Prüfen' : 'Vorschlag'}
+          </strong>
         ) : (
           <span>
             {h.band || 'Band prüfen'} · {pretty(h.date)}
             <small>
-              {h.inferred
-                ? 'Jahr ergänzt · Datum prüfen'
-                : 'Terminvorschlag prüfen'}
+              {h.caution
+                ? 'Möglicher Vorbehalt · Termin prüfen'
+                : h.inferred
+                  ? 'Jahr ergänzt · Datum prüfen'
+                  : 'Terminvorschlag prüfen'}
             </small>
           </span>
         )}
@@ -351,6 +367,17 @@ function ProposalForm({
       <blockquote className="compactProof">
         {h.excerpt.replace(/\s+/g, ' ').trim()}
       </blockquote>
+      {h.caution && (
+        <div className="calendarCaution">
+          <div className="flex">
+            <TriangleAlert />
+            <strong>Möglicher Vorbehalt</strong>
+            <span className="grow" />
+            <SourceMail thread={t} source={h.caution.id} />
+          </div>
+          <p>„{h.caution.quote}“</p>
+        </div>
+      )}
       {h.inferred && (
         <p>Das Jahr fehlt in der Mail. Ist {pretty(h.date)} gemeint?</p>
       )}
@@ -431,7 +458,7 @@ function ProposalForm({
         <span className="grow" />
         <button className="btn primary" disabled={duplicate}>
           <CalendarDays />
-          Als Option speichern
+          {h.caution ? 'Trotzdem als Option speichern' : 'Als Option speichern'}
         </button>
       </div>
     </form>

@@ -129,7 +129,7 @@ export function library({ db, config, changed, runInteractive, check }) {
     if (cache) return cache
     const start = edition
     const { rows } = await query(
-      "select l.id,l.inbound_id,l.sent,l.stamp,l.data,l.trash_origin,l.manual_tag,l.manual_folder,i.unread, json_build_object('band',i.analysis->>'band','city',i.analysis->>'city','genres',i.analysis->'genres','type',i.analysis->>'type','hits',i.analysis->'ruleHits') as analysis from letters l left join inbound i on i.id=l.inbound_id",
+      "select l.id,l.inbound_id,l.sent,l.stamp,l.data,l.trash_origin,l.manual_tag,l.manual_folder,i.unread, json_build_object('band',i.analysis->>'band','city',i.analysis->>'city','genres',i.analysis->'genres','type',i.analysis->>'type','hits',i.analysis->'ruleHits','dates',case when i.analysis->>'source'='KI' then i.analysis->'dates' end) as analysis from letters l left join inbound i on i.id=l.inbound_id",
     )
     const { model, mail, rules, promptRules, fullHistory } = await config()
     const active = new Set(activePrompts(promptRules).map(ruleId))
@@ -475,6 +475,7 @@ export function library({ db, config, changed, runInteractive, check }) {
             trashed,
             id,
             verdict,
+            mailDates: group.find((m) => m.id === owner)?.analysis?.dates,
             hint:
               trashed || ['done', 'cancellation', 'spam'].includes(tag)
                 ? undefined

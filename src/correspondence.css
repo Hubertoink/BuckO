@@ -1580,3 +1580,171 @@
   font-size: 11px;
   color: var(--accent);
 }
+
+.summary .mailDate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 auto 0 11px;
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #c7c2d0;
+  white-space: nowrap;
+}
+.summary .mailDate svg {
+  margin: 0;
+  width: 13px;
+  height: 13px;
+}
+.mailDate[data-tone='confirmed'] {
+  color: #87e4b7;
+}
+.mailDate[data-tone='idea'] {
+  color: #d2bbff;
+}
+.mailDate[data-tone='saved'] {
+  color: #b4d7ff;
+}
+.mailDate[data-tone='warning'] {
+  color: #ffda83;
+}
+.mailDate[data-tone='mentioned'] {
+  color: #b7b4c3;
+}
+.summary .mailDate ~ .unread {
+  margin-left: 6px;
+}
+.summary .flex:has(.mailDate) .kindBadge {
+  min-width: 0;
+  line-height: 1.2;
+}
+.summary .kindBadge:before {
+  flex: none;
+}
+.summary .flex:has(.mailDate) .threadRuleTag {
+  min-width: 0;
+  margin-right: 0;
+}
+.calendarCaution,
+.proposalBtn.cautious,
+.calendar .proposalEvent.cautious {
+  color: #ffda83;
+  border: 1px solid #ffcc604d;
+  background: #ffc35210;
+}
+.proposalBtn.cautious:hover,
+.calendar .proposalEvent.cautious:hover {
+  background: #ffcb6720;
+}
+.proposalBtn.cautious small {
+  color: #e2c896;
+}
+.calendarCaution {
+  padding: 9px 13px;
+  border-radius: 4px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.calendarCaution .flex {
+  gap: 8px;
+}
+.calendarCaution svg {
+  width: 16px;
+  height: 16px;
+}
+.calendarCaution p {
+  margin: 4px 0;
+  color: #e5d6b7;
+  overflow-wrap: anywhere;
+}
+.checkBand {
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 0;
+  font-size: 13px;
+  font-weight: 550;
+  margin-bottom: 12px;
+}
+.checkBand svg {
+  width: 16px;
+  height: 16px;
+}
+.checkBand:hover {
+  color: var(--ink);
+}
+.toolbar .checkBand {
+  margin: 0;
+}
+.compactCheck {
+  display: none;
+}
+.checkForm textarea {
+  resize: vertical;
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #101015;
+  font: inherit;
+  line-height: 1.55;
+  padding: 11px;
+  min-height: 84px;
+}
+.checkForm .full {
+  margin-top: 0;
+}
+.checkForm h2 {
+  margin-bottom: 0;
+}
+.checkForm p,
+.bandFind {
+  overflow-wrap: anywhere;
+}
+.bandFind {
+  margin: 18px 0;
+  border-left: 2px solid var(--accent);
+  padding-left: 12px;
+}
+.bandFind p {
+  margin: 4px 0;
+}
+.bandFind blockquote {
+  margin: 5px 0;
+  flex: 1;
+  font-size: 13px;
+  min-width: 0;
+}
+.rotateCheck {
+  animation: spinCheck 1s linear infinite;
+}
+@keyframes spinCheck {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 1050px) {
+  .compactCheck {
+    display: flex;
+    padding: 7px;
+  }
+  .compactCheck span {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .checkForm {
+    padding: 20px;
+  }
+  .summary .mailDate {
+    margin-left: 6px;
+  }
+  .form .bottom {
+    flex-wrap: wrap;
+  }
+}

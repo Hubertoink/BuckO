@@ -4,6 +4,32 @@ globalThis.fetch = async (url, opts) => {
   assert.equal(url, 'https://api.openai.com/v1/responses')
   const payload = JSON.parse(opts.body)
   const format = payload.text?.format?.name
+  if (format === 'band_check') {
+    const { messages, hint } = JSON.parse(payload.input)
+    const m = messages.find((m) =>
+      m.quotedHistory?.includes('Nova plays Ambient'),
+    )
+    assert.ok(m)
+    const result = {
+      name: 'Nova',
+      city: 'Unbelegt',
+      genres: ['Ambient', 'Fake'],
+      sources: [
+        { id: m.id, quote: 'Nova plays Ambient' },
+        { id: m.id, quote: 'Unbelegt Fake' },
+      ],
+    }
+    if (hint === 'Falscher Act') result.name = hint
+    return Response.json({
+      status: 'completed',
+      output: [
+        {
+          type: 'message',
+          content: [{ type: 'output_text', text: JSON.stringify(result) }],
+        },
+      ],
+    })
+  }
   if (format === 'booking_review' || format === 'conversation') {
     const result =
       format === 'conversation'
