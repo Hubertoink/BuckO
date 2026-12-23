@@ -12,6 +12,13 @@ import { choosePhoto, imageInfo, artistLinkFilter } from './media.mjs'
 import { relevance } from './mailbox.mjs'
 import { local, decode, activePrompts, ruleId } from './organize.mjs'
 
+function visibleHint(group, verdict, dismissals) {
+  const hint = calendarHint(group, verdict)
+  return hint && !dismissals.some((d) => d.date === hint.date)
+    ? hint
+    : undefined
+}
+
 const filename = (s) =>
   encodeURIComponent(s.toWellFormed()).replace(
     /['()*]/g,
@@ -170,6 +177,14 @@ export function library({ db, config, changed, runInteractive, check }) {
     const { rows: results } = await query(
       'select signature,result from conversation_results',
     )
+    const { rows: decisions } = await query(
+      'select source, proposed_date as date, reason from dismissed_proposals order by proposed_date desc',
+    )
+    const bySource = new Map()
+    for (const entry of decisions) {
+      if (!bySource.has(entry.source)) bySource.set(entry.source, [])
+      bySource.get(entry.source).push(entry)
+    }
     const verdicts = new Map(results.map((x) => [x.signature, x.result]))
     const { rows: covers } = await query('select band,updated from covers')
     const eligible = (group) =>
@@ -204,6 +219,7 @@ export function library({ db, config, changed, runInteractive, check }) {
         id: Math.min(...group.map((x) => x.id)),
         group,
         answers: repliesByIncoming(group),
+        dismissals: group.flatMap((m) => bySource.get(m.id) ?? []),
         recent,
         sig,
         verdict,
@@ -229,7 +245,7 @@ export function library({ db, config, changed, runInteractive, check }) {
       const c = await config()
       if (!c.key || !c.autoAI) return
       const { threads } = await catalogue()
-      for (const { recent, sig, verdict } of threads) {
+      for (const { recent, sig, verdict, dismissals } of threads) {
         if (
           verdict ||
           !recent.some((m) => m.sent) ||
@@ -254,6 +270,7 @@ export function library({ db, config, changed, runInteractive, check }) {
               fetch,
               now.memory,
               activePrompts(now.promptRules),
+              dismissals.filter((d) => d.reason).slice(-8),
             ),
           )
         } catch {
@@ -376,6 +393,35 @@ export function library({ db, config, changed, runInteractive, check }) {
     }
   }
   async function route(path, get, body, res, reply) {
+    if (!get && path === '/api/letters/proposal') {
+      const { id, source, date, restore, reason = '' } = body
+      check(
+        Number.isSafeInteger(source) &&
+          typeof date === 'string' &&
+          /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+          typeof restore === 'boolean' &&
+          typeof reason === 'string' &&
+          reason.length <= 500,
+      )
+      const { threads } = await catalogue()
+      const thread = threads.find((t) => t.id === id)
+      check(thread && thread.group.some((m) => m.id === source), 409)
+      if (restore) {
+        await query(
+          'delete from dismissed_proposals where source=$1 and proposed_date=$2',
+          [source, date],
+        )
+      } else {
+        const hint = calendarHint(thread.group, thread.verdict)
+        check(hint && hint.source === source && hint.date === date, 409)
+        await query(
+          'insert into dismissed_proposals(source,proposed_date,reason) values($1,$2,$3) on conflict do nothing',
+          [source, date, reason.trim()],
+        )
+      }
+      invalidate()
+      return reply(200, { ok: true })
+    }
     if (!get && path === '/api/letters/folders') {
       const folder = await editFolder(body)
       return reply(200, { folder })
@@ -488,7 +534,9 @@ export function library({ db, config, changed, runInteractive, check }) {
             owner,
             manual,
             answers,
+            dismissals,
           }) => ({
+            dismissals,
             tag,
             folder,
             owner,
@@ -500,7 +548,7 @@ export function library({ db, config, changed, runInteractive, check }) {
             hint:
               trashed || ['done', 'cancellation', 'spam'].includes(tag)
                 ? undefined
-                : calendarHint(group, verdict),
+                : visibleHint(group, verdict, dismissals),
             messages: group.map(
               ({
                 id,

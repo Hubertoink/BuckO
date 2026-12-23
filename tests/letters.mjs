@@ -268,23 +268,37 @@ const both = {
   venue: { id: 2, quote: '11.12 ist fix.' },
   external: { id: 1, quote: 'Wir nehmen den 11.12.' },
 }
+const feedback = [
+  { source: 1, date: '2027-12-11', reason: 'Schon im Kalender' },
+]
 const mockVerdict = async (result) =>
-  judge('mock', 'test', accepted, async (_, opts) => {
-    const { messages } = JSON.parse(JSON.parse(opts.body).input)
-    assert.ok(messages[0].quotedHistory.includes('Nova'))
-    assert.ok(!messages[0].body.includes('Nova'))
-    return {
-      ok: true,
-      json: async () => ({
-        output: [
-          {
-            type: 'message',
-            content: [{ type: 'output_text', text: JSON.stringify(result) }],
-          },
-        ],
-      }),
-    }
-  })
+  judge(
+    'mock',
+    'test',
+    accepted,
+    async (_, opts) => {
+      const { messages, dismissedProposals } = JSON.parse(
+        JSON.parse(opts.body).input,
+      )
+      assert.deepEqual(dismissedProposals, feedback)
+      assert.ok(messages[0].quotedHistory.includes('Nova'))
+      assert.ok(!messages[0].body.includes('Nova'))
+      return {
+        ok: true,
+        json: async () => ({
+          output: [
+            {
+              type: 'message',
+              content: [{ type: 'output_text', text: JSON.stringify(result) }],
+            },
+          ],
+        }),
+      }
+    },
+    '',
+    [],
+    feedback,
+  )
 const profile = quotedProfile(accepted)
 assert.equal(profile.band, 'Nova')
 const v = await mockVerdict({ ...both, band: 'Nova', profile })
@@ -510,6 +524,38 @@ try {
   assert.match(pdf.headers()['content-disposition'], /attachment/)
   assert.equal(await pdf.text(), '%PDF-1.4\n%%EOF')
   await shot('reader')
+  const proposalButton = p.locator('.reader .proposalBtn').first()
+  await proposalButton.click()
+  await click('Vorschlag verwerfen')
+  const dismissForm = p.locator('.proposalDismiss')
+  await dismissForm.locator('textarea').fill('Bereits anderweitig geplant')
+  await shot('dismiss')
+  await dismissForm
+    .getByRole('button', { name: 'Verwerfen', exact: true })
+    .click()
+  await p.locator('.dismissedProposals').waitFor()
+  await p.reload()
+  await p
+    .locator('.row')
+    .filter({ hasText: id.slice(0, 5) })
+    .first()
+    .click()
+  const dismissed = p.locator('.reader .dismissedProposals')
+  await dismissed.locator('summary').click()
+  assert.match(await dismissed.innerText(), /Bereits anderweitig geplant/)
+  assert.equal(await proposalButton.count(), 0)
+  await click('Kalender')
+  assert.equal(await p.locator('.proposalMenu').count(), 0)
+  await p.locator('header nav button').first().click()
+  await p
+    .locator('.row')
+    .filter({ hasText: id.slice(0, 5) })
+    .first()
+    .click()
+  await dismissed.locator('summary').click()
+  await dismissed.getByRole('button', { name: 'Rückgängig' }).click()
+  await proposalButton.waitFor()
+  console.log('Dismissed calendar suggestion, persistence and restore verified')
   await p.locator('.imageStrip button').first().click()
   await click('Bild schließen')
   const card = p.locator('.conversation .mailCard').first()
@@ -902,6 +948,14 @@ try {
   assert.equal(await p.evaluate(() => window.copied), 'sam@example.org')
   await addressLink.click()
   assert.equal(await p.locator('#to').inputValue(), 'sam@example.org')
+  const calendarInfo = p.locator('.composeCalendar')
+  assert.match(await calendarInfo.innerText(), /Option/)
+  assert.equal(
+    await calendarInfo.locator('time').getAttribute('datetime'),
+    revised,
+  )
+  assert.equal(await p.locator('.writeBody').innerText(), '')
+  await shot('composeOption')
   await click('Schließen')
   await portrait.locator('.portrait').click()
   if (process.env.BUCKO_MOCK_WEB) {

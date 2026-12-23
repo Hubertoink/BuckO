@@ -2,10 +2,14 @@ import { useRef, useState, useLayoutEffect } from 'react'
 import { Popover } from '@mui/material'
 import { live } from './mode'
 import DOMPurify from 'dompurify'
+import { matchArtist } from './Bands'
 import { ReplyContext } from './Correspondence'
 import { useContacts } from './Contacts'
 import {
   Bold,
+  CalendarCheck,
+  CalendarDays,
+  ChevronDown,
   Italic,
   Underline,
   List,
@@ -18,7 +22,16 @@ import {
   Trash2,
   Users,
 } from 'lucide-react'
-import { pretty, useDB, type Draft, kinds } from './data'
+import {
+  pretty,
+  useDB,
+  type Draft,
+  kinds,
+  calendarColors,
+  dateKey,
+  type Band,
+  type Slot,
+} from './data'
 const safeHtml = (value: string) =>
   DOMPurify.sanitize(value, {
     ALLOWED_TAGS: [
@@ -38,6 +51,76 @@ const safeHtml = (value: string) =>
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   })
+function ComposerCalendar({
+  band,
+  artists,
+  events,
+}: {
+  band: Band
+  artists: Band[]
+  events: Slot[]
+}) {
+  const [expanded, toggle] = useState(false)
+  const today = dateKey(new Date())
+  const dates = events
+    .filter((e) => artists[e.band]?.group === band.group && e.date >= today)
+    .sort(
+      (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
+    )
+  const next = dates.find((e) => e.kind === 2) ?? dates[0]
+  const row = (e: Slot) => {
+    const Icon = e.kind === 2 ? CalendarCheck : CalendarDays
+    return (
+      <span className="composeSlot" key={e.id}>
+        <strong style={{ color: calendarColors[e.kind] }}>
+          <Icon />
+          {kinds[e.kind]}
+        </strong>
+        <span>
+          <time dateTime={e.date}>{pretty(e.date)}</time>
+          {e.time && ' · ' + e.time + ' Uhr'}
+          {e.role && <span className="muted"> · {e.role}</span>}
+        </span>
+      </span>
+    )
+  }
+  return (
+    <div
+      className="composeCalendar"
+      role="group"
+      aria-label={'Kalender · ' + band.name}
+    >
+      {!next ? (
+        <span className="noSlot flex">
+          <CalendarDays />
+          Keine anstehenden Termine
+        </span>
+      ) : dates.length === 1 ? (
+        row(next)
+      ) : (
+        <>
+          <button
+            type="button"
+            className="flex"
+            aria-expanded={expanded}
+            onClick={() => toggle(!expanded)}
+          >
+            {row(next)}
+            <span className="moreSlots flex">
+              +{dates.length - 1}
+              <ChevronDown />
+            </span>
+          </button>
+          {expanded && (
+            <div className="otherSlots">
+              {dates.filter((e) => e !== next).map(row)}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
 export function Composer({
   draft,
   close,
@@ -108,6 +191,20 @@ export function Composer({
     capture()
   }
   const b = artists[d.band]
+  const recipients = d.to
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+  const calendarBand =
+    b &&
+    !b.deleted &&
+    [b.email, b.originalEmail].some(
+      (email) => email && recipients.includes(email.toLowerCase()),
+    )
+      ? b
+      : recipients.length === 1
+        ? matchArtist(artists, recipients[0])
+        : undefined
   const replying =
     !!draft.replyTo || !!(b && !b.manual && draft.subject.startsWith('Re:'))
   function change(p: Partial<Draft>) {
@@ -200,6 +297,14 @@ export function Composer({
               ? 'Antworten'
               : 'Neue Nachricht'}
       </h2>
+      {!d.sent && calendarBand && (
+        <ComposerCalendar
+          key={calendarBand.group}
+          band={calendarBand}
+          artists={artists}
+          events={events}
+        />
+      )}
       {(['to', 'cc', 'bcc'] as const).map(
         (f) =>
           (f === 'to' || more) && (

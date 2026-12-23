@@ -170,6 +170,10 @@ try {
   assert.equal(await p.locator('.writeBody').innerText(), '')
   assert.equal(await p.locator('#subject').inputValue(), 'Re: Booking: Aster')
   await shot('replyPreview')
+  assert.match(
+    await p.locator('.composeCalendar').innerText(),
+    /Keine anstehenden Termine/,
+  )
   await click('Bezugsnachricht einklappen')
   assert.equal(await preview.count(), 0)
   await click('Bezugsnachricht ausklappen')
@@ -240,6 +244,27 @@ try {
       ],
     })
   })
+  await p.route('**/api/workspace?*', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    if (json.state) {
+      const band = json.state.artists.find((b) => b.name === 'Aster').id
+      const slot = (date, kind) => ({
+        id: date,
+        date,
+        kind,
+        band,
+        role: 'Support',
+        time: '19:30',
+      })
+      json.state.events = [
+        slot('2037-01-02', 1),
+        slot('2037-02-04', 2),
+        slot('2020-03-05', 2),
+      ]
+    }
+    await route.fulfill({ response, json })
+  })
   await p.reload()
   await click('Artists')
   await p
@@ -263,7 +288,27 @@ try {
   assert.match(await preview.innerText(), /17 Uhr bestätigt/)
   assert.equal(await p.locator('#to').inputValue(), incoming.email)
   assert.equal(await p.locator('.writeBody').innerText(), '')
+  const cal = p.locator('.composeCalendar')
+  assert.equal(
+    await cal.locator('time').first().getAttribute('datetime'),
+    '2037-02-04',
+  )
+  assert.match(await cal.innerText(), /Bestätigt/)
+  assert.match(await cal.innerText(), /19:30 Uhr · Support/)
   await shot('answeredComposer')
+  await cal.locator('button').click()
+  assert.equal(await cal.locator('time').count(), 2)
+  assert.match(await cal.innerText(), /Option/)
+  await p.setViewportSize({ width: 390, height: 770 })
+  await shot('composerCalendarMobile')
+  assert(
+    await p
+      .locator('.composer')
+      .evaluate((e) => e.scrollWidth <= e.clientWidth),
+  )
+  await p.setViewportSize({ width: 1360, height: 860 })
+  await cal.locator('button').click()
+  await p.unroute('**/api/workspace?*')
   await click('Bezugsnachricht ausklappen')
   assert.match(await preview.innerText(), /Noch eine andere Frage/)
   await click('Schließen')

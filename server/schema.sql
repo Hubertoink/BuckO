@@ -75,3 +75,11 @@ CREATE TABLE IF NOT EXISTS web_covers (
  kind text,
  updated timestamptz NOT NULL DEFAULT now()
 );
+
+-- Keep proposal feedback separate from bookings and the original mail.
+CREATE TABLE IF NOT EXISTS dismissed_proposals (
+  source integer NOT NULL REFERENCES letters(id) ON DELETE CASCADE,
+  proposed_date text NOT NULL,
+  reason text NOT NULL DEFAULT '',
+  PRIMARY KEY (source, proposed_date)
+);

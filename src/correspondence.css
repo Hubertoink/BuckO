@@ -1972,3 +1972,64 @@
     height: 16px;
   }
 }
+
+.discardProposal,
+.dismissedProposals {
+  font-size: 13px;
+  color: var(--mute);
+}
+.discardProposal {
+  gap: 6px;
+  margin: 12px 0;
+  padding: 5px 0;
+}
+.discardProposal svg {
+  width: 15px;
+  height: 15px;
+}
+.discardProposal:hover {
+  color: #ffb5a9;
+}
+.proposalDismiss label textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  min-height: 84px;
+  resize: vertical;
+  font:
+    14px/1.5 Inter,
+    sans-serif;
+  padding: 10px;
+  background: #111115;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.proposalDismiss small {
+  display: block;
+  color: var(--mute);
+  font:
+    12px/1.5 Inter,
+    sans-serif;
+}
+.proposalDismiss .bottom {
+  margin-top: 20px;
+}
+.dismissedProposals {
+  margin: 12px 0 16px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.dismissedProposals summary {
+  cursor: pointer;
+}
+.dismissedProposals summary:hover {
+  color: var(--ink);
+}
+.dismissedProposals > div {
+  padding: 8px 0 0 14px;
+}
+.dismissedProposals button {
+  padding: 4px;
+  color: var(--accent);
+}

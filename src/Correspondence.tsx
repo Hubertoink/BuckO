@@ -33,7 +33,13 @@ import {
 } from 'react-icons/fa6'
 import { api, useServer, flushWorkspace } from './Workspace'
 import { emptyDraft, useDB, kinds, pretty, type Band, type Draft } from './data'
-import { Proposal, matchArtist, type Hint } from './Bands'
+import {
+  Proposal,
+  DismissedProposals,
+  calendarArtist,
+  matchArtist,
+  type Hint,
+} from './Bands'
 import { live } from './mode'
 import './correspondence.css'
 
@@ -73,6 +79,7 @@ export type Thread = {
   trashed?: boolean
   id: number
   hint?: Hint
+  dismissals?: { source: number; date: string; reason: string }[]
   mailDates?: string[]
   messages: Letter[]
   verdict?: {
@@ -1025,12 +1032,13 @@ export function Conversation({
   if (first) all.sort((a, b) => Number(b.id === first) - Number(a.id === first))
   const label = statusOf(thread)
   const hint = thread.hint
-  const matched = hint && matchArtist(artists, hint.email, hint.band)
+  const matched = hint && calendarArtist(artists, events, hint)
   const v = thread.verdict
   return (
     <div className="conversation">
       <h1>{all[0].subject}</h1>
       {normal && <Proposal thread={thread} />}
+      {normal && <DismissedProposals thread={thread} />}
       {normal &&
         events
           .filter(

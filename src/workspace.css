@@ -658,3 +658,80 @@
   padding: 3px 0 3px 12px;
   color: var(--ink);
 }
+
+.composer:has(.composeCalendar) h2 {
+  margin-bottom: 12px;
+}
+.composeCalendar {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.composeCalendar:has(.composeSlot) {
+  background: #ffffff05;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.composeCalendar button {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+}
+.composeCalendar button:hover {
+  background: #ffffff08;
+}
+.composeSlot {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 8px 11px;
+  flex-wrap: wrap;
+}
+.composeSlot strong,
+.noSlot,
+.moreSlots {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.composeSlot strong {
+  align-self: center;
+  min-width: 89px;
+  font-weight: 620;
+}
+.composeCalendar svg {
+  width: 15px;
+  height: 15px;
+}
+.noSlot {
+  color: var(--mute);
+}
+.moreSlots {
+  color: var(--accent);
+  padding-right: 10px;
+}
+.composeCalendar button[aria-expanded='true'] .moreSlots svg {
+  transform: rotate(180deg);
+}
+.otherSlots {
+  overflow: auto;
+  max-height: 19dvh;
+  overscroll-behavior: contain;
+}
+.otherSlots .composeSlot {
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 540px) {
+  .composeSlot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+  .composeSlot strong {
+    align-self: flex-start;
+  }
+  .composeSlot time {
+    white-space: nowrap;
+  }
+}

@@ -68,7 +68,7 @@ import {
   type Actions,
   type MailCount,
 } from './shared'
-import { matchArtist } from './Bands'
+import { matchArtist, calendarArtist } from './Bands'
 import {
   Conversation,
   replyDraft,
@@ -92,7 +92,7 @@ function MailDate({ thread: t }: { thread?: Thread }) {
   const { artists, events } = useDB()
   if (!t || t.trashed) return null
   const h = t.hint
-  const artist = h && matchArtist(artists, h.email, h.band)
+  const artist = h && calendarArtist(artists, events, h)
   const slot = events.find(
     (e) =>
       e.sourceThread === t.id ||
@@ -1680,7 +1680,16 @@ function Incoming({
       candidates.some((x) => x.id === e.band) &&
       (!a.band || artists[e.band].name.toLowerCase() === a.band.toLowerCase()),
   )
-  const related = matches.length === 1 ? matches[0] : undefined
+  const scheduled = thread?.hint && calendarArtist(artists, events, thread.hint)
+  const related =
+    (scheduled &&
+      events.find(
+        (e) =>
+          e.kind > 0 &&
+          e.date === thread?.hint?.date &&
+          artists[e.band]?.group === scheduled.group,
+      )) ??
+    (matches.length === 1 ? matches[0] : undefined)
   const reason = entry.queued
     ? 'KI analysiert …'
     : a.failed
@@ -1840,7 +1849,7 @@ function Incoming({
           ))}
           {related ? (
             <p>
-              Absender und Datum passen zu {artists[related.band].name} ·{' '}
+              Kalendereintrag · {artists[related.band].name} ·{' '}
               {related.kind === 2 ? 'bereits bestätigt' : 'vorgemerkt'}.
             </p>
           ) : (

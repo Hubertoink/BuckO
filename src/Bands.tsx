@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { Dialog } from '@mui/material'
 import { CalendarDays, Plus, Sparkles, X, TriangleAlert } from 'lucide-react'
-import { useDB, pretty, type Band } from './data'
-import { useServer } from './Workspace'
+import { useDB, pretty, type Band, type Slot } from './data'
+import { api, useServer } from './Workspace'
 import { live } from './mode'
-import { SourceMail, type Thread } from './Correspondence'
+import { SourceMail, loadLetters, type Thread } from './Correspondence'
 
 export type Hint = {
   date: string
@@ -231,6 +231,88 @@ export function AddBand({ done }: { done?: (id: number) => void }) {
     </>
   )
 }
+// Only resolve an otherwise unlinked contact against a unique band already
+// on this date. Never update the profile or use a partial domain match.
+export function calendarArtist(artists: Band[], events: Slot[], h: Hint) {
+  const contact = matchArtist(artists, h.email, h.band)
+  if (contact) return contact
+  const normalize = (s: string) =>
+    s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  const name = normalize(h.band)
+  const host = h.email.split('@')[1]?.split('.')[0] ?? ''
+  const domain = normalize(host)
+  const same = artists.filter((b) => {
+    if (b.deleted || b.group !== b.id) return false
+    const key = normalize(b.name)
+    if (name) return name === key
+    if (domain.length < 8 || key.length < 8 || b.email) return false
+    if (key === domain) return true
+    // A multi-word name can use a plural in the artist's domain.
+    const words = b.name.toLowerCase().split(/\s+/).map(normalize)
+    return (
+      words.length >= 3 &&
+      words[0].length >= 4 &&
+      words[0] + 's' + words.slice(1).join('') === domain
+    )
+  })
+  if (
+    same.length === 1 &&
+    events.some(
+      (e) => e.date === h.date && artists[e.band]?.group === same[0].group,
+    )
+  )
+    return same[0]
+}
+
+async function changeProposal(
+  id: number,
+  source: number,
+  date: string,
+  restore: boolean,
+  reason = '',
+) {
+  await api('letters/proposal', { id, source, date, restore, reason })
+  await loadLetters()
+}
+
+export function DismissedProposals({ thread }: { thread: Thread }) {
+  const [busy, wait] = useState(false)
+  const [error, warn] = useState(false)
+  if (!thread.dismissals?.length) return null
+  return (
+    <details className="dismissedProposals">
+      <summary>
+        Verworfene Terminvorschläge · {thread.dismissals.length}
+      </summary>
+      {thread.dismissals.map((d) => (
+        <div key={d.source + d.date}>
+          <div className="flex between">
+            <strong>{pretty(d.date)}</strong>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                wait(true)
+                warn(false)
+                try {
+                  await changeProposal(thread.id, d.source, d.date, true)
+                } catch {
+                  warn(true)
+                } finally {
+                  wait(false)
+                }
+              }}
+            >
+              Rückgängig
+            </button>
+          </div>
+          {d.reason && <span>{d.reason}</span>}
+        </div>
+      ))}
+      {error && <span role="alert">Wiederherstellen fehlgeschlagen.</span>}
+    </details>
+  )
+}
 export function pendingHint(
   t: Thread,
   events: ReturnType<typeof useDB.getState>['events'],
@@ -238,7 +320,7 @@ export function pendingHint(
 ) {
   const h = t.hint
   if (!h) return false
-  const band = matchArtist(artists, h.email, h.band)
+  const band = calendarArtist(artists, events, h)
   return !events.some(
     (e) =>
       e.sourceThread === t.id ||
@@ -314,12 +396,78 @@ function ProposalForm({
   const h = t.hint!
   const { artists, events, saveSlot } = useDB()
   const [selected, pick] = useState(
-    matchArtist(artists, h.email, h.band)?.id ?? -1,
+    calendarArtist(artists, events, h)?.id ?? -1,
   )
   const [name, setName] = useState(h.band),
     [email, setEmail] = useState(h.email),
     [date, setDate] = useState(h.date),
     [time, setTime] = useState('20:00')
+  const [dismiss, ask] = useState(false)
+  const [reason, explain] = useState('')
+  const [busy, wait] = useState(false)
+  const [error, warn] = useState(false)
+  if (dismiss)
+    return (
+      <form
+        className="form proposalDismiss"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (busy) return
+          wait(true)
+          warn(false)
+          try {
+            await changeProposal(t.id, h.source, h.date, false, reason)
+            close()
+          } catch {
+            warn(true)
+            wait(false)
+          }
+        }}
+      >
+        <h2>Vorschlag verwerfen?</h2>
+        <strong>
+          {h.band || h.email} · {pretty(h.date)}
+        </strong>
+        <p>
+          Der Vorschlag verschwindet aus Kalender und Mailverlauf. Bestehende
+          Termine bleiben erhalten. Im Mailverlauf kannst du das rückgängig
+          machen.
+        </p>
+        <label>
+          Grund für die KI (optional)
+          <textarea
+            maxLength={500}
+            value={reason}
+            onChange={(e) => explain(e.target.value)}
+            placeholder="z. B. Band ist an diesem Tag schon eingetragen"
+          />
+        </label>
+        <small>
+          Der Hinweis gilt nur für die nächste und weitere KI-Analysen dieses
+          Verlaufs.
+        </small>
+        {error && (
+          <p role="alert">
+            Der Vorschlag konnte nicht verworfen werden. Bitte aktualisiere den
+            Verlauf.
+          </p>
+        )}
+        <div className="flex bottom">
+          <button
+            className="btn"
+            type="button"
+            disabled={busy}
+            onClick={() => ask(false)}
+          >
+            Zurück
+          </button>
+          <span className="grow" />
+          <button className="btn primary" disabled={busy}>
+            Verwerfen
+          </button>
+        </div>
+      </form>
+    )
   const existing = events.filter((e) => e.date === date)
   const duplicate =
     existing.some((e) => artists[e.band]?.group === selected) ||
@@ -451,6 +599,14 @@ function ProposalForm({
           Band oder Termin bereits vorhanden. Bitte die Zuordnung prüfen.
         </p>
       )}
+      <button
+        type="button"
+        className="discardProposal flex"
+        onClick={() => ask(true)}
+      >
+        <X />
+        Vorschlag verwerfen
+      </button>
       <div className="flex bottom">
         <button className="btn" type="button" onClick={close}>
           Abbrechen
