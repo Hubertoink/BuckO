@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { launch } from './browser.mjs'
 import { decode } from '../server/organize.mjs'
+import { composeMail } from '../server/outgoing.mjs'
 import { recoverLayout, mailLayout } from '../server/mail-layout.mjs'
 
 const id = randomUUID().slice(0, 8)
@@ -13,6 +14,7 @@ const html =
   '<img src="cid:logo" alt="Logo" width="48"><h2>Dateien für den Konzertabend</h2><p>17 Dateien mit insgesamt 83 MB</p>' +
   '<a class="download" href="https://files.example.org/get?x=1&amp;y=2" onclick="alert(1)">Zum Download gehen</a></td></tr>' +
   '<tr><td style="padding:24px;border-top:1px solid #444">Pressefotos und Plakate</td></tr></table></td></tr></table>' +
+  '<a href="https://example.org"><img src="cid:web" width="15" height="15">Website</a>' +
   '<img width="1" height="1" src="https://tracker.example.org/pixel"><script>window.called=true</script><iframe src="https://tracker.example.org"></iframe>' +
   '<div style="background-image:url(https://tracker.example.org/other);position:fixed;inset:0"><a href="javascript:alert(1)">Test</a></div></body></html>'
 const source = Buffer.from(
@@ -29,6 +31,13 @@ const source = Buffer.from(
     'Content-Type: text/html; charset=utf-8',
     '',
     html,
+    '--TEST',
+    'Content-Type: image/png; name=website.png',
+    'Content-ID: <web>',
+    'Content-Disposition: inline',
+    'Content-Transfer-Encoding: base64',
+    '',
+    readFileSync('server/mail-website.png').toString('base64'),
     '--TEST',
     'Content-Type: image/png; name=Promo.png',
     'Content-ID: <logo>',
@@ -47,6 +56,8 @@ const source = Buffer.from(
   ].join('\r\n'),
 )
 const m = await decode(source)
+assert.equal(m.detail.files.length, 3)
+assert.ok(m.detail.files[2].explicitAttachment)
 assert.ok(m.detail.layout.auto)
 assert.ok(m.detail.layout.external)
 assert.equal(mailLayout('<p>Hallo.</p>'), false)
@@ -91,18 +102,19 @@ try {
     .fill(process.env.BUCKO_PASSWORD)
   await p.getByRole('button', { name: 'Anmelden' }).click()
   await p.locator('.listtitle').waitFor()
-  const result = await p.evaluate(
-    async (source) =>
-      (
-        await fetch('/api/import', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source }),
-        })
-      ).status,
-    source.toString('base64'),
-  )
-  assert.equal(result, 200)
+  const importMail = (raw) =>
+    p.evaluate(
+      async (source) =>
+        (
+          await fetch('/api/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ source }),
+          })
+        ).status,
+      raw.toString('base64'),
+    )
+  assert.equal(await importMail(source), 200)
   await p.locator('.row').filter({ hasText: id }).first().click()
   const area = p.locator('.mailLayout')
   const download = area.getByRole('link', { name: 'Zum Download gehen' })
@@ -116,12 +128,22 @@ try {
     await download.evaluate((el) => getComputedStyle(el).backgroundColor),
     'rgb(56, 75, 173)',
   )
-  assert.equal(await area.locator('a[href]').count(), 1)
+  assert.equal(await area.locator('a[href]').count(), 2)
   assert.equal(
     await area.locator('script, iframe, [onclick], [src^="http"]').count(),
     0,
   )
-  await area.locator('img').evaluate((el) => el.decode())
+  await area
+    .locator('img')
+    .evaluateAll((imgs) => Promise.all(imgs.map((el) => el.decode())))
+  assert.equal(await area.locator('img').count(), 2)
+  assert.match(await area.locator('a img').getAttribute('src'), /\/0\/preview$/)
+  assert.equal(await p.locator('.imageStrip button').count(), 2)
+  assert.match(await p.locator('.attachmentCount').innerText(), /2 Anhänge/)
+  assert.match(
+    await p.locator('.imageStrip img').first().getAttribute('src'),
+    /\/1\/preview$/,
+  )
   assert.equal(await p.evaluate(() => window.called), undefined)
   assert.deepEqual(requests, [])
   await p.getByRole('button', { name: 'Originalfarben anzeigen' }).click()
@@ -252,6 +274,41 @@ try {
   console.log(
     'Fixed lightbox controls, desktop and mobile, keyboard and download target OK',
   )
+  const socialMail = async (subject) =>
+    (
+      await composeMail(
+        {
+          to: 'venue@example.org',
+          subject,
+          body: 'Hallo',
+          html:
+            'Hallo' +
+            ['website', 'instagram', 'facebook']
+              .map(
+                (key) =>
+                  `<a data-block="social" data-icon="${key}" href="https://example.org">${key}</a>`,
+              )
+              .join(''),
+        },
+        'club@example.org',
+      )
+    ).raw
+  const icons = 'Icons ' + id
+  const explicit = 'Attachment ' + id
+  assert.equal(await importMail(await socialMail(icons)), 200)
+  const attached = (await socialMail(explicit))
+    .toString()
+    .replace('Content-Disposition: inline', 'Content-Disposition: attachment')
+  assert.equal(await importMail(Buffer.from(attached)), 200)
+  const { threads } = await (await p.request.get(root + '/api/letters')).json()
+  const files = (subject) =>
+    threads.flatMap((t) => t.messages).find((m) => m.subject === subject).files
+  assert.deepEqual(files(icons), [])
+  assert.deepEqual(
+    files(explicit).map((f) => f.name),
+    ['website.png'],
+  )
+  console.log('Social link icons hidden, explicit attachment preserved')
 } finally {
   await browser.close()
 }

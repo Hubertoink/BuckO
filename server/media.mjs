@@ -213,7 +213,7 @@ function ids(s) {
 }
 export function extract(parser, m) {
   const files = []
-  function add(name, content) {
+  function add(name, content, disposition) {
     if (!content) return
     const part = files.length
     const bytes = Buffer.from(content)
@@ -221,9 +221,11 @@ export function extract(parser, m) {
     const filename =
       safe(name, 180).replace(/[\\/:*?"<>|]/g, '_') ||
       'Anhang-' + (part + 1) + '.' + (info.image?.split('/')[1] || 'bin')
+    if (info.image && disposition === 'attachment')
+      info.explicitAttachment = true
     files.push({ part, name: filename, size: bytes.length, ...info, bytes })
   }
-  for (const f of m.attachments || []) add(f.filename, f.content)
+  for (const f of m.attachments || []) add(f.filename, f.content, f.disposition)
   // Apple Mail splits a multipart/mixed letter around inline files. Outlook
   // also exposes those otherwise unnamed HTML continuations as ATT….htm.
   let partNumber = 0

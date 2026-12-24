@@ -6,6 +6,12 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 // Shared library images are private to the authenticated workspace.
 const library = '00000000-0000-4000-8000-000000000000'
 const limit = 6 * 1024 * 1024
+export const socialIcons = new Map(
+  ['website', 'instagram', 'facebook'].map((key) => [
+    key,
+    readFileSync(new URL('./mail-' + key + '.png', import.meta.url)),
+  ]),
+)
 
 export async function uploadImage(query, check, { draft, data }) {
   check(
@@ -57,7 +63,7 @@ export function inlineImages(draft) {
   const ids = new Map()
   const icons = new Map()
   function icon(key) {
-    if (!['website', 'instagram', 'facebook'].includes(key)) return ''
+    if (!socialIcons.has(key)) return ''
     if (!icons.has(key)) icons.set(key, randomUUID() + '@bucko.invalid')
     return (
       '<img src="cid:' +
@@ -116,9 +122,7 @@ export function inlineImages(draft) {
       parts.push({
         cid,
         filename: key + '.png',
-        content: readFileSync(
-          new URL('./mail-' + key + '.png', import.meta.url),
-        ),
+        content: socialIcons.get(key),
         contentType: 'image/png',
         contentDisposition: 'inline',
       })

@@ -17,6 +17,7 @@ import {
 } from './media.mjs'
 import { relevance } from './mailbox.mjs'
 import { recoverLayout } from './mail-layout.mjs'
+import { socialIcons } from './draft-images.mjs'
 import {
   local,
   decode,
@@ -45,6 +46,40 @@ export function mailPreview(runs, files = []) {
           .join(' · ')
           .slice(0, 200)
       : ''
+}
+
+// Existing letters also have the original bytes and the resolved CID references.
+// Only change the catalogue, never the stored part numbers used by HTML and downloads.
+async function omitSocialIcons(messages, query) {
+  const icons = [...socialIcons.values()]
+  const sizes = new Set(icons.map((icon) => icon.length))
+  const letters = []
+  const parts = []
+  for (const m of messages)
+    for (const f of m.files) {
+      if (f.explicitAttachment || f.image !== 'image/png' || !sizes.has(f.size))
+        continue
+      letters.push(m.id)
+      parts.push(f.part)
+    }
+  if (!parts.length) return
+
+  // Size only narrows the lookup. Require both the exact asset and its use as a link icon.
+  const { rows } = await query(
+    `select f.letter, f.part from unnest($1::int[], $2::int[]) as candidates(letter, part)
+     join mail_files f using (letter, part)
+     join letters l on l.id=f.letter
+     where f.bytes = any($3::bytea[])
+       and jsonb_path_exists(l.layout,
+         '$.root.** ? (@.tag == "a" && exists(@.href)).children[*] ? (
+            @.tag == "img" && @.part == $part && @.width == "15" && @.height == "15")',
+         jsonb_build_object('part', f.part))`,
+    [letters, parts, icons],
+  )
+  const hidden = new Set(rows.map((r) => r.letter + ':' + r.part))
+  for (const m of messages)
+    if (m.files.length)
+      m.files = m.files.filter((f) => !hidden.has(m.id + ':' + f.part))
 }
 
 function visibleHint(group, verdict, dismissals) {
@@ -301,6 +336,7 @@ export function library({ db, config, changed, runInteractive, check }) {
       }),
     )
     const visible = assignSides(messages, mail?.user)
+    await omitSocialIcons(visible, query)
     const filterLinks = artistLinkFilter(visible, mail?.user)
     for (const m of visible) m.links = m.sent ? [] : filterLinks(m.runs)
     const groups = groupLetters(visible.filter((m) => !m.trashed))
