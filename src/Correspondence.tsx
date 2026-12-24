@@ -25,6 +25,7 @@ import {
   MailOpen,
   FileText,
   Globe,
+  Images,
   Paperclip,
   RotateCcw,
   Sparkles,
@@ -109,6 +110,7 @@ export type Thread = {
   }
 }
 export type CustomFolder = { id: number; name: string; parent: number }
+type IndexedLetter = { message: Letter; thread: Thread }
 type Catalogue = {
   loaded?: boolean
   folders: CustomFolder[]
@@ -128,6 +130,8 @@ type Catalogue = {
     }
   >
   inbox: Map<number, Thread>
+  byLetter: Map<number, IndexedLetter>
+  bySender: Map<string, IndexedLetter[]>
 }
 export const useLetters = create<Catalogue>(() => ({
   rules: { done: 5 },
@@ -138,6 +142,8 @@ export const useLetters = create<Catalogue>(() => ({
   covers: {},
   webCovers: {},
   inbox: new Map(),
+  byLetter: new Map(),
+  bySender: new Map(),
 }))
 // Review items and accepted mail live in separate stores. The list and
 // badge both group their unread flags by the same conversation key.
@@ -184,9 +190,28 @@ export async function loadLetters() {
   )
   data.threads = data.threads.filter((t) => !t.trashed)
   const inbox = new Map<number, Thread>()
+  // Profiles, covers and the date sort share these lookups across all artists.
+  const byLetter = new Map<number, IndexedLetter>()
+  const bySender = new Map<string, IndexedLetter[]>()
   for (const thread of data.threads)
-    for (const m of thread.messages) if (m.inbound) inbox.set(m.inbound, thread)
-  useLetters.setState({ ...data, inbox, trash, deleted, loaded: true })
+    for (const message of thread.messages) {
+      if (message.inbound) inbox.set(message.inbound, thread)
+      const entry = { message, thread }
+      byLetter.set(message.id, entry)
+      if (message.sent || !message.email) continue
+      const email = message.email.trim().toLowerCase()
+      if (!bySender.has(email)) bySender.set(email, [])
+      bySender.get(email)!.push(entry)
+    }
+  useLetters.setState({
+    ...data,
+    inbox,
+    byLetter,
+    bySender,
+    trash,
+    deleted,
+    loaded: true,
+  })
 }
 export function useLibrary() {
   const edition = useServer((s) => s.config?.edition)
@@ -294,32 +319,30 @@ export function SmartLink({
     </a>
   )
 }
-function bandLetters(b: Band, artists: Band[], catalogue: Catalogue) {
-  const ids = new Set(
-    artists.filter((x) => x.group === b.group).map((x) => x.receivedId),
-  )
+export function bandLetters(b: Band, artists: Band[], catalogue: Catalogue) {
   const threads = new Set<Thread>()
-  for (const id of ids)
-    if (id && catalogue.inbox.has(id)) threads.add(catalogue.inbox.get(id)!)
-  for (const t of catalogue.threads)
-    if (
-      t.messages.some((m) => m.id === b.sourceThread) ||
-      t.messages.some(
-        (m) =>
-          !m.sent &&
-          matchArtist(artists, m.email)?.group === b.group &&
-          (b.manual || m.subject.toLowerCase().includes(b.name.toLowerCase())),
-      )
-    )
-      threads.add(t)
+  for (const x of artists) {
+    if (x.group !== b.group || !x.receivedId) continue
+    const thread = catalogue.inbox.get(x.receivedId)
+    if (thread) threads.add(thread)
+  }
+  const source = b.sourceThread && catalogue.byLetter.get(b.sourceThread)
+  if (source) threads.add(source.thread)
+  const email = artists[b.group]?.email.toLowerCase()
+  if (email && matchArtist(artists, email)?.group === b.group) {
+    const name = b.name.toLowerCase()
+    for (const { message, thread } of catalogue.bySender.get(email) ?? [])
+      if (b.manual || message.subject.toLowerCase().includes(name))
+        threads.add(thread)
+  }
   const reviews = new Map(
     b.researchDecisions?.map((f) => [f.source, f.accepted]),
   )
   const selected = new Set([...threads].flatMap((t) => t.messages))
-  if (reviews.size) {
-    for (const thread of catalogue.threads)
-      for (const m of thread.messages)
-        if (reviews.get('mail:' + m.id)) selected.add(m)
+  for (const [key, accepted] of reviews) {
+    if (!accepted || !key.startsWith('mail:')) continue
+    const entry = catalogue.byLetter.get(Number(key.slice(5)))
+    if (entry) selected.add(entry.message)
   }
   return [...selected]
     .filter((m) => !m.sent && reviews.get('mail:' + m.id) !== false)
@@ -696,14 +719,54 @@ export function CoverPicker({ b }: { b: Band }) {
   )
 }
 
+function messageImages(m: Letter) {
+  return m.files.filter((f) => f.image).map((f) => ({ ...f, messageId: m.id }))
+}
+
+export function BandPhotos({ b }: { b: Band }) {
+  const artists = useDB((s) => s.artists)
+  const catalogue = useLetters()
+  const [index, show] = useState(-1)
+  const images = useMemo(
+    () =>
+      bandLetters(b, artists, catalogue)
+        .flatMap(messageImages)
+        .filter(
+          (f) =>
+            (f.width == null || f.width >= 150) &&
+            (f.height == null || f.height >= 120) &&
+            !/(?:^|[\W_])(logo|icon|signature|signatur)(?:[\W_]|$)/i.test(
+              f.name,
+            ),
+        ),
+    [b, artists, catalogue],
+  )
+  if (!images.length) return null
+  const label =
+    images.length + (images.length === 1 ? ' Foto' : ' Fotos') + ' aus Mails'
+  return (
+    <>
+      <button
+        type="button"
+        className="bandPhotos"
+        title={label}
+        aria-label={label}
+        aria-haspopup="dialog"
+        onClick={() => show(0)}
+      >
+        <Images />
+        <span>{images.length}</span>
+      </button>
+      <ImageViewer images={images} index={index} show={show} />
+    </>
+  )
+}
+
 function Files({ message: m }: { message: Letter }) {
-  const images = m.files.filter((f) => f.image)
+  const images = messageImages(m)
   const [index, show] = useState(-1),
     [expanded, toggle] = useState(false)
-  const file = images[index]
   const files = m.files.filter((f) => !f.image)
-  const step = (by: number) =>
-    show((index + by + images.length) % images.length)
   if (!m.files.length && !m.limited) return null
   return (
     <section className="enclosures" aria-label="Anhänge">
@@ -753,83 +816,103 @@ function Files({ message: m }: { message: Letter }) {
           {expanded ? 'Weniger anzeigen' : 'Alle Dateien anzeigen'}
         </button>
       )}
-      <Dialog
-        open={!!file}
-        className="mediaViewer"
-        slotProps={{ paper: { 'aria-label': 'Bildvorschau' } }}
-        fullScreen
-        onClose={() => show(-1)}
-        onKeyDown={(e) => {
-          if (!file || e.altKey || e.ctrlKey || e.metaKey) return
-          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-            e.preventDefault()
-            e.stopPropagation()
-            step(e.key === 'ArrowRight' ? 1 : -1)
-          }
-        }}
-      >
-        {file && (
-          <>
-            <div className="viewerHeading">
-              <strong title={file.name}>{file.name}</strong>
-              <button
-                type="button"
-                className="icon windowClose"
-                aria-label="Bild schließen"
-                title="Bild schließen (Esc)"
-                onClick={() => show(-1)}
-              >
-                <X />
-              </button>
-            </div>
-            <div
-              className="viewerStage"
-              onClick={(event) => {
-                if (event.target === event.currentTarget) show(-1)
-              }}
-            >
-              <img
-                key={file.part}
-                src={fileURL(m.id, file.part, true)}
-                alt={file.name}
-              />
-            </div>
-            <div
-              className="viewerControls flex"
-              role="group"
-              aria-label="Bildaktionen"
-            >
-              {images.length > 1 && (
-                <>
-                  <button
-                    className="icon"
-                    type="button"
-                    aria-label="Vorheriges Bild"
-                    title="Vorheriges Bild (←)"
-                    onClick={() => step(-1)}
-                  >
-                    <ChevronLeft />
-                  </button>
-                  <span aria-live="polite" aria-atomic="true">
-                    {index + 1} / {images.length}
-                  </span>
-                  <button
-                    className="icon"
-                    type="button"
-                    aria-label="Nächstes Bild"
-                    title="Nächstes Bild (→)"
-                    onClick={() => step(1)}
-                  >
-                    <ChevronRight />
-                  </button>
-                </>
-              )}
-              <AttachmentDownload href={fileURL(m.id, file.part)} file={file} />
-            </div>
-          </>
-        )}
-      </Dialog>
+      <ImageViewer images={images} index={index} show={show} />
     </section>
+  )
+}
+
+function ImageViewer({
+  images,
+  index,
+  show,
+}: {
+  images: ReturnType<typeof messageImages>
+  index: number
+  show: (index: number) => void
+}) {
+  const file = images[index]
+  const step = (by: number) =>
+    show((index + by + images.length) % images.length)
+  return (
+    <Dialog
+      open={!!file}
+      className="mediaViewer"
+      slotProps={{ paper: { 'aria-label': 'Bildvorschau' } }}
+      fullScreen
+      onClose={() => show(-1)}
+      onKeyDown={(e) => {
+        if (!file || e.altKey || e.ctrlKey || e.metaKey) return
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault()
+          e.stopPropagation()
+          step(e.key === 'ArrowRight' ? 1 : -1)
+        }
+      }}
+    >
+      {file && (
+        <>
+          <div className="viewerHeading">
+            <strong title={file.name}>{file.name}</strong>
+            <button
+              type="button"
+              className="icon windowClose"
+              aria-label="Bild schließen"
+              title="Bild schließen (Esc)"
+              onClick={() => show(-1)}
+            >
+              <X />
+            </button>
+          </div>
+          <div
+            className="viewerStage"
+            onClick={(event) => {
+              if (event.target === event.currentTarget) show(-1)
+            }}
+          >
+            <img
+              key={fileURL(file.messageId, file.part)}
+              src={fileURL(file.messageId, file.part, true)}
+              alt={file.name}
+            />
+          </div>
+          <div
+            className="viewerControls flex"
+            role="group"
+            aria-label="Bildaktionen"
+          >
+            {images.length > 1 && (
+              <>
+                <button
+                  className="icon"
+                  type="button"
+                  aria-label="Vorheriges Bild"
+                  title="Vorheriges Bild (←)"
+                  onClick={() => step(-1)}
+                >
+                  <ChevronLeft />
+                </button>
+                <span aria-live="polite" aria-atomic="true">
+                  {index + 1} / {images.length}
+                </span>
+                <button
+                  className="icon"
+                  type="button"
+                  aria-label="Nächstes Bild"
+                  title="Nächstes Bild (→)"
+                  onClick={() => step(1)}
+                >
+                  <ChevronRight />
+                </button>
+              </>
+            )}
+            <AttachmentDownload
+              href={fileURL(file.messageId, file.part)}
+              file={file}
+            />
+          </div>
+        </>
+      )}
+    </Dialog>
   )
 }
 const verdicts: Record<string, string> = {

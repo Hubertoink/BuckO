@@ -756,6 +756,14 @@ kbd {
   border: 1px solid #ffffff38;
   border-radius: 4px;
 }
+.gallery .expand {
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+.gallery .coverWrap:hover .expand,
+.gallery .portrait:focus-visible .expand {
+  opacity: 1;
+}
 .caption {
   position: absolute;
   bottom: 20px;
@@ -797,9 +805,18 @@ kbd {
   color: #72716c;
   transition: transform 0.2s;
 }
-.rating button:hover {
-  transform: scale(1.18);
-  color: var(--accent);
+@media (hover: hover) {
+  .rating button:hover {
+    transform: scale(1.18);
+  }
+  .rating button:is(:hover, :has(~ button:hover)) svg {
+    color: var(--accent);
+    fill: currentColor;
+  }
+  .rating button:hover ~ button svg {
+    color: inherit;
+    fill: none;
+  }
 }
 .rating svg {
   width: 18px;

@@ -29,7 +29,12 @@ import {
 import { live } from './mode'
 import { BandBin } from './BandRemoval'
 import { AddBand, SuggestionMenu, Proposal, pendingHint } from './Bands'
-import { CoverPicker, useLetters, SourceMail } from './Correspondence'
+import {
+  bandLetters,
+  CoverPicker,
+  useLetters,
+  SourceMail,
+} from './Correspondence'
 import { Photo } from './Player'
 import {
   SearchBox,
@@ -438,6 +443,16 @@ export function Planner({
   )
 }
 
+const artistOrders = {
+  recent: 'Letzte Anfrage',
+  name: 'Alphabet A–Z',
+  reverse: 'Alphabet Z–A',
+  rating: 'Beste Bewertung',
+  city: 'Stadt A–Z',
+}
+type ArtistOrder = keyof typeof artistOrders
+const names = new Intl.Collator('de', { numeric: true, sensitivity: 'base' })
+
 export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
   const { artists, events } = useDB()
   const [q, set] = useState('')
@@ -448,6 +463,39 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
     const saved = localStorage.getItem('bucko.bookingOrder')
     return saved && Object.hasOwn(orders, saved) ? (saved as Order) : 'next'
   })
+  const [artistOrder, setArtistOrder] = useState<ArtistOrder>(() => {
+    const saved = localStorage.getItem('bucko.artistOrder')
+    return saved && Object.hasOwn(artistOrders, saved)
+      ? (saved as ArtistOrder)
+      : 'recent'
+  })
+  const catalogue = useLetters()
+  const latest = useMemo(() => {
+    const dates = new Map<number, number>()
+    if (bookings || artistOrder !== 'recent' || !live) return dates
+    for (const b of artists) {
+      if (b.deleted) continue
+      // Older imports may have a receipt date but no archived letter.
+      if (
+        b.receivedAt &&
+        (!b.receivedId ||
+          (!catalogue.inbox.has(b.receivedId) &&
+            !catalogue.deleted.has(b.receivedId)))
+      )
+        dates.set(
+          b.group,
+          Math.max(dates.get(b.group) ?? 0, Date.parse(b.receivedAt) || 0),
+        )
+      if (b.id !== b.group) continue
+      const last = bandLetters(b, artists, catalogue)[0]
+      if (last)
+        dates.set(
+          b.group,
+          Math.max(dates.get(b.group) ?? 0, Date.parse(last.stamp) || 0),
+        )
+    }
+    return dates
+  }, [artists, catalogue, bookings, artistOrder])
   const [period, setPeriod] = useState('all')
   const periods = new Map([
     ['all', 'Alle Zeiträume'],
@@ -469,6 +517,26 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
         .toLowerCase()
         .includes(q.toLowerCase()),
   )
+  if (!bookings)
+    filtered.sort((a, b) => {
+      const byName = names.compare(a.name, b.name)
+      switch (artistOrder) {
+        case 'recent':
+          return (latest.get(b.id) ?? 0) - (latest.get(a.id) ?? 0)
+        case 'rating':
+          return b.rating - a.rating || byName
+        case 'city':
+          return (
+            Number(!a.city) - Number(!b.city) ||
+            names.compare(a.city, b.city) ||
+            byName
+          )
+        case 'reverse':
+          return -byName
+        case 'name':
+          return byName
+      }
+    })
   const rows = bookings
     ? bookingRows(filtered, events, dateKey(new Date()), selected, sort)
     : []
@@ -516,36 +584,61 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
             />
           </div>
         )}
-        {!bookings && (
-          <div className="artistView flex" role="group" aria-label="Ansicht">
-            {[
-              { label: 'Galerieansicht', icon: LayoutGrid, isList: false },
-              { label: 'Listenansicht', icon: List, isList: true },
-            ].map(({ label, icon: Symbol, isList }) => (
-              <button
-                type="button"
-                key={label}
-                aria-label={label}
-                title={label}
-                aria-pressed={list === isList}
-                onClick={() => {
-                  setList(isList)
-                  localStorage.setItem(
-                    'bucko.artistView',
-                    isList ? 'list' : 'grid',
-                  )
-                }}
-              >
-                <Symbol />
-              </button>
-            ))}
-          </div>
-        )}
-        <SearchBox
-          placeholder="Band, Genre oder Stadt"
-          value={q}
-          change={set}
-        />
+        <div className="directoryTools">
+          {!bookings && (
+            <div className="artistSort">
+              <Menu
+                label={'Sortieren · ' + artistOrders[artistOrder]}
+                title={
+                  <>
+                    <ArrowDownUp />
+                    <ChevronDown />
+                  </>
+                }
+                items={(Object.keys(artistOrders) as ArtistOrder[]).map(
+                  (key) => [
+                    artistOrders[key],
+                    () => {
+                      setArtistOrder(key)
+                      localStorage.setItem('bucko.artistOrder', key)
+                    },
+                    artistOrder === key,
+                  ],
+                )}
+              />
+            </div>
+          )}
+          {!bookings && (
+            <div className="artistView flex" role="group" aria-label="Ansicht">
+              {[
+                { label: 'Galerieansicht', icon: LayoutGrid, isList: false },
+                { label: 'Listenansicht', icon: List, isList: true },
+              ].map(({ label, icon: Symbol, isList }) => (
+                <button
+                  type="button"
+                  key={label}
+                  aria-label={label}
+                  title={label}
+                  aria-pressed={list === isList}
+                  onClick={() => {
+                    setList(isList)
+                    localStorage.setItem(
+                      'bucko.artistView',
+                      isList ? 'list' : 'grid',
+                    )
+                  }}
+                >
+                  <Symbol />
+                </button>
+              ))}
+            </div>
+          )}
+          <SearchBox
+            placeholder="Band, Genre oder Stadt"
+            value={q}
+            change={set}
+          />
+        </div>
       </div>
       {!(bookings ? rows : filtered).length && (
         <div className="empty">Keine Treffer</div>

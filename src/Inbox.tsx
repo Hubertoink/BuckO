@@ -80,6 +80,7 @@ import {
   loadLetters,
   type Thread,
   BandLinks,
+  BandPhotos,
   BandRuleTags,
   uniqueTags,
   CoverPicker,
@@ -222,6 +223,7 @@ export function Inspector({
             <BandName key={'name' + b.id} band={b} />
             <City key={b.id} band={b} />
             <CoverPicker b={b} />
+            {profile && <BandPhotos key={'photos' + b.id} b={b} />}
           </>
         )}
       </div>

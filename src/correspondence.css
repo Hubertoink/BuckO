@@ -89,6 +89,39 @@
 .coverPicker .icon:hover {
   background: #292632;
 }
+.bandPhotos {
+  position: absolute;
+  right: 20px;
+  bottom: 16px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 34px;
+  background: #151419dd;
+  color: white;
+  border: 1px solid #ffffff3a;
+  border-radius: 5px;
+}
+.bandPhotos:is(:hover, :focus-visible) {
+  background: #292632;
+  border-color: var(--accent);
+}
+.bandPhotos span {
+  position: absolute;
+  top: -8px;
+  right: -9px;
+  min-width: 19px;
+  padding: 0 5px;
+  border-radius: 12px;
+  color: #141218;
+  background: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 19px;
+}
+.coverWrap:has(.bandPhotos) .cityEdit {
+  max-width: calc(100% - var(--edge) - 70px);
+}
 .coverPicker span {
   background: #19191c;
   color: white;
@@ -1932,6 +1965,29 @@
   .tabs .options {
     width: 276px;
   }
+}
+.directoryTools {
+  display: contents;
+}
+@media (max-width: 760px) {
+  .directory:not(.bookingsView) .directoryTools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+  }
+  .directory:not(.bookingsView) .directoryTools .lookup {
+    flex: 1;
+    height: 39px;
+  }
+}
+.artistSort .menu > button {
+  height: 39px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+}
+.artistSort .menu > button svg:last-child {
+  width: 13px;
 }
 .artistView {
   border: 1px solid var(--line);
