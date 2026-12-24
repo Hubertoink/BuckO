@@ -76,7 +76,10 @@ const threads = [
     id: 12,
     messages: [
       mail(12, 1, { files: [], subject: 'Atlas' }),
-      mail(18, undefined, { sent: true }),
+      mail(18, undefined, {
+        sent: true,
+        files: Array.from({ length: 20 }, (_, part) => ({ ...photo, part })),
+      }),
     ],
   },
   { id: 13, messages: [mail(13, 3, { files: [], subject: 'Morgen' })] },
@@ -128,6 +131,24 @@ try {
     })
   })
   await p.goto('https://bucko.test/')
+  const viewer = p.locator('.mediaViewer')
+  const stage = viewer.locator('.viewerStage > img')
+  const strip = viewer.getByRole('group', { name: 'Bilder der Serie' })
+  const thumbs = strip.getByRole('button')
+  await p.locator('.conversation .imageStrip button').last().click()
+  await stage.waitFor()
+  assert.equal(await thumbs.count(), 20)
+  await stage.hover()
+  assert.ok(await strip.evaluate((el) => el.scrollLeft > 0))
+  await p.keyboard.press('ArrowRight')
+  assert.equal(await strip.evaluate((el) => el.scrollLeft), 0)
+  await thumbs.nth(2).click()
+  assert.equal(
+    await viewer.locator('a').getAttribute('href'),
+    '/api/files/18/2',
+  )
+  await click('Bild schließen')
+  await viewer.waitFor({ state: 'detached' })
   await click('Artists')
   await p.locator('.gallery .portrait').first().waitFor()
   assert.deepEqual(await gallery(), ['Zebra', 'Morgen', 'Atlas'])
@@ -151,10 +172,18 @@ try {
   assert.deepEqual(await fills(), [true, false, false, false, false])
   await card.locator('.portrait').click()
   await click('4 Fotos aus Mails')
-  const viewer = p.locator('.mediaViewer')
   const check = async (id) => {
+    const slide = [14, 11, 10, 9].indexOf(id) + 1
     assert.equal(
-      await viewer.locator('img').getAttribute('src'),
+      await viewer.locator('.viewerControls span').innerText(),
+      slide + ' / 4',
+    )
+    assert.equal(
+      await strip.locator('[aria-current] img').getAttribute('src'),
+      '/api/files/' + id + '/0/preview',
+    )
+    assert.equal(
+      await stage.getAttribute('src'),
       '/api/files/' + id + '/0/preview',
     )
     assert.equal(
@@ -163,6 +192,21 @@ try {
     )
   }
   await check(14)
+  assert.equal(await thumbs.count(), 4)
+  const stripOpacity = () =>
+    strip.evaluate((el) => getComputedStyle(el).opacity)
+  await viewer.locator('.viewerHeading').hover()
+  await p.waitForTimeout(220)
+  assert.equal(await stripOpacity(), '0')
+  await stage.hover()
+  await p.waitForTimeout(220)
+  assert.equal(await stripOpacity(), '1')
+  await thumbs.nth(2).click()
+  await check(10)
+  await p.keyboard.press('ArrowLeft')
+  await check(11)
+  assert.ok(await thumbs.nth(1).evaluate((el) => el === document.activeElement))
+  await thumbs.first().click()
   await p.keyboard.press('ArrowRight')
   await check(11)
   await click('Nächstes Bild')

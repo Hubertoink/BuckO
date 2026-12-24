@@ -157,12 +157,16 @@ try {
   await p.waitForTimeout(300)
   const metrics = () =>
     viewer.evaluate((el) =>
-      [...el.querySelectorAll('button,a')].map((button) => {
+      [
+        ...el.querySelectorAll(
+          '.viewerHeading button, .viewerControls :is(button,a)',
+        ),
+      ].map((button) => {
         const { x, y, width, height } = button.getBoundingClientRect()
         return [x, y, width, height]
       }),
     )
-  const picture = viewer.locator('img')
+  const picture = viewer.locator('.viewerStage > img')
   assert.equal(
     await viewer.evaluate((el) => getComputedStyle(el).backgroundColor),
     'rgba(0, 0, 0, 0)',

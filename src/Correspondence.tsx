@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -831,6 +832,12 @@ function ImageViewer({
   show: (index: number) => void
 }) {
   const file = images[index]
+  const activeThumb = useCallback((thumb: HTMLButtonElement | null) => {
+    if (!thumb) return
+    if (thumb.parentElement?.contains(document.activeElement))
+      thumb.focus({ preventScroll: true })
+    thumb.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [])
   const step = (by: number) =>
     show((index + by + images.length) % images.length)
   return (
@@ -874,6 +881,38 @@ function ImageViewer({
               src={fileURL(file.messageId, file.part, true)}
               alt={file.name}
             />
+            {images.length > 1 && (
+              <div
+                className="viewerStrip"
+                role="group"
+                aria-label="Bilder der Serie"
+                onWheel={(e) => {
+                  if (!e.deltaX && !e.shiftKey && !e.ctrlKey)
+                    e.currentTarget.scrollLeft += e.deltaY
+                }}
+              >
+                {images.map((image, i) => (
+                  <button
+                    key={fileURL(image.messageId, image.part)}
+                    ref={i === index ? activeThumb : undefined}
+                    type="button"
+                    title={image.name}
+                    aria-label={`Bild ${i + 1} von ${images.length} · ${image.name}`}
+                    aria-current={i === index ? 'true' : undefined}
+                    tabIndex={i === index ? 0 : -1}
+                    onClick={() => show(i)}
+                  >
+                    <img
+                      loading="lazy"
+                      decoding="async"
+                      fetchPriority="low"
+                      src={fileURL(image.messageId, image.part, true)}
+                      alt=""
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div
             className="viewerControls flex"
