@@ -50,8 +50,54 @@
 .inbox .reader {
   min-width: 0;
 }
-.sentReader {
+.sentReader,
+.inbox.inspectorClosed > .reader {
   grid-column: 2/-1;
+}
+.inbox.inspectorClosed > .inspector {
+  display: none;
+}
+.toolbar .inspectorToggle {
+  flex: none;
+}
+@media (width > 1050px) {
+  .inbox.inspectorClosed > .reader:not(.sentReader) .letter {
+    max-width: 1160px;
+  }
+  .reader:has(.inspectorToggle) {
+    container-type: inline-size;
+  }
+  .toolbar > small {
+    white-space: nowrap;
+  }
+  @container (max-width: 660px) {
+    .toolbar:has(.inspectorToggle) > small {
+      display: none;
+    }
+  }
+  @container (max-width: 540px) {
+    .toolbar:has(.inspectorToggle) {
+      padding-inline: 8px;
+      gap: 2px;
+    }
+    .toolbar:has(.inspectorToggle) .mailTags span,
+    .toolbar:has(.inspectorToggle) .mailTags svg:last-child {
+      display: none;
+    }
+    .toolbar:has(.inspectorToggle) .mailTags {
+      min-width: 24px;
+      width: 24px;
+    }
+    .toolbar:has(.inspectorToggle) :is(.icon, .mailTools .menu > button) {
+      min-width: 30px;
+      width: 30px;
+    }
+  }
+}
+@media (max-width: 1050px) {
+  .toolbar .inspectorToggle {
+    display: none;
+  }
 }
 .summary .threadBadge {
   font-size: 11px;
@@ -275,6 +321,58 @@
 .bandLinks .smartLink svg:last-child {
   color: #99949f;
   width: 12px;
+}
+.artistVideos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 0 0 100%;
+  min-width: 0;
+  margin-top: 8px;
+  gap: 7px;
+  font-size: 13px;
+}
+.videoRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.artistVideos .smartLink {
+  font-size: 12px;
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.artistVideos .smartLink:hover {
+  background: #ffffff16;
+}
+.artistVideos .smartLink svg {
+  transform: none;
+}
+.artistVideos summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 5px 0;
+  list-style: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+.artistVideos summary::-webkit-details-marker {
+  display: none;
+}
+.artistVideos summary svg {
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+}
+.artistVideos details[open] summary svg {
+  transform: none;
+}
+.artistVideos details .videoRow {
+  max-height: min(200px, 35vh);
+  overflow: auto;
+  padding: 4px;
 }
 .enclosures {
   margin-bottom: 20px;
@@ -1984,6 +2082,52 @@
 .webCover small {
   font-size: 12px;
 }
+.coverReview {
+  width: 100%;
+}
+.coverReview img {
+  display: block;
+  width: 100%;
+  max-height: 170px;
+  object-fit: contain;
+  margin: 10px 0;
+}
+.coverReview summary,
+.pressKit summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.pressKit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #ffffff17;
+  border-radius: 8px;
+  background: #ffffff04;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pressKit p {
+  white-space: pre-line;
+  margin: 8px 0;
+}
+.pressKit textarea {
+  width: 100%;
+  padding: 8px;
+  min-height: 150px;
+  resize: vertical;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.pressKit button:not(.btn) {
+  text-align: left;
+  color: var(--accent);
+}
+.pressKit .flex {
+  flex-wrap: wrap;
+}
 
 /* Menu totals share a right edge, even for nested and editable folders. */
 .options .mailCounter {
@@ -2283,6 +2427,28 @@
 .mailRow .summary > p {
   margin: 3px 0 0;
   line-height: 17px;
+}
+.mailCc {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: #b6b1c6;
+  font-size: 12px;
+  line-height: 16px;
+  margin-top: 1px;
+}
+.mailCc span {
+  font-size: 11px;
+  font-weight: 600;
+  color: #c4b1f5;
+}
+.mailCc bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.current .mailCc {
+  color: #e1dbea;
 }
 .mailRow .summary > .mailExcerpt {
   color: #a09eab;

@@ -1,0 +1,1075 @@
+.modal-artist.dialog .MuiDialog-paper:has(.artistProfile) {
+  width: min(950px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 40px);
+  margin: 0;
+}
+.artistProfile {
+  container-type: inline-size;
+  --inset: 32px;
+  font-size: 14px;
+}
+.artistProfile .coverWrap {
+  min-height: clamp(215px, 31vh, 304px);
+  display: flex;
+  align-items: end;
+  padding: 54px var(--inset) 19px;
+  isolation: isolate;
+}
+.artistProfile .portrait {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+  height: 100%;
+  z-index: -1;
+}
+.artistProfile .portrait .photo.bandPhoto {
+  object-position: center 36%;
+}
+.artistProfile .portrait .photo[data-shape='wide'] {
+  object-position: center 12%;
+}
+.artistProfile .portrait .photo[data-shape='tall'] {
+  object-position: center 45%;
+}
+@container (min-width:736px) {
+  .artistProfile .portrait:has([data-shape='tall']) {
+    background: linear-gradient(115deg, #161823, #2c2022);
+  }
+  .artistProfile .coverWrap .portrait .photo[data-shape='tall'] {
+    width: 61%;
+    left: auto;
+    mask-image: linear-gradient(90deg, transparent, #000 22%);
+  }
+  .artistProfile .portrait:has([data-shape='tall']):after {
+    background: linear-gradient(0deg, #0d0d12aa, transparent 35%);
+  }
+}
+.artistProfile .portrait:after {
+  background:
+    linear-gradient(0deg, #0d0d12ed, #0d0d124d 34%, transparent 65%),
+    linear-gradient(45deg, #06050985, transparent 58%);
+}
+.artistIdentity {
+  min-width: 0;
+  width: 100%;
+  text-shadow: 0 1px 5px #0006;
+}
+.artistProfile .bandNameEdit {
+  position: static;
+  margin-bottom: 4px;
+}
+.artistProfile .bandNameEdit :is(strong, input) {
+  font-size: clamp(32px, 5cqw, 48px);
+  font-weight: 770;
+  letter-spacing: -0.055em;
+}
+.artistMeta {
+  gap: 8px;
+  max-width: calc(100% - 118px);
+  flex-wrap: wrap;
+}
+.artistMeta .genres,
+.artistMeta .cityEdit {
+  position: static;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 580;
+  color: var(--ink);
+  gap: 7px;
+}
+.artistMeta .genres:before {
+  content: '·';
+  margin-right: 5px;
+}
+.artistMeta .genres svg,
+.artistMeta .cityEdit button svg {
+  display: none;
+}
+.artistMeta :is(.genres, button):is(:hover, :focus-visible) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.artistProfile .bandPhotos {
+  display: flex;
+  width: auto;
+  gap: 8px;
+  padding: 0 12px;
+  bottom: 22px;
+  right: var(--inset);
+}
+.artistProfile .bandPhotos span {
+  position: static;
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.profile .artistProfile .kit {
+  padding: 16px var(--inset);
+  background: #ffffff05;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.artistContacts {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.artistWebsite {
+  min-width: 0;
+  gap: 6px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 580;
+}
+.artistWebsite span { overflow-wrap: anywhere; }
+.artistWebsite svg { flex: none; width: 14px; height: 14px; color: var(--mute); }
+.artistWebsite:hover, .artistWebsite:hover svg { color: var(--accent); }
+.artistProfile .kit .pair {
+  margin: 0;
+  gap: 10px;
+}
+.artistProfile .bandContact {
+  display: flex;
+  align-items: center;
+  width: auto;
+  margin: 0;
+  gap: 9px;
+  min-width: 0;
+}
+.artistProfile .bandContact > button {
+  width: auto;
+  order: 2;
+  display: grid;
+  place-items: center;
+  padding: 5px;
+}
+.artistProfile .bandContact > svg,
+.copyContact svg {
+  opacity: 1;
+  color: var(--mute);
+}
+.artistProfile .bandContact a {
+  font-weight: 610;
+  text-decoration: none;
+  color: var(--ink);
+}
+.artistProfile .bandContact a:hover,
+.copyContact:hover svg {
+  color: var(--accent);
+}
+.copyContact {
+  display: inline-flex;
+  vertical-align: middle;
+  padding: 4px 6px;
+  margin-left: 6px;
+}
+.artistProfile .contactEdit {
+  flex: 1 1 360px;
+}
+.artistColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+}
+.artistContent,
+.artistBooking {
+  min-width: 0;
+  padding: 25px var(--inset) 28px;
+}
+.artistBooking {
+  border-left: 1px solid var(--line);
+  background: #0000000c;
+  padding-inline: 28px;
+}
+.artistProfile h3,
+.artistSources h3 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.035em;
+  font-weight: 690;
+}
+.artistProfile .icon {
+  width: 28px;
+  height: 28px;
+}
+.artistInfo .icon {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.artistInfo:is(:hover, :focus-within) .icon {
+  opacity: 1;
+}
+.artistInfo p,
+.addInfo {
+  margin: 9px 0 0;
+  line-height: 1.6;
+  color: #c9c6d2;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.artistInfo p button,
+.artistInfo .addInfo,
+.materialHead button,
+.emptyMaterial {
+  color: var(--accent);
+  font-size: 13px;
+}
+.artistInfo .bandLinks {
+  margin: 15px 0 0;
+  gap: 9px;
+}
+.artistInfo .smartLink {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 8px 11px;
+  background: #ffffff06;
+  border-color: var(--line);
+}
+.artistInfo .smartLink:after {
+  content: '↗';
+  margin-left: 7px;
+  color: var(--mute);
+}
+.addProfileLink {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+  gap: 4px;
+  padding: 7px 10px;
+  border: 1px dashed #cbbaff59;
+  border-radius: 4px;
+}
+.addProfileLink:is(:hover, :focus-visible, [aria-expanded='true']) {
+  border-color: var(--accent);
+  background: #ccbaff10;
+}
+.addProfileLink svg,
+.profileLinkEditor svg:not(.windowClose svg) {
+  width: 15px;
+  height: 15px;
+}
+.profileLinkEditor {
+  width: 390px;
+  padding: 0 20px 20px;
+}
+.profileLinkEditor .close {
+  margin: 0 -20px;
+}
+.profileLinkEditor h3 {
+  margin: 20px 26px 15px 0;
+}
+.profileLinkEditor input {
+  width: 100%;
+  height: 39px;
+  border: 1px solid #ffffff29;
+  background: #17171b;
+  border-radius: 4px;
+  color: var(--ink);
+  font: inherit;
+  padding: 0 10px;
+}
+.profileLinkEditor input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.profileLinkEditor form .between {
+  gap: 12px;
+  margin-top: 12px;
+}
+.profileLinkEditor .btn {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.linkPreview {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.linkPreview .flex {
+  color: var(--ink);
+  gap: 7px;
+  font-size: 13px;
+}
+.manualLinks {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+  font-size: 13px;
+}
+.manualLinks > .flex {
+  gap: 6px;
+  margin-top: 12px;
+}
+.manualLinks .grow {
+  min-width: 0;
+}
+.manualLinks small {
+  display: block;
+  color: var(--mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+}
+.manualLinks button {
+  display: flex;
+  padding: 5px;
+  color: var(--mute);
+  font-size: 12px;
+}
+.manualLinks button:hover {
+  color: var(--accent);
+}
+.manualLinks .confirmRemove {
+  color: #ffb6aa;
+}
+.artistProfile .materialHead {
+  padding-right: 0;
+}
+.artistProfile .materialHead span {
+  background: #ffffff0b;
+  padding: 3px 6px;
+  border-radius: 4px;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+.materialHead button {
+  gap: 5px;
+  padding: 4px 0;
+}
+.materialGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+  gap: 16px 13px;
+}
+.materialGrid:has(> :nth-child(3):last-child) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.materialTile {
+  position: relative;
+  min-width: 0;
+}
+.tileMain {
+  width: 100%;
+  text-align: left;
+  display: block;
+}
+.tileImage {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: #ffffff0b;
+  aspect-ratio: 1.78;
+  border-radius: 7px;
+  overflow: hidden;
+  color: var(--accent);
+}
+.tileImage img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.tileImage .mailPhoto[data-shape='wide'],
+.tileImage .tilePhoto {
+  object-fit: cover;
+  object-position: center 24%;
+}
+.tileImage .tilePhoto[data-shape='tall'] {
+  object-position: center 43%;
+}
+.tileImage .mailPhoto:not([data-shape='wide']) {
+  padding: 4px;
+}
+.materialPanel .tileImage svg {
+  width: 28px;
+  height: 28px;
+}
+.tileMain:hover .tileImage,
+.materialTile:has([aria-expanded='true']) .tileImage {
+  border-color: var(--accent);
+}
+.tileMain strong,
+.tileMain small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tileMain strong {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.tileMain small {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.materialTile .materialMore {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  background: #141218de;
+  opacity: 0;
+}
+.materialTile .tileTrash {
+  right: 37px;
+}
+.materialTile .tileTrash:hover,
+.removeFile .deleteFile {
+  color: #ff9aab;
+  border-color: #ff9aab75;
+}
+.materialSettings {
+  width: min(390px, calc(100vw - 36px));
+}
+.materialSettings .materialEdit {
+  padding: 18px 20px;
+  line-height: 1.5;
+  margin: 0;
+  background: none;
+  font-size: 13px;
+}
+.materialSettings .materialEdit > .flex {
+  padding-right: 36px;
+}
+.materialSettings .kitSummary p {
+  margin-top: 5px;
+  color: var(--mute);
+}
+.removeFile p,
+.chooseFiles p {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+  margin: 14px 0 18px;
+}
+.chooseFiles .selectFiles {
+  font-size: 13px;
+  color: var(--accent);
+}
+.kitBytes {
+  float: right;
+  font-size: 12px;
+  color: var(--mute);
+}
+.kitChoices {
+  clear: both;
+  max-height: min(50dvh, 480px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 10px 0 18px;
+  border-block: 1px solid var(--line);
+}
+.chooseFiles .kitChoices label {
+  display: grid;
+  grid-template-columns: 18px 68px minmax(0,1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 6px;
+  cursor: pointer;
+  color: inherit;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.kitChoices label:hover,
+.kitChoices label:has(:checked) {
+  background: #cbbaff0d;
+}
+.kitChoices img {
+  width: 68px;
+  height: 56px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #ffffff10;
+}
+.kitChoices svg { justify-self: center; color: var(--accent); }
+.kitChoices small { display: block; margin-top: 4px; color: var(--mute); }
+.kitChoices input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.materialTile:is(:hover, :focus-within) .materialMore,
+.materialTile .materialMore[aria-expanded='true'] {
+  opacity: 1;
+}
+.materialEdit {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.materialEdit .attachmentDownload {
+  display: flex;
+  white-space: nowrap;
+  width: max-content;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  align-items: center;
+  flex: none;
+}
+.materialEdit .flex {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.materialNote,
+.materialErrors {
+  padding: 0 0 12px;
+}
+.addMaterial .form h3 {
+  margin: 20px 0 12px;
+}
+.addMaterial .materialDrop {
+  margin-top: 18px;
+}
+.addMaterial .epkSource {
+  font-size: 13px;
+}
+.artistBooking .bookingRow {
+  margin-top: 13px;
+  gap: 5px;
+  font-size: 13px;
+  color: #c9c6d2;
+}
+.artistBooking .btn.full {
+  width: 100%;
+  margin-top: 17px;
+}
+.suggestionCount {
+  color: var(--mute);
+  font-size: 12px;
+  margin-top: 12px;
+}
+.suggestionCount button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  color: var(--accent);
+}
+.suggestionCount button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.suggestionCount button:enabled:hover {
+  background: #ffffff10;
+}
+.suggestionCount svg {
+  width: 16px;
+  height: 16px;
+}
+.profileSuggestions {
+  --row-size: 40px;
+  --row-gap: 8px;
+  margin-top: 17px;
+  display: grid;
+  grid-auto-rows: var(--row-size);
+  gap: var(--row-gap);
+}
+.profileSuggestions[data-scroll='true'] {
+  max-height: calc(2 * var(--row-size) + var(--row-gap));
+  margin-top: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y proximity;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #80798f #ffffff08;
+}
+.profileSuggestions .btn.full {
+  margin: 0;
+  height: 100%;
+  min-height: 0;
+  scroll-snap-align: start;
+  padding: 0 7px;
+  font-size: 13px;
+}
+.profileSuggestions .btn.full:focus-visible {
+  outline-offset: -3px;
+}
+.artistBooking .btn.extraDate {
+  margin-top: 6px;
+  min-height: 26px;
+  height: auto;
+  font-size: 12px;
+  border: 0;
+  color: var(--accent);
+}
+.artistBooking .profileDate {
+  padding: 11px 12px;
+  text-align: left;
+  gap: 10px;
+  justify-content: start;
+  height: auto;
+}
+.profileDate small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.profileDate svg,
+.artistBooking .btn svg {
+  color: var(--accent);
+}
+.artistBooking .note {
+  margin-top: 12px;
+  height: 66px;
+  min-height: 60px;
+  font-size: 13px;
+}
+.profileStatus {
+  background: #ffffff09;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 5px;
+}
+.profileStatus svg,
+.sourcesTrigger svg:last-child {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.profileStatus:hover,
+.profileStatus[aria-expanded='true'] {
+  background: #ffffff15;
+}
+.artistBooking .rating {
+  gap: 0;
+}
+.artistBooking .rating button {
+  padding: 3px;
+}
+.artistBooking .rating button:focus-visible svg,
+.artistBooking .rating button:has(~ button:focus-visible) svg {
+  fill: currentColor;
+  color: var(--accent);
+}
+.sourcesTrigger {
+  width: 100%;
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  gap: 9px;
+  text-align: left;
+  padding-top: 20px;
+  font-size: 13px;
+}
+.sourcesTrigger:hover,
+.sourcesTrigger svg {
+  color: var(--accent);
+}
+.sourcesTrigger[aria-expanded='false'] svg:last-child {
+  transform: rotate(180deg);
+}
+.MuiPaper-root.profilePop {
+  background: #202026;
+  color: var(--ink);
+  border: 1px solid #ffffff24;
+  border-radius: 7px;
+  font:
+    14px 'Inter Variable',
+    sans-serif;
+  scrollbar-width: thin;
+  box-shadow: 0 12px 40px #0008;
+}
+.artistSources {
+  width: 440px;
+  padding: 0 22px 22px;
+  overflow-wrap: anywhere;
+}
+.MuiPaper-root.artistSources {
+  max-height: min(65dvh, 600px);
+}
+.artistSources .close {
+  margin: 0 -22px;
+}
+.artistSources h3 {
+  padding: 21px 24px 16px 0;
+}
+.artistSources .research h3 {
+  padding: 0 0 12px;
+}
+.artistSources .pressKit {
+  margin-top: 14px;
+  line-height: 1.55;
+}
+.artistSources .pressKit p {
+  white-space: pre-line;
+}
+.artistSources small {
+  font-size: 12px;
+}
+.coverResearch {
+  position: absolute;
+  top: 12px;
+  right: 60px;
+  height: 34px;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid #ffffff3a;
+  border-radius: 5px;
+  background: #151419dd;
+  color: white;
+  font-size: 13px;
+  font-weight: 580;
+  opacity: 0;
+  transition:
+    opacity 0.16s,
+    background 0.16s;
+}
+.coverResearch svg {
+  color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.coverResearch:is(:hover, :focus-visible, [aria-expanded='true']) {
+  border-color: var(--accent);
+  background: #292632;
+}
+.coverWrap:is(:hover, :focus-within) .coverResearch,
+.coverResearch:is([aria-busy='true'], [aria-expanded='true']) {
+  opacity: 1;
+}
+.coverResearch[data-result] {
+  opacity: 1;
+}
+.artistActivity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  font:
+    550 12px 'Inter Variable',
+    sans-serif;
+  color: #d5c7ff;
+}
+.artistActivity[data-state='running']::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: searching 1s linear infinite;
+}
+.gallery .artistActivity {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  margin: 0;
+  border-radius: 4px;
+  background: #16151ce8;
+  padding: 6px 9px;
+}
+.artistActivity[data-state='done'] {
+  color: #81dfb7;
+}
+.artistActivity[data-state='failed'] {
+  color: #ffb6bd;
+}
+.coverResearch[aria-busy='true'] svg {
+  animation: searching 1s linear infinite;
+}
+.webResults .research {
+  margin: 0;
+  padding: 20px 0 0;
+  border: none;
+}
+.webResults .research h3 {
+  padding-right: 26px;
+}
+
+.artistCheckMenu button {
+  width: 100%;
+  gap: 14px;
+  padding: 14px 6px;
+  border-top: 1px solid #ffffff18;
+  font-weight: 600;
+  text-align: left;
+}
+.kitPrompt {
+  position: absolute;
+  top: 55px;
+  right: 60px;
+}
+.kitPrompt button {
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 580;
+  padding: 0 11px;
+  height: 34px;
+  background: #19161fec;
+  color: #e4d7ff;
+  border: 1px solid #c7b6fc75;
+  border-radius: 5px;
+}
+.kitPrompt button:hover {
+  background: #302b3e;
+}
+.kitPrompt svg {
+  width: 16px;
+  height: 16px;
+}
+.kitConsent p,
+.kitConsent small {
+  display: block;
+  line-height: 1.55;
+  margin-bottom: 16px;
+}
+.kitConsent small {
+  color: var(--mute);
+}
+.kitConsent a {
+  color: var(--accent);
+}
+.kitConsent .flex {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+@container (max-width:640px) {
+  .kitPrompt {
+    right: 14px;
+    top: 51px;
+  }
+  .artistProfile .coverWrap:has(.kitPrompt button) {
+    padding-top: 96px;
+  }
+}
+.artistCheckMenu button:last-of-type {
+  color: var(--accent);
+}
+.artistCheckMenu button:enabled:hover {
+  background: #ffffff08;
+}
+.artistCheckMenu button svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+.artistCheckMenu small {
+  display: block;
+  margin-top: 5px;
+  font-weight: 450;
+  color: var(--mute);
+}
+.artistCheckNotice {
+  line-height: 1.55;
+}
+.checkBack {
+  color: var(--accent);
+  margin-top: 16px;
+}
+.artistInfo .artistVideos {
+  margin-top: 18px;
+}
+@media (max-width: 640px) {
+  .coverResearch .researchArrow {
+    display: none;
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .coverResearch {
+    opacity: 1;
+  }
+}
+.statusOptions {
+  width: 256px;
+  padding: 5px;
+}
+.statusOptions > button {
+  padding: 9px 10px;
+  width: 100%;
+  border-radius: 4px;
+}
+.statusOptions > button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: #ffffff0b;
+}
+.statusOptions .tag {
+  font-size: 13px;
+}
+.confirmStatus {
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.confirmStatus .btn {
+  font-size: 12px;
+  padding: 0 10px;
+}
+.bookingHistory .hit.mailSearchHit {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 16px;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 0;
+  white-space: normal;
+}
+.bookingHistory .hit svg {
+  color: var(--accent);
+}
+.bookingHistory .hit > span > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bookingHistory .hit > span span,
+.bookingHistory .hit small {
+  font-size: 13px;
+  color: var(--mute);
+  margin-top: 5px;
+}
+.bookingHistory .hit.mailSearchHit small {
+  font-family: inherit;
+  line-height: 1.55;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.bookingHistory .hit.mailSearchHit:is(:hover, :focus-visible) {
+  background: #ffffff06;
+}
+.bookingHistory .hit.mailSearchHit:is(:hover, :focus-visible) strong {
+  color: var(--accent);
+}
+.bookingHistory details {
+  margin-top: 18px;
+  font-size: 13px;
+}
+.bookingHistory summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.dialog .form.pressKit {
+  border: none;
+  margin: 0;
+  background: var(--panel);
+}
+.dialog .pressEditor textarea {
+  min-height: 160px;
+  width: 100%;
+}
+@media (hover: none) {
+  .artistInfo .icon,
+  .materialTile .materialMore {
+    opacity: 1;
+  }
+}
+@media (max-height: 820px) and (min-width: 810px) {
+  .artistProfile .coverWrap .portrait .photo[data-shape='tall'] {
+    width: 52%;
+  }
+  .artistProfile .coverWrap {
+    min-height: clamp(180px, 26vh, 216px);
+  }
+  .artistProfile .kit {
+    padding-block: 10px;
+  }
+  .artistContent,
+  .artistBooking {
+    padding-block: 17px;
+  }
+  .artistProfile section {
+    margin-top: 16px;
+    padding-top: 15px;
+  }
+}
+@container (max-width:735px) {
+  .artistProfile .coverWrap,
+  .artistProfile .kit,
+  .artistContent,
+  .artistBooking {
+    --inset: 20px;
+  }
+  .artistProfile .coverWrap {
+    min-height: 220px;
+  }
+  .artistMeta {
+    max-width: 100%;
+    gap: 3px 8px;
+  }
+  .artistMeta .genres,
+  .artistMeta .cityEdit {
+    font-size: 12px;
+  }
+  .artistProfile .bandPhotos {
+    bottom: auto;
+    top: 8px;
+    right: 98px;
+    height: 28px;
+    padding: 0 8px;
+  }
+  .artistProfile .bandPhotos span {
+    font-size: 11px;
+  }
+  .coverResearch {
+    top: 8px;
+    right: 54px;
+    width: 36px;
+    height: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+  .coverResearch span {
+    display: none;
+  }
+  .artistProfile .coverPicker {
+    top: 8px;
+    left: 8px;
+  }
+  .artistProfile .coverPicker span {
+    position: absolute;
+    top: 38px;
+    left: 0;
+    width: 165px;
+  }
+  .artistProfile .kit .pair {
+    width: 100%;
+  }
+  .artistProfile .kit .pair .btn {
+    flex: 1 0 auto;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .artistColumns {
+    display: block;
+  }
+  .artistBooking {
+    padding: 20px;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .artistContent {
+    padding-block: 18px;
+  }
+  .materialGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .artistProfile .bandContact {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .artistProfile .artistInfo p {
+    font-size: 13px;
+  }
+}
+@media (max-width: 620px) {
+  .modal-artist.dialog .MuiDialog-paper:has(.artistProfile) {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+}

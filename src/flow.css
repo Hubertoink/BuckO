@@ -210,7 +210,7 @@ nav button:after,
     background 0.2s;
 }
 @media (hover: hover) and (pointer: fine) {
-  .toolbar:not(:hover, :focus-within, :has([aria-expanded='true'])) .mailTools,
+  .toolbar:not(:hover, :focus-within, :has([aria-expanded='true']:not(.inspectorToggle))) .mailTools,
   .letter:not(:hover, :focus-within) .actions > .icon {
     opacity: 0;
   }

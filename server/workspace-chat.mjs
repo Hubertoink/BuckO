@@ -4,6 +4,7 @@ import { splitHistory } from './media.mjs'
 import { activePrompts } from './organize.mjs'
 import { artistFor, conversationInput } from './conversations.mjs'
 
+import {serialize} from './booking-ai.mjs'
 const str = { type: 'string' }
 const list = (items) => ({ type: 'array', items })
 const shape = (properties) => ({
@@ -71,7 +72,7 @@ async function structured(c, name, schema, instructions, input, request) {
       ...(c.model.startsWith('gpt-6') ? { reasoning: { effort: 'low' } } : {}),
       max_output_tokens: name === 'workspace_search' ? 1100 : 4800,
       instructions,
-      input: JSON.stringify(input),
+      input: serialize(input),
       text: { format: { type: 'json_schema', name, strict: true, schema } },
     }),
   })
@@ -242,7 +243,8 @@ function candidates({ threads, state, plan, scope, terms, folders }) {
           ...b.bandTags,
           states[b.status],
           b.rating ? b.rating + ' Sterne' : '',
-          clean(b.note, 500),
+          b.bandInfo ? 'Bandinfo · ' + clean(b.bandInfo, 600) : '',
+
         ]
           .filter(Boolean)
           .join(' · ')
@@ -839,7 +841,7 @@ export async function workspaceChat({
     sources.push(...proof)
     if (!interest)
       answer =
-        a.findings.length !== proof.length
+        !proof.length || a.findings.length !== proof.length
           ? proof.length
             ? 'Diese Textstellen konnte ich überprüfen.'
             : 'Ich konnte die Antwort nicht durch eine passende Quelle belegen.'

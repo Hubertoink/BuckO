@@ -40,6 +40,7 @@ import {
   FaFacebook,
   FaGoogleDrive,
   FaInstagram,
+  FaLink,
   FaSoundcloud,
   FaSpotify,
   FaTiktok,
@@ -60,6 +61,7 @@ import './correspondence.css'
 
 type Attachment = {
   name: string
+  hash?: string
   part: number
   size: number
   image?: string
@@ -81,6 +83,7 @@ type Letter = {
   recipientName: string
   toList?: string[]
   ccList?: string[]
+  ccNames?: Record<string, string>
   otherRecipients?: string[]
   subject: string
   files: Attachment[]
@@ -112,7 +115,31 @@ export type Thread = {
 }
 export type CustomFolder = { id: number; name: string; parent: number }
 type IndexedLetter = { message: Letter; thread: Thread }
+export type ArtistCheck = {
+  pages?:string[]
+  proof?:string[]
+  checkedAt?:string
+  warnings?:string[]
+  failed?:boolean
+  question?:string
+  excluded?: string[]
+  scope: 'mail' | 'material'
+  city: string
+  genres: string[]
+  lineup: string
+  summary?: string
+  links: {
+    url: string
+    source: number | string
+    page?:string
+    kit?:boolean
+    video: boolean
+    title: string
+    confirmed: boolean
+  }[]
+}
 type Catalogue = {
+  artistChecks?: Record<number, ArtistCheck[]>
   loaded?: boolean
   folders: CustomFolder[]
   rules: Record<string, number>
@@ -125,7 +152,7 @@ type Catalogue = {
     {
       name: string
       status: 'queued' | 'running' | 'ready' | 'hidden' | 'empty' | 'failed'
-      kind?: 'artist' | 'album' | 'website'
+      kind?: 'artist' | 'album' | 'website' | 'press'
       source?: string
       updated: number
     }
@@ -253,6 +280,7 @@ const services: [string[], string, typeof FaSpotify, string][] = [
     '#1ed760',
   ],
   [['instagram.com', 'instagr.am'], 'Instagram', FaInstagram, '#ff679f'],
+  [['linktr.ee'], 'Linktree', FaLink, '#9bdc91'],
   [
     ['youtu.be', 'youtube.com', 'youtube-nocookie.com'],
     'YouTube',
@@ -289,6 +317,39 @@ export function site(url?: string) {
     return
   }
 }
+// Compare targets across mail, uploaded PDFs and manually added links.
+// Retain paths, media IDs and fragments (including private EPK keys).
+export function artistLinkKey(url: string) {
+  const dest = new URL(url)
+  for (const key of [...dest.searchParams.keys()])
+    if (/^utm_|^si$|^fbclid$|^igsh/i.test(key)) dest.searchParams.delete(key)
+  const host = dest.host.replace(/^www\./, '')
+  if (host === 'instagram.com') dest.searchParams.delete('hl')
+  if (host === 'open.spotify.com') {
+    const target = dest.pathname.match(
+      /^\/(?:intl-[\w-]+\/)?(artist|album|track|playlist|show|episode)\/([a-zA-Z0-9]+)\/?$/,
+    )
+    if (target) return host + '/' + target[1] + '/' + target[2]
+  }
+  if (
+    host === 'youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'youtu.be'
+  ) {
+    const id =
+      host === 'youtu.be'
+        ? dest.pathname.split('/')[1]
+        : dest.pathname === '/watch'
+          ? dest.searchParams.get('v')
+          : undefined
+    if (id) return 'youtube.com/watch?v=' + id
+  }
+  let path = dest.pathname.replace(/\/$/, '')
+  if (host === 'instagram.com' && /^\/[\w.]+$/.test(path))
+    path = path.toLowerCase()
+  return host + path + dest.search + dest.hash
+}
+
 export function SmartLink({
   item,
   compact = false,
@@ -417,13 +478,26 @@ export function useCover(id: number) {
     return (
       '/api/covers/' + b.group + '?v=' + encodeURIComponent(cat.covers[b.group])
     )
+  const found = cat.webCovers?.[b.group]
+  if (found?.kind === 'press' && found.status === 'ready' && found.name === b.name && found.source &&
+      !b.researchDecisions?.some(d=>!d.accepted && d.source==='web:'+found.source))
+    return '/api/covers/' + b.group + '/web?v=' + found.updated
   const ms = bandLetters(b, artists, cat)
   const m =
     ms.find((x) => x.inbound === b.receivedId && x.photo != null) ||
     ms.find((x) => x.photo != null)
   if (m && m.photo != null) return fileURL(m.id, m.photo, true)
-  const found = cat.webCovers?.[b.group]
-  if (found?.status === 'ready' && found.name === b.name)
+  if (
+    found?.status === 'ready' &&
+    found.name === b.name &&
+    found.source &&
+    (b.approvedCover === found.source ||
+      (found.kind === 'website' &&
+        (b.website === found.source ||
+          b.researchDecisions?.some(
+            (d) => d.accepted && d.links.includes(found.source!),
+          ))))
+  )
     return '/api/covers/' + b.group + '/web?v=' + found.updated
 }
 export function uniqueTags(messages: Letter[]) {
@@ -493,8 +567,144 @@ function CheckRules({ mail }: { mail: Letter }) {
     </div>
   )
 }
+function videoKind(url: string) {
+  const service = site(url)
+  if (!service?.brand) return
+  const path = new URL(url).pathname
+  switch (service.brand[1]) {
+    case 'YouTube':
+      if (/^\/(shorts|clip)\//.test(path)) return 'clip'
+      if (
+        service.host === 'youtu.be'
+          ? /^\/[\w-]+/.test(path)
+          : /^\/(watch|live|embed)(\/|$)/.test(path)
+      )
+        return 'youtube'
+      break
+    case 'Instagram':
+      if (/^\/(?:[\w.]+\/)?reels?\/[\w-]+/.test(path)) return 'reel'
+      if (/^\/tv\//.test(path)) return 'video'
+      break
+    case 'TikTok':
+      if (/\/video\/|^\/t\//.test(path) || /^(vm|vt)\./.test(service.host))
+        return 'clip'
+      break
+    case 'Vimeo':
+      if (/\/\d+(?:\/|$)/.test(path)) return 'video'
+  }
+}
+export function videoLink(url: string) {
+  return !!videoKind(url)
+}
+
+// Keep every link available. Use the source caption and URL format as hints,
+// never infer a verified runtime from a YouTube watch URL.
+export function BandVideos({
+  urls,
+  findings,
+}: {
+  urls: string[]
+  findings: ArtistCheck['links']
+}) {
+  if (!urls.length) return null
+  const titles = new Map(
+    findings
+      .filter((l) => l.confirmed && l.title)
+      .map((l) => [artistLinkKey(l.url), l.title]),
+  )
+  const videos = urls.map((url) => {
+    const kind = videoKind(url)
+    const title = titles.get(artistLinkKey(url))?.trim() || ''
+    const short =
+      kind === 'clip' ||
+      kind === 'reel' ||
+      /\b(teaser|trailer|snippet|ausschnitt|shorts?|reel)\b/i.test(title)
+    const featured =
+      /\b(live|single|musikvideo|music video|official video|full song|ganzer song|kompletter song)\b/i.test(
+        title,
+      )
+    const rank = (featured ? 2 : 0) + (kind === 'youtube' ? 1 : 0)
+    return { url, title, kind, short, rank }
+  })
+  const primary = videos.filter((v) => !v.short).sort((a, b) => b.rank - a.rank)
+  const clips = videos.filter((v) => v.short)
+  const extra = primary.slice(2)
+  const reelsOnly = clips.every((v) => v.kind === 'reel')
+  const render = ({ url, title, kind }: (typeof videos)[number], i: number) => {
+    const platform = kind === 'reel' ? 'Reel' : site(url)?.brand?.[1] || 'Video'
+    return (
+      <SmartLink
+        key={url}
+        item={{ url, text: title || platform + ' · ' + (i + 1) }}
+      />
+    )
+  }
+  function group(items: typeof videos, label: string, offset = 0) {
+    if (!items.length) return null
+    return (
+      <details>
+        <summary>
+          <ChevronDown aria-hidden />
+          {items.length} {label}
+        </summary>
+        <div className="videoRow">
+          {items.map((v, i) => render(v, i + offset))}
+        </div>
+      </details>
+    )
+  }
+  return (
+    <div className="artistVideos">
+      <strong>Videos</strong>
+      {!!primary.length && (
+        <div className="videoRow">{primary.slice(0, 2).map(render)}</div>
+      )}
+      {group(
+        extra,
+        extra.length === 1 ? 'weiteres Video' : 'weitere Videos',
+        2,
+      )}
+      {group(
+        clips,
+        reelsOnly
+          ? clips.length === 1
+            ? 'Instagram-Reel'
+            : 'Instagram-Reels'
+          : clips.length === 1
+            ? 'Kurzvideo'
+            : 'Kurzvideos',
+      )}
+    </div>
+  )
+}
+export function excludedLinks(checks: ArtistCheck[] = []) {
+  const blocked = new Set(
+    checks.flatMap((c) => c.excluded || []).map(artistLinkKey),
+  )
+  const candidates = checks.flatMap((c) => c.links)
+  const confirmed = new Set(
+    candidates.filter((l) => l.confirmed).map((l) => artistLinkKey(l.url)),
+  )
+  for (const item of candidates) {
+    const key = artistLinkKey(item.url)
+    if (!confirmed.has(key)) blocked.add(key)
+  }
+  return blocked
+}
+// Preserve the original destinations in mail and research. A Bandcamp
+// artist's catalogue is represented by one link per subdomain in profiles.
+export function profileTarget(raw: string) {
+  const u = new URL(raw)
+  if (/^(?!www\.|daily\.|discover\.|blog\.|support\.)[\w-]+\.bandcamp\.com$/i.test(u.hostname)
+    && /^\/(?:album|track|music|releases|merch|community|video)(?:\/|$)/i.test(u.pathname))
+    return 'https://' + u.hostname + '/'
+  return raw
+}
 export function bandLinks(b: Band, artists: Band[], cat: Catalogue) {
   const links = new Map<string, Run>()
+  for (const url of b.profileLinks ?? []) {
+    if (site(url)) links.set(url, { url, text: url })
+  }
   const blocked = new Set<string>()
   for (const decision of b.researchDecisions || []) {
     if (!decision.accepted) {
@@ -506,6 +716,20 @@ export function bandLinks(b: Band, artists: Band[], cat: Catalogue) {
       if (site(url)) links.set(url, { text: url, url })
   }
   const researched = links.size > 0
+  const reviewed = new Set(b.researchDecisions?.map((d) => d.source))
+  const excluded = excludedLinks(cat.artistChecks?.[b.group])
+  for (const url of blocked) if (site(url)) excluded.add(artistLinkKey(url))
+  for (const candidate of (cat.artistChecks?.[b.group] || []).flatMap(
+    (f) => f.links,
+  )) {
+    const key = artistLinkKey(candidate.url)
+    if (reviewed.has('web:' + candidate.url)) continue
+    if (candidate.confirmed && !excluded.has(key))
+      links.set(candidate.url, {
+        url: candidate.url,
+        text: candidate.title || candidate.url,
+      })
+  }
   const correspondents = new Set(
     artists
       .filter((x) => x.group === b.group)
@@ -552,11 +776,23 @@ export function bandLinks(b: Band, artists: Band[], cat: Catalogue) {
         continue
       for (const k of [...dest.searchParams.keys()])
         if (/^utm_|^si$|^fbclid$|^igsh/i.test(k)) dest.searchParams.delete(k)
-      if (!blocked.has(dest.href) && !links.has(dest.href))
+      if (!excluded.has(artistLinkKey(dest.href)) && !links.has(dest.href))
         links.set(dest.href, item)
     }
   }
-  return { links, researched }
+  const seen = new Set<string>()
+  for (const url of links.keys()) {
+    const key = artistLinkKey(url)
+    if (seen.has(key)) links.delete(url)
+    else seen.add(key)
+  }
+  const profiles = new Map<string, Run>()
+  for (const [raw,item] of links) {
+    const url = profileTarget(raw)
+    if (url !== raw && excluded.has(artistLinkKey(url))) continue
+    if (!profiles.has(url)) profiles.set(url, { ...item, url })
+  }
+  return { links: profiles, researched }
 }
 export function BandLinks({ b }: { b: Band }) {
   const artists = useDB((s) => s.artists)
@@ -566,13 +802,21 @@ export function BandLinks({ b }: { b: Band }) {
   return (
     <section className="bandLinks">
       <h3>{researched ? 'Bandlinks' : 'Links aus Mails'}</h3>
-      {[...links.values()].map((item) => (
-        <SmartLink key={item.url} item={item} compact />
-      ))}
+      {[...links.values()]
+        .filter((item) => !videoLink(item.url!))
+        .map((item) => (
+          <SmartLink key={item.url} item={item} compact />
+        ))}
+      <BandVideos
+        key={b.group}
+        urls={[...links.keys()].filter(videoLink)}
+        findings={(cat.artistChecks?.[b.group] || []).flatMap((f) => f.links)}
+      />
     </section>
   )
 }
 export function WebCover({ b }: { b: Band }) {
+  const patch = useDB((s) => s.patch)
   const found = useLetters((s) => s.webCovers?.[b.group])
   const cover = useCover(b.id)
   const [busy, wait] = useState(false),
@@ -601,6 +845,22 @@ export function WebCover({ b }: { b: Band }) {
         <span>Suche nach einem Cover …</span>
       ) : active && p.source ? (
         <>
+          {!cover && (
+            <details className="coverReview">
+              <summary>Zuordnung unsicher · Bild prüfen</summary>
+              <img
+                src={'/api/covers/' + b.group + '/web?v=' + p.updated}
+                alt="Unbestätigter Bildvorschlag"
+              />
+              <button
+                onClick={() =>
+                  patch(b.id, { approvedCover: p.source }, 'Webbild zugeordnet')
+                }
+              >
+                Als Bandbild verwenden
+              </button>
+            </details>
+          )}
           <a
             href={p.source}
             rel="noreferrer noopener"
@@ -645,6 +905,18 @@ export function WebCover({ b }: { b: Band }) {
     </div>
   )
 }
+export async function saveCover(group: number, file: Blob) {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+  await api('covers/' + group, {
+    source: canvas.toDataURL('image/webp', 0.9).split(',')[1],
+  })
+}
 export function CoverPicker({ b }: { b: Band }) {
   const ref = useRef<HTMLInputElement>(null)
   const custom = useLetters((s) => s.covers[b.group])
@@ -662,18 +934,7 @@ export function CoverPicker({ b }: { b: Band }) {
           file.size > 25 * 1024 * 1024
         )
           throw Error()
-        const bitmap = await createImageBitmap(file)
-        const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height))
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-        canvas
-          .getContext('2d')!
-          .drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-        bitmap.close()
-        await api('covers/' + b.group, {
-          source: canvas.toDataURL('image/webp', 0.9).split(',')[1],
-        })
+        await saveCover(b.group, file)
       }
       await loadLetters()
     } catch {
@@ -720,31 +981,55 @@ export function CoverPicker({ b }: { b: Band }) {
   )
 }
 
+export type GalleryImage = {
+  name: string
+  size: number
+  href: string
+  src: string
+}
 function messageImages(m: Letter) {
-  return m.files.filter((f) => f.image).map((f) => ({ ...f, messageId: m.id }))
+  return m.files
+    .filter((f) => f.image)
+    .map((f) => ({
+      ...f,
+      href: fileURL(m.id, f.part),
+      src: fileURL(m.id, f.part, true),
+    }))
 }
 
-export function BandPhotos({ b }: { b: Band }) {
-  const artists = useDB((s) => s.artists)
-  const catalogue = useLetters()
-  const [index, show] = useState(-1)
-  const images = useMemo(
-    () =>
-      bandLetters(b, artists, catalogue)
-        .flatMap(messageImages)
-        .filter(
-          (f) =>
-            (f.width == null || f.width >= 150) &&
-            (f.height == null || f.height >= 120) &&
-            !/(?:^|[\W_])(logo|icon|signature|signatur)(?:[\W_]|$)/i.test(
-              f.name,
-            ),
-        ),
-    [b, artists, catalogue],
-  )
+export function bandImages(letters: Letter[], uploaded: { hash?: string }[]) {
+  // The editable archive wins, then the newest eligible mail copy.
+  // Missing hashes must never collapse unrelated attachments.
+  const seen = new Set(uploaded.map((f) => f.hash))
+  return letters
+    .flatMap(messageImages)
+    .filter(
+      (f) =>
+        (f.width == null || f.width >= 150) &&
+        (f.height == null || f.height >= 120) &&
+        !/(?:^|[\W_])(logo|icon|signature|signatur)(?:[\W_]|$)/i.test(f.name),
+    )
+    .filter(({ hash }) => {
+      if (!hash) return true
+      if (seen.has(hash)) return false
+      seen.add(hash)
+      return true
+    })
+}
+export function BandPhotos({
+  images,
+  uploaded,
+  show,
+}: {
+  images: GalleryImage[]
+  uploaded: GalleryImage[]
+  show: (i: number) => void
+}) {
   if (!images.length) return null
-  const label =
-    images.length + (images.length === 1 ? ' Foto' : ' Fotos') + ' aus Mails'
+  const label = uploaded.length
+    ? images.length +
+      (images.length === 1 ? ' Bild im Bandprofil' : ' Bilder im Bandprofil')
+    : images.length + (images.length === 1 ? ' Foto' : ' Fotos') + ' aus Mails'
   return (
     <>
       <button
@@ -756,9 +1041,10 @@ export function BandPhotos({ b }: { b: Band }) {
         onClick={() => show(0)}
       >
         <Images />
-        <span>{images.length}</span>
+        <span>
+          {images.length} {images.length === 1 ? 'Bild' : 'Bilder'}
+        </span>
       </button>
-      <ImageViewer images={images} index={index} show={show} />
     </>
   )
 }
@@ -822,12 +1108,12 @@ function Files({ message: m }: { message: Letter }) {
   )
 }
 
-function ImageViewer({
+export function ImageViewer({
   images,
   index,
   show,
 }: {
-  images: ReturnType<typeof messageImages>
+  images: GalleryImage[]
   index: number
   show: (index: number) => void
 }) {
@@ -876,11 +1162,7 @@ function ImageViewer({
               if (event.target === event.currentTarget) show(-1)
             }}
           >
-            <img
-              key={fileURL(file.messageId, file.part)}
-              src={fileURL(file.messageId, file.part, true)}
-              alt={file.name}
-            />
+            <img key={file.href} src={file.src} alt={file.name} />
             {images.length > 1 && (
               <div
                 className="viewerStrip"
@@ -893,7 +1175,7 @@ function ImageViewer({
               >
                 {images.map((image, i) => (
                   <button
-                    key={fileURL(image.messageId, image.part)}
+                    key={image.href}
                     ref={i === index ? activeThumb : undefined}
                     type="button"
                     title={image.name}
@@ -906,7 +1188,7 @@ function ImageViewer({
                       loading="lazy"
                       decoding="async"
                       fetchPriority="low"
-                      src={fileURL(image.messageId, image.part, true)}
+                      src={image.src}
                       alt=""
                     />
                   </button>
@@ -944,10 +1226,7 @@ function ImageViewer({
                 </button>
               </>
             )}
-            <AttachmentDownload
-              href={fileURL(file.messageId, file.part)}
-              file={file}
-            />
+            <AttachmentDownload href={file.href} file={file} />
           </div>
         </>
       )}

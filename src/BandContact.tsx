@@ -1,6 +1,6 @@
 import { BandContactFields } from './BandContactFields'
-import { useState } from 'react'
-import { Pencil, Check, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Pencil, Check, X, Mail, Copy } from 'lucide-react'
 import { useDB, type Band } from './data'
 export function BandName({ band: b }: { band: Band }) {
   const { artists, patch } = useDB()
@@ -71,16 +71,23 @@ export function BandName({ band: b }: { band: Band }) {
 export function BandContact({
   band: b,
   compose,
+  toast,
 }: {
   band: Band
   compose: () => void
+  toast: (message: string) => void
 }) {
   const { artists, patch } = useDB()
   const [editing, edit] = useState(false)
-  const [copyStatus, feedback] = useState('')
+  const emailLink = useRef<HTMLAnchorElement>(null)
   const [name, set] = useState('')
   const [email, address] = useState('')
-  const contact = b.contactName ?? (b.sender === b.name ? '' : b.sender)
+  const raw = (b.contactName ?? b.sender).trim()
+  const contact = [b.email, b.name].some(
+    (v) => v.trim().toLowerCase() === raw.toLowerCase(),
+  )
+    ? ''
+    : raw
   const duplicate = artists.some(
     (x) =>
       x.group !== b.group &&
@@ -89,10 +96,23 @@ export function BandContact({
       x.email.toLowerCase() === email.trim().toLowerCase(),
   )
   if (!editing) {
+    async function copy() {
+      const link = emailLink.current
+      if (!link) return
+      try {
+        await navigator.clipboard.writeText(b.email)
+        toast('Adresse kopiert')
+      } catch {
+        const range = document.createRange()
+        range.selectNodeContents(link)
+        window.getSelection()?.removeAllRanges()
+        window.getSelection()?.addRange(range)
+        toast('Adresse markiert · Mit Strg+C kopieren')
+      }
+    }
     function begin() {
       set(contact)
       address(b.email)
-      feedback('')
       edit(true)
     }
     return (
@@ -103,15 +123,9 @@ export function BandContact({
           title="Kontakt bearbeiten"
           onClick={begin}
         >
-          <span className="flex between">
-            Kontakt
-            <Pencil />
-          </span>
-          <span>
-            {b.name}
-            {b.city ? ' aus ' + b.city : ''}
-          </span>
+          <Pencil />
         </button>
+        <Mail />
         <div>
           {contact && (
             <>
@@ -127,27 +141,16 @@ export function BandContact({
           )}
           {b.email ? (
             <a
+              ref={emailLink}
               href={'mailto:' + b.email}
               title="Nachricht schreiben · Rechtsklick zum Kopieren"
               onClick={(e) => {
                 e.preventDefault()
                 compose()
               }}
-              onContextMenu={async (e) => {
-                if (!navigator.clipboard?.writeText) return
+              onContextMenu={(e) => {
                 e.preventDefault()
-                const link = e.currentTarget
-                try {
-                  await navigator.clipboard.writeText(b.email)
-                  feedback('Adresse kopiert')
-                } catch {
-                  const range = document.createRange()
-                  range.selectNodeContents(link)
-                  window.getSelection()?.removeAllRanges()
-                  window.getSelection()?.addRange(range)
-                  feedback('Adresse markiert · Mit Strg+C kopieren')
-                }
-                window.setTimeout(() => feedback(''), 2400)
+                void copy()
               }}
             >
               {b.email}
@@ -157,7 +160,16 @@ export function BandContact({
               E-Mail ergänzen
             </button>
           )}
-          {copyStatus && <small role="status">{copyStatus}</small>}
+          {b.email && (
+            <button
+              className="copyContact"
+              aria-label="Adresse kopieren"
+              title="Adresse kopieren"
+              onClick={copy}
+            >
+              <Copy />
+            </button>
+          )}
         </div>
       </div>
     )

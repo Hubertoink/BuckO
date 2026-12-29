@@ -19,13 +19,21 @@ import {
 } from 'lucide-react'
 import './workspace.css'
 
+export type ArtistOperation = {
+  scope: 'mail' | 'material' | 'web' | 'all'
+  state: 'running' | 'failed' | 'done'
+}
 export type Activity = {
+  artists?: Record<number, ArtistOperation>
   current: number
   working: boolean
   interactive: number
   busy: boolean
 }
+const defaultAssistance={ sites:true, search:true, pdf:false, calendar:true }
 type Config = {
+  assistance?: typeof defaultAssistance
+  epk?: { drive: boolean; mail: boolean; sort: boolean; summary: boolean; cover?: boolean }
   marketing?: Promotions
   marketingSources?: Sources
   marketingScan?: {
@@ -65,6 +73,7 @@ type Config = {
   fullHistory: boolean
   historyRemaining: number
   autoBand: boolean
+  artistAuto?: boolean
   busy: boolean
   count: number
   checked: string
@@ -230,6 +239,8 @@ export function Workspace({ children }: { children: ReactNode }) {
         else if (
           data.current !== s.activity?.current ||
           data.interactive !== s.activity?.interactive ||
+          JSON.stringify(data.artists) !==
+            JSON.stringify(s.activity?.artists) ||
           data.busy !== s.activity?.busy ||
           data.working !== s.activity?.working
         )
@@ -446,8 +457,13 @@ export function Preferences({ children }: { children: ReactNode }) {
     [user, account] = useState(c.user),
     [pass, pw] = useState('')
   const [fullHistory, includeHistory] = useState(!!c.fullHistory)
+  const [assistance,setAssistance]=useState(c.assistance??defaultAssistance)
+  const [epk, setEpk] = useState(
+    { cover:true, ...(c.epk ?? { drive: true, mail: true, sort: true, summary: true }) },
+  )
   const [ai, setAI] = useState(c.autoAI),
     [auto, enable] = useState(c.autoBand)
+  const [artistAuto, setArtistAuto] = useState(c.artistAuto !== false)
   const [msg, note] = useState(''),
     [pending, wait] = useState(false)
   const [model, chooseModel] = useState(c.model)
@@ -574,7 +590,9 @@ export function Preferences({ children }: { children: ReactNode }) {
         key,
         autoAI: ai,
         fullHistory,
+        epk,assistance,
         autoBand: auto,
+        artistAuto,
         mail: pass ? { host, user, password: pass } : null,
       })
       applyConfig(next)
@@ -591,7 +609,10 @@ export function Preferences({ children }: { children: ReactNode }) {
       account(next.user)
       setAI(next.autoAI)
       includeHistory(next.fullHistory)
+      if (next.epk) setEpk({cover:true,...next.epk})
+      if(next.assistance)setAssistance(next.assistance)
       enable(next.autoBand)
+      setArtistAuto(next.artistAuto !== false)
       note('Einstellungen gespeichert.')
     } catch (e) {
       note(message(e))
@@ -914,8 +935,7 @@ export function Preferences({ children }: { children: ReactNode }) {
                   OpenAI erhält Betreff, bis zu 12.000 Zeichen Mailtext pro
                   Eingang und ggf. Bandname und Stadt. Für Zusagen werden auch
                   gesendete Mails und Zitate als Kontext einbezogen (bis zu zehn
-                  Nachrichten und 12.000 Zeichen je Verlauf, ohne Anhänge). Es
-                  können API-Kosten entstehen.
+                  Nachrichten und 12.000 Zeichen je Verlauf, ohne Anhänge). Bei Bedarf kann die KI weitere passende Auszüge aus dem freigegebenen Zeitraum, Banddaten und Kalenderbelegungen abrufen. Es können API-Kosten entstehen.
                 </p>
                 <label className="demoToggle">
                   <input
@@ -933,6 +953,93 @@ export function Preferences({ children }: { children: ReactNode }) {
                 </p>
               </section>
             </div>
+            <section className="epkRights">
+              <h3>Artist-Automatisierung</h3>
+              <label className="demoToggle">
+                <input
+                  type="checkbox"
+                  checked={ai && epk.summary && artistAuto}
+                  disabled={!ai || !epk.summary}
+                  onChange={(e) => setArtistAuto(e.target.checked)}
+                />
+                Artist-Profile automatisch prüfen
+              </label>
+              <p>
+                Bei aktiver Mailanalyse und Bandtext-Auswertung prüft Bucko neue Bewerbungen und gespeicherte Pressetexte im gewählten Zeitraum. OpenAI erhält Banddaten, passende Mailauszüge, öffentliche Links und bei Bedarf belegte Kalenderdaten. Eigene Angaben bleiben erhalten.
+              </p>
+              {([
+                ['sites','Öffentliche Bandseiten und Web-EPKs lesen','Bucko darf verlinkte öffentliche Seiten abrufen und deren Text und Medienverweise mit OpenAI auswerten. Für Cloud-Ordner fragt Bucko jedes Mal nach.'],
+                ['search','Fehlende Artist-Infos im Web recherchieren','Bei Bedarf darf die KI mit Bandname, Ort und öffentlicher Website suchen. Die manuelle Websuche bleibt separat verfügbar.'],
+                ['pdf','PDF-Anhänge bei der Profilprüfung lesen','Mit aktivierter PDF-Freigabe darf Bucko passende Mail-PDFs auslesen und Text und Links an OpenAI übermitteln. Dateien werden erst beim Import gespeichert.'],
+                ['calendar','Kalendervorschläge anzeigen','Die KI darf Angebote und Antworten zusammenführen. Verbindlich eintragen kannst nur du.']
+              ] as const).map(([field,title,help])=><div key={field}>
+                <label className="demoToggle"><input type="checkbox" checked={assistance[field]} onChange={e=>setAssistance({...assistance,[field]:e.target.checked})}/>{title}</label>
+                <p>{help}</p>
+              </div>)}
+              <h3>KI-Rechte für Pressematerial</h3>
+              <p>
+                Du startest jeden Dateiimport im Bandprofil. Bucko ersetzt weder
+                Profilbild noch Bandinfo ohne deine Bestätigung.
+              </p>
+              {(
+                [
+                  [
+                    'drive',
+                    'Web-EPKs, Proton Drive und Google Drive öffnen',
+                    'Erst nach deinem Klick lädt Bucko unterstützte Dateien zur Auswahl. Nur die angekreuzten Dateien werden ins Profil übernommen. Jeder Zugriff gilt einmalig.',
+                  ],
+                  [
+                    'mail',
+                    'PDF-Anhänge aus Bewerbungen importieren',
+                    'Bucko liest Text und Links auf dem eigenen Server. Externe Links bleiben geschlossen.',
+                  ],
+                  [
+                    'sort',
+                    'Material mit OpenAI sortieren',
+                    'Für Uploads und Importe erhält OpenAI Dateinamen, ggf. Bildvorschauen und bis zu 3.200 Zeichen Text. Bei einem PDF-Pressekit prüft die KI bis zu sechs eingebettete Bilder und speichert ein passendes Bandfoto separat. Ohne KI sortiert Bucko lokal.',
+                  ],
+                  [
+                    'cover',
+                    'Freies Profilbild mit KI auswählen',
+                    'Bei aktiver KI-Sortierung erhält OpenAI bis zu 24 kleine Vorschauen aus deinen Bandfotos. Mit Artist-Automatisierung und Webfreigabe kann Bucko auch bis zu acht Fotos von der Bandwebsite prüfen. Eigene Cover bleiben erhalten.',
+                  ],
+                  [
+                    'summary',
+                    'Bandtexte mit OpenAI auswerten',
+                    'Erlaubt Profilprüfungen, Kurzprofile, EPK-Auswertung und Bandtexte aus Uploads. OpenAI erhält Bandname, ggf. Stadt, öffentliche Linkziele und bis zu 10.000 Zeichen je Aufruf.',
+                  ],
+                ] as const
+              ).map(([field, title, help]) => (
+                <div key={field}>
+                  <label className="demoToggle">
+                    <input
+                      type="checkbox"
+                      checked={epk[field]}
+                      onChange={(e) =>
+                        setEpk({ ...epk, [field]: e.target.checked })
+                      }
+                    />
+                    {title}
+                  </label>
+                  <p>{help}</p>
+                </div>
+              ))}
+              <details>
+                <summary>Importhinweise</summary>
+                <p>
+                  Bis 32 MB pro Datei, 150 MB je Import. ZIP und Ordner werden
+                  in Einzeldateien aufgeteilt. Die Textvorschau umfasst maximal
+                  20.000 Zeichen aus TXT, Markdown oder PDFs mit Textebene bis
+                  40 Seiten. Bei Proton Drive werden bis zu 24 Dateien aus bis
+                  zu acht Unterordnern importiert. Identische Dateien werden
+                  übersprungen.
+                </p>
+                <p>
+                  Audiodateien werden lokal eingeordnet. OpenAI-Aufrufe setzen
+                  einen API-Key voraus und können Kosten verursachen.
+                </p>
+              </details>
+            </section>
             <div className="prefGrid connection">
               <section>
                 <h3>Marketing</h3>

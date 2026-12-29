@@ -7,9 +7,14 @@ import { uploadImage, previewImage, pruneImages } from './draft-images.mjs'
 import { outgoing, smtpHost } from './outgoing.mjs'
 import { findMail, folderHits } from './mail-search.mjs'
 import { workspaceChat, inspectBand } from './workspace-chat.mjs'
+import { coverReview } from './cover-review.mjs'
 import { coverQueue } from './web-covers.mjs'
-import { artistResearch } from './research.mjs'
-import { artistFor } from './conversations.mjs'
+import { bandBios } from './band-bios.mjs'
+import { profileChecks } from './profile-checks.mjs'
+import {workspaceTools,eligibleThreads} from './booking-ai.mjs'
+import { artistResearch,researchWeb } from './research.mjs'
+import { materials } from './materials.mjs'
+import { artistFor,conversationInput } from './conversations.mjs'
 import { library } from './library.mjs'
 import { scanInbox, relevance, day } from './mailbox.mjs'
 import { createServer } from 'node:http'
@@ -87,6 +92,7 @@ async function config() {
   } = await query('SELECT * FROM bucko_settings WHERE id=1')
   return {
     model: defaultModel,
+    assistance:{sites:true,search:true,pdf:false,calendar:true},
     ...unseal(row.vault),
     rules: row.mail_rules,
     marketingScan: row.marketing_scan,
@@ -149,6 +155,8 @@ async function publicConfig(knownVersion) {
     promptRules: c.promptRules || [],
     username: user,
     configured: !!c.key,
+    assistance:c.assistance,
+    epk: c.epk ?? {drive:true,mail:true,sort:true,summary:true},
     model: c.model,
     models,
     unreadIds,
@@ -176,6 +184,7 @@ async function publicConfig(knownVersion) {
     fullHistory: !!c.fullHistory,
     historyRemaining,
     autoBand: !!c.autoBand,
+    artistAuto: c.artistAuto !== false,
     checked: c.checked,
     error: c.error,
     count,
@@ -323,7 +332,7 @@ let busy = false,
   current = 0,
   interactive = 0,
   version = Date.now()
-const activity = () => ({ current, interactive, busy, working })
+const activity = () => ({ current, interactive, busy, working, artists: profiles.activity() })
 async function runInteractive(fn) {
   interactive++
   try {
@@ -332,18 +341,22 @@ async function runInteractive(fn) {
     interactive--
   }
 }
-async function analyzeIncoming(row, c) {
+async function analyzeIncoming(row, c, automatic=false) {
   const m = row.message
   const {
     rows: [workspace],
   } = await query(
-    "select state->'artists' as artists from bucko_workspace where id=1",
+    "select state->'artists' as artists,state->'events' as events from bucko_workspace where id=1",
   )
+  const threads=eligibleThreads((await letters.catalogue()).threads,c)
+  const group=threads.find(t=>t.group.some(x=>x.inbound===row.id))?.group||[]
+  const tools=workspaceTools(workspace.artists,workspace.events,threads,new Set(group.map(x=>x.id)))
   const known = artistFor(workspace.artists, m.email)
   const a = await analyze(
     c.key,
     {
       ...m,
+      conversation:conversationInput(group.filter(x=>x.inbound!==row.id)),capabilities:tools,guard:async()=>{const now=await config();return now.key===c.key && now.fullHistory===c.fullHistory && (!automatic||now.autoAI)},
       memory: c.memory,
       promptRules: c.promptRules,
       known:
@@ -356,12 +369,13 @@ async function analyzeIncoming(row, c) {
     c.model,
   )
   if (known?.manual && !a.band && a.type === 'booking') a.band = known.name
-  if (local(m).type === 'spam') a.type = 'spam'
   return a
 }
 async function classify(row, c, automatic) {
   const m = row.message
-  const a = await analyzeIncoming(row, c)
+  const a = await analyzeIncoming(row, c,automatic)
+  const currentSettings=await config()
+  if(currentSettings.key!==c.key|| (automatic&&!currentSettings.autoAI))return
   const rel = relevance(m, a)
   const { rowCount } = await query(
     "UPDATE inbound SET analysis=$1,queued=false,historical=$3,eligible=$4 WHERE id=$2 AND (decision='review' OR ($5 AND decision IN ('accepted','archived')))",
@@ -372,7 +386,7 @@ async function classify(row, c, automatic) {
     rowCount &&
     automatic &&
     row.decision === 'review' &&
-    c.autoBand &&
+    c.autoBand && currentSettings.autoBand &&
     !rel.history &&
     a.type === 'booking' &&
     a.confidence >= 0.92 &&
@@ -418,6 +432,7 @@ async function work() {
   }
 }
 const letters = library({
+  artistChecks: () => profiles.read(),
   db,
   config,
   changed: () => version++,
@@ -426,7 +441,13 @@ const letters = library({
 })
 const dispatch = outgoing({ query, letters, check })
 const photos = coverQueue({ db, letters, check })
+const bios = bandBios({query,letters,config,runInteractive})
+const profiles = profileChecks({query,letters,config,runInteractive,check,search:(b,c)=>researchWeb(b,c,[])})
+const reviewCovers=coverReview({query,letters,config,runInteractive,profiles})
+const materialRoute = materials({query,check,config,runInteractive,letters,profiles})
 const research = artistResearch({
+  profiles,
+  bios,
   onResearch: () => void photos.refresh(),
   db,
   config,
@@ -543,11 +564,13 @@ const app = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
       return res.end(html)
     }
+    const material = path.match(/^\/api\/materials\/(\d+)(?:\/(import|cover|[a-f0-9-]{36})(\/preview)?)?$/)
+    const upload = !get && material && !material[2]
     if (!get)
       check(
         req.method === 'POST' &&
           req.headers.origin === origin &&
-          req.headers['content-type'] === 'application/json',
+          (upload ? req.headers['content-type']?.startsWith('multipart/form-data;') : req.headers['content-type'] === 'application/json'),
         403,
       )
     const session = digest(
@@ -573,7 +596,7 @@ const app = createServer(async (req, res) => {
       check(rowCount, 401)
     }
     let body = {}
-    if (!get) {
+    if (!get && !upload) {
       const parts = []
       let n = 0
       for await (const part of req) {
@@ -587,6 +610,7 @@ const app = createServer(async (req, res) => {
       }
       check(body && typeof body === 'object')
     }
+    if (material) return await materialRoute({match:material,req,res,get,body,reply})
     const setCookie = (value, ttl) =>
       res.setHeader(
         'Set-Cookie',
@@ -631,10 +655,10 @@ const app = createServer(async (req, res) => {
     if (/^\/api\/(letters|files|covers)(\/|$)/.test(path))
       return await letters.route(path, get, body, res, reply)
     const artist = path.match(/^\/api\/research\/(\d+)$/)
-    if (artist) return await research.route(Number(artist[1]), get, reply)
+    if (artist) return await research.route(Number(artist[1]), get, reply, body)
     if (path === '/api/workspace') {
       if (get) {
-        const researchEdition = research.edition
+        const researchEdition = research.edition+profiles.edition
         const {
           rows: [w],
         } = await query(
@@ -658,7 +682,7 @@ const app = createServer(async (req, res) => {
             }
           }
         }
-        if (w.state) await research.enrich(w.state.artists)
+        if (w.state) {await profiles.enrich(w.state.artists); await research.enrich(w.state.artists)}
         return reply(200, {
           ...w,
           researchEdition,
@@ -871,7 +895,13 @@ const app = createServer(async (req, res) => {
           ? c.marketingSources
           : marketingSources(body.marketingSources, check)
       if (sources && !key) sources.enabled = false
+      if(body.epk!==undefined)check(['mail','drive','sort','summary'].every(k=>typeof body.epk?.[k]==='boolean') && (body.epk.cover===undefined || typeof body.epk.cover==='boolean'))
+      const assistance=body.assistance ?? c.assistance
+      check(['sites','search','pdf','calendar'].every(k=>typeof assistance[k]==='boolean'))
       const settings = {
+        assistance,
+        artistAuto: body.artistAuto === undefined ? c.artistAuto !== false : body.artistAuto === true,
+        epk:body.epk??c.epk,
         marketingSources: sources,
         fullHistory: body.fullHistory ?? !!c.fullHistory,
         promptRules,
@@ -964,6 +994,7 @@ const app = createServer(async (req, res) => {
             lookup.run && !!c.marketingSources?.enabled,
           ),
         )
+      if(thread==null)await bios.forChat(state.artists,threads,await profiles.read())
       state.marketing = await marketing.links()
       const answer = await runInteractive(() =>
         workspaceChat({
@@ -1189,6 +1220,15 @@ setInterval(marketing.scan, 3600000).unref()
 void marketing.scan()
 setInterval(photos.refresh, 60000).unref()
 void photos.refresh()
+await query("update artist_bios set status='failed' where status='running'")
+const scanArtists = async () => {
+  try {
+    if(await profiles.scan()) await bios.scan(await profiles.read())
+    await reviewCovers()
+  } catch { console.warn('Artist summaries unavailable') }
+}
+setInterval(scanArtists, 20000).unref()
+void scanArtists()
 setInterval(research.work, 30000).unref()
 void research.work()
 setInterval(work, 15000).unref()

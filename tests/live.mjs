@@ -386,6 +386,7 @@ try {
                   type: 'booking',
                   band: 'Aster',
                   city: 'Hamburg',
+                  cityProof:'Wir sind Aster aus Hamburg.',
                   dates: [],
                   confidence: 0.97,
                   evidence: 'Wir sind Aster',

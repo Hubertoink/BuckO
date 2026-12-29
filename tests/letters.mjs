@@ -106,7 +106,7 @@ const extracted = await analyze(
     const result = {
       type: 'booking',
       band: '',
-      city: '',
+      city: '',cityProof:'',
       genres: [],
       dates: [],
       evidence: 'akustisch',
@@ -205,6 +205,36 @@ const answer = {
   ],
 }
 const acceptance = replyAcceptance([invite, answer], { status: 'open' })
+// A reply header's send date must not compete with the concert date.
+for (const header of [
+  'Club <club@example.org> schrieb am Dienstag, 22. Dezember 2026 um 18:43:',
+  'Club <club@example.org> wrote on Tuesday, December 22, 2026 at 18:43:',
+  'Club schrieb am Dienstag, 22. Dezember 2026\num 18:43:',
+]) {
+  const offer = 'Wollt ihr am 16.05.2027 mit Echo spielen? Ein Spot ist frei.'
+  const quote = 'Wir sind gerne dabei!'
+  const group = [
+    { ...invite, runs: [{ text: offer }] },
+    { ...answer, runs: [{ text: quote + '\n\n' + header + '\n' + offer }] },
+  ]
+  const result = {
+    status: 'external',
+    date: '2027-05-16',
+    external: { id: answer.id, quote },
+    profile: { band: 'Nova' },
+  }
+  const input = conversationInput(group)
+  assert.equal(input[1].body, quote)
+  assert.ok(input[1].quotedHistory.includes(offer))
+  const clock = new Date('2026-12-29')
+  const hint = calendarHint(group, result, clock)
+  assert.equal(hint.date, result.date)
+  assert.equal(hint.band, 'Nova')
+  assert.equal(hint.source, answer.id)
+  assert.equal(hint.excerpt, quote)
+  group[1].runs[0].text = 'Nur am 17.05.2027. ' + group[1].runs[0].text
+  assert.equal(calendarHint(group, result, clock), undefined)
+}
 assert.equal(acceptance?.date, '2027-05-16')
 assert.equal(acceptance?.role, 'Support')
 assert.equal(acceptance?.status, 'external')
@@ -263,6 +293,7 @@ const accepted = [
   },
 ]
 const both = {
+  dateProof:{id:1,quote:'11.12.'},
   date: '2027-12-11',
   status: 'both',
   venue: { id: 2, quote: '11.12 ist fix.' },
@@ -285,8 +316,7 @@ const mockVerdict = async (result) =>
       assert.ok(!messages[0].body.includes('Nova'))
       return {
         ok: true,
-        json: async () => ({
-          output: [
+        json: async () => ({ status:'completed',output: [
             {
               type: 'message',
               content: [{ type: 'output_text', text: JSON.stringify(result) }],
@@ -817,6 +847,7 @@ try {
   await portrait.locator('img[src*="/covers/"]').waitFor()
   await portrait.locator('.portrait').click()
   await p.locator('.bandLinks').waitFor()
+  await click('Quellen & Zuordnung')
   await p.locator('.research .sourceMail').first().click()
   await p.locator('.mailModal .richMail').waitFor()
   await click('Mail schließen')
@@ -851,10 +882,12 @@ try {
     await p.locator('.mainWebsite a[href="https://nova.example/"]').waitFor()
     await shot('reviews')
   }
-  await p.getByLabel('Booking-Status').first().selectOption('6')
+  await p.locator('.artistSources .windowClose').first().click()
+  await p.locator('.profileStatus').click()
+  await p.locator('.statusOptions').getByText('Zugesagt').click()
   await click('Abbrechen')
-  await p.locator('.slotDecision').waitFor({ state: 'detached' })
-  assert.equal(await p.getByLabel('Booking-Status').first().inputValue(), '0')
+  await p.locator('.statusOptions').waitFor({ state: 'detached' })
+  assert.equal(await p.locator('.profileStatus').innerText(), 'Neu')
   await p.locator('.profile .cityEdit button').click()
   const city = p.getByLabel('Herkunftsort')
   await city.fill('Dresden')

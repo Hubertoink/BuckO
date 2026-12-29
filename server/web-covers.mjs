@@ -47,6 +47,8 @@ function validURL(input) {
 // authorization, cookies, mail headers, JavaScript or subresource loading.
 export async function download(input, type, signal, redirects = 3) {
   const u = validURL(input)
+  const page = type === 'page' || type === 'artist-page'
+  const asset = type === 'epk-file'
   const { address } = await lookup(u.hostname, { family: 4 })
   if (
     ipaddr.parse(address).range() !== 'unicast' ||
@@ -62,10 +64,11 @@ export async function download(input, type, signal, redirects = 3) {
         family: 4,
         lookup: (_host, _options, done) => done(null, address, 4),
         headers: {
-          'User-Agent': 'Bucko/1.0 (artist cover preview)',
-          Accept:
-            type === 'page'
-              ? 'text/html'
+          'User-Agent': 'Bucko/1.0 (public artist information)',
+          Accept: asset ? 'image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain' :
+            type === 'artist-page'
+              ? 'text/html, application/pdf'
+              : page ? 'text/html'
               : type === 'image'
                 ? 'image/jpeg,image/png,image/webp'
                 : 'application/json',
@@ -82,25 +85,29 @@ export async function download(input, type, signal, redirects = 3) {
     redirects > 0
   ) {
     response.destroy()
-    return download(new URL(headers.location, u), type, signal, redirects - 1)
+    const next = new URL(headers.location,u)
+    if((type==='artist-page'||asset) && (next.hostname.replace(/^www\./,'')!==u.hostname.replace(/^www\./,'') || next.search || next.hash))throw Error('Redirect')
+    return download(next, type, signal, redirects - 1)
   }
   const mime = (headers['content-type'] || '')
     .split(';')[0]
     .trim()
     .toLowerCase()
-  const limit =
-    type === 'image' ? 4 * 1024 * 1024 : type === 'page' ? 1500000 : 250000
+  const webPDF = type === 'artist-page' && mime === 'application/pdf'
+  const limit = asset ? 32 * 1024 * 1024 : webPDF ? 16 * 1024 * 1024 :
+    type === 'image' ? 4 * 1024 * 1024 : page ? 1500000 : 250000
   if (
     statusCode !== 200 ||
-    (type === 'page'
-      ? mime !== 'text/html'
+    (asset ? !/^(?:image\/(?:jpeg|png|gif|webp)|application\/pdf|text\/plain)$/.test(mime)
+      : page
+      ? !webPDF && mime !== 'text/html'
       : type === 'image'
         ? !/^image\/(jpeg|png|webp)$/.test(mime)
         : mime !== 'application/json') ||
     Number(headers['content-length']) > limit
   ) {
     response.destroy()
-    throw Error('Unsupported response')
+    throw Object.assign(Error('Unsupported response'), { statusCode })
   }
   const parts = []
   let size = 0
@@ -288,7 +295,7 @@ function candidates(b, artists, threads, job) {
   const researched = job && job.identity_key === identity(b)
   if (researched)
     for (const hit of job.result || []) {
-      if (hit.confirmed || mediaSite.test(new URL(hit.url).hostname))
+      if (hit.confirmed)
         add(hit.url)
     }
   let attached = false
@@ -322,7 +329,7 @@ function candidates(b, artists, threads, job) {
     name,
     pages: urls,
     attached,
-    auto: !!(researched || b.webResearch || allowed.size),
+    auto: !!(urls.length && (researched || b.webResearch || allowed.size)),
     fingerprint: digest(
       JSON.stringify([name, urls, ...[artistHint(b)].filter(Boolean)]),
     ),

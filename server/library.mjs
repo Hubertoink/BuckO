@@ -13,8 +13,10 @@ import {
   choosePhoto,
   imageInfo,
   artistLinkFilter,
+  originalApplication,
   splitHistory,
 } from './media.mjs'
+import {workspaceTools} from './booking-ai.mjs'
 import { relevance } from './mailbox.mjs'
 import { recoverLayout } from './mail-layout.mjs'
 import { socialIcons } from './draft-images.mjs'
@@ -46,6 +48,34 @@ export function mailPreview(runs, files = []) {
           .join(' · ')
           .slice(0, 200)
       : ''
+}
+
+// Mail copies keep their own part numbers. Compute the same SHA-256 as the
+// material archive, in one query for previously unseen incoming images.
+export async function identifyMailImages(messages, query, hashes) {
+  const pending = new Map()
+  for (const m of messages) {
+    if (m.sent || m.trashed) continue
+    for (const file of m.files) {
+      if (!file.image) continue
+      const key = m.id + ':' + file.part
+      if (hashes.has(key)) file.hash = hashes.get(key)
+      else pending.set(key, { letter: m.id, file })
+    }
+  }
+  if (!pending.size) return
+  const parts = [...pending.values()]
+  const { rows } = await query(
+    `select f.letter, f.part, encode(sha256(f.bytes), 'hex') as hash
+     from unnest($1::int[], $2::int[]) as candidates(letter, part)
+     join mail_files f using (letter, part)`,
+    [parts.map((p) => p.letter), parts.map((p) => p.file.part)],
+  )
+  for (const { letter, part, hash } of rows) {
+    const key = letter + ':' + part
+    pending.get(key).file.hash = hash
+    hashes.set(key, hash)
+  }
 }
 
 // Existing letters also have the original bytes and the resolved CID references.
@@ -112,8 +142,9 @@ const builtins = [
   'Papierkorb',
   'Erledigt',
 ]
-export function library({ db, config, changed, runInteractive, check }) {
+export function library({ db, config, changed, runInteractive, check, artistChecks }) {
   const query = (text, values) => db.query(text, values)
+  const imageHashes = new Map()
   let edition = Date.now(),
     cache,
     running = false
@@ -164,7 +195,10 @@ export function library({ db, config, changed, runInteractive, check }) {
             [row.id, f.part, f.bytes],
           )
       await cx.query('COMMIT')
-      if (row) invalidate()
+      if (row) {
+        for (const f of files) imageHashes.delete(row.id + ':' + f.part)
+        invalidate()
+      }
     } catch (e) {
       await cx.query('ROLLBACK')
       throw e
@@ -280,13 +314,13 @@ export function library({ db, config, changed, runInteractive, check }) {
       } catch {
         continue
       }
-      const { toList, ccList, recipients, messageId } = mail.detail
+      const { toList, ccList, ccNames, recipients, messageId } = mail.detail
       if (!messageId || recipients.length < 2) continue
       for (const prefix of ['sent:', 'in:'])
         updates.push({
           fingerprint: prefix + mail.key,
           recipients,
-          fields: { toList, ccList },
+          fields: { toList, ccList, ccNames },
         })
     }
     if (updates.length) {
@@ -305,9 +339,9 @@ export function library({ db, config, changed, runInteractive, check }) {
     if (cache) return cache
     const start = edition
     const { rows } = await query(
-      "select l.id,l.inbound_id,l.sent,l.stamp,l.data,l.trash_origin,l.manual_tag,l.manual_folder,i.unread, json_build_object('band',i.analysis->>'band','city',i.analysis->>'city','genres',i.analysis->'genres','type',i.analysis->>'type','hits',i.analysis->'ruleHits','dates',case when i.analysis->>'source'='KI' then i.analysis->'dates' end) as analysis from letters l left join inbound i on i.id=l.inbound_id",
+      "select l.id,l.inbound_id,l.sent,l.stamp,l.data,l.trash_origin,l.manual_tag,l.manual_folder,i.unread, case when l.layout#>>'{root,children,0,tag}'='blockquote' then l.layout#>'{root,children}' end as wrapper, json_build_object('band',i.analysis->>'band','city',i.analysis->>'city','genres',i.analysis->'genres','type',i.analysis->>'type','hits',i.analysis->'ruleHits','dates',case when i.analysis->>'source'='KI' then i.analysis->'dates' end) as analysis from letters l left join inbound i on i.id=l.inbound_id",
     )
-    const { model, mail, rules, promptRules, fullHistory } = await config()
+    const { model, mail, rules, promptRules, fullHistory,memory } = await config()
     const active = new Set(activePrompts(promptRules).map(ruleId))
     const messages = rows.map(
       ({
@@ -320,6 +354,7 @@ export function library({ db, config, changed, runInteractive, check }) {
         trash_origin,
         manual_tag,
         manual_folder,
+        wrapper,
         unread,
       }) => ({
         ruleHits: (analysis.hits || []).filter((hit) => active.has(hit.id)),
@@ -333,12 +368,19 @@ export function library({ db, config, changed, runInteractive, check }) {
         sent,
         stamp: stamp.toISOString(),
         ...data,
+        runs: originalApplication({...data, sent}, wrapper),
       }),
     )
     const visible = assignSides(messages, mail?.user)
     await omitSocialIcons(visible, query)
+    await identifyMailImages(visible, query, imageHashes)
     const filterLinks = artistLinkFilter(visible, mail?.user)
-    for (const m of visible) m.links = m.sent ? [] : filterLinks(m.runs)
+    for (const m of visible) {
+      // Keep candidate positions for the model. The immediate, unreviewed
+      // link list must not attribute another act's referral to the sender.
+      m.artistCandidates=m.sent?[]:filterLinks(m.runs,m.email,m.analysis?.band,true)
+      m.links=m.sent?[]:filterLinks(m.runs,m.email,m.analysis?.band)
+    }
     const groups = groupLetters(visible.filter((m) => !m.trashed))
     const trash = visible
       .filter((m) => m.trashed)
@@ -366,15 +408,16 @@ export function library({ db, config, changed, runInteractive, check }) {
     const threads = connectGroups(groups, links).map(
       ({ group, connections, latest }) => {
         const recent = eligible(group)
-        const sig = signature(recent, model)
+        const signatureFor=g=>signature(g,model,[memory,activePrompts(promptRules),g.flatMap(m=>bySource.get(m.id)||[])])
+        const sig = signatureFor(recent)
         const direct =
-          replyAcceptance(group, verdicts.get(sig)) || verdicts.get(sig)
+          verdicts.get(sig) || replyAcceptance(group)
         // While a combined history awaits analysis, keep the assessment of
         // the most recent chain. Never carry it forward to a new reply.
         const result =
           direct ||
           (connections.length
-            ? verdicts.get(signature(eligible(latest), model))
+            ? verdicts.get(signatureFor(eligible(latest)))
             : undefined)
         const verdict =
           result?.status === 'both' && !result.profile
@@ -399,7 +442,7 @@ export function library({ db, config, changed, runInteractive, check }) {
           id: Math.min(...group.map((x) => x.id)),
           group,
           connections,
-          judged: !!direct,
+          judged: verdicts.has(sig),
           answers: repliesByIncoming(group),
           dismissals: group.flatMap((m) => bySource.get(m.id) ?? []),
           recent,
@@ -445,6 +488,7 @@ export function library({ db, config, changed, runInteractive, check }) {
           return
         let result
         try {
+          const {rows:[workspace]}=await query("select state->'artists' as artists,state->'events' as events from bucko_workspace where id=1")
           result = await runInteractive(() =>
             judge(
               now.key,
@@ -454,6 +498,8 @@ export function library({ db, config, changed, runInteractive, check }) {
               now.memory,
               activePrompts(now.promptRules),
               dismissals.filter((d) => d.reason).slice(-8),
+              workspaceTools(workspace.artists,workspace.events,[{group:recent}],new Set(recent.map(m=>m.id))),
+              async()=>{const latest=await config();return latest.autoAI && latest.key===now.key && !!latest.fullHistory===!!now.fullHistory},
             ),
           )
         } catch {
@@ -735,11 +781,13 @@ export function library({ db, config, changed, runInteractive, check }) {
     }
     if (get && path === '/api/letters') {
       const { threads, trash, covers, rules } = await catalogue()
+      const proposals=(await config()).assistance?.calendar!==false
       const { rows: previews } = await query(
         'select band,name,status,kind,source,updated from web_covers',
       )
       return reply(200, {
         covers,
+        artistChecks: await artistChecks?.(),
         webCovers: Object.fromEntries(
           previews.map(({ band, updated, ...item }) => [
             band,
@@ -773,7 +821,7 @@ export function library({ db, config, changed, runInteractive, check }) {
             verdict,
             mailDates: group.find((m) => m.id === owner)?.analysis?.dates,
             hint:
-              trashed || ['done', 'cancellation', 'spam'].includes(tag)
+              !proposals || trashed || ['done', 'cancellation', 'spam'].includes(tag)
                 ? undefined
                 : visibleHint(group, verdict, dismissals),
             messages: group.map(
@@ -788,6 +836,7 @@ export function library({ db, config, changed, runInteractive, check }) {
                 recipientName,
                 toList,
                 ccList,
+                ccNames,
                 recipients,
                 subject,
                 runs,
@@ -809,6 +858,7 @@ export function library({ db, config, changed, runInteractive, check }) {
                 recipientName,
                 toList,
                 ccList,
+                ccNames,
                 otherRecipients:
                   sent && !toList
                     ? recipients?.filter((x) => x !== to?.toLowerCase())
@@ -898,7 +948,7 @@ export function library({ db, config, changed, runInteractive, check }) {
         const bytes = Buffer.from(body.source || '', 'base64')
         check(bytes.length < 6 * 1024 * 1024 && imageInfo(bytes).image, 400)
         await query(
-          'insert into covers(band,bytes) values($1,$2) on conflict(band) do update set bytes=$2,updated=now()',
+          'insert into covers(band,bytes) values($1,$2) on conflict(band) do update set bytes=$2,material_id=null,updated=now()',
           [band, bytes],
         )
       }

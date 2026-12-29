@@ -3,7 +3,7 @@ import { Marketing, progress, usePromotions } from './Marketing'
 import { Megaphone, ArrowDownUp, ChevronDown } from 'lucide-react'
 import { bookingRows, orders, type Order } from './bookingRows'
 import { useState, useEffect, useMemo } from 'react'
-import { Dialog } from '@mui/material'
+import { Dialog, Popover } from '@mui/material'
 import {
   ArrowUpRight,
   CalendarDays,
@@ -27,6 +27,7 @@ import {
   type Slot,
 } from './data'
 import { live } from './mode'
+import { useServer } from './Workspace'
 import { BandBin } from './BandRemoval'
 import { AddBand, SuggestionMenu, Proposal, pendingHint } from './Bands'
 import {
@@ -45,6 +46,123 @@ import {
   Status,
   type Actions,
 } from './shared'
+
+const monthNames = Array.from({ length: 12 }, (_, i) =>
+  new Date(2000, i, 1).toLocaleDateString('de-DE', { month: 'long' }),
+)
+
+function MonthPicker({
+  first,
+  setMonth,
+}: {
+  first: Date
+  setMonth: (date: string) => void
+}) {
+  const events = useDB((s) => s.events)
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const year = first.getFullYear()
+  const [shown, show] = useState(year)
+  const counts = useMemo(() => {
+    const months = monthNames.map(() => kinds.map(() => 0))
+    if (anchor) {
+      for (const event of events) {
+        if (!event.date.startsWith(shown + '-')) continue
+        const row = months[Number(event.date.slice(5, 7)) - 1]
+        if (row) row[event.kind]++
+      }
+    }
+    return months
+  }, [anchor, events, shown])
+  return (
+    <>
+      <h1 aria-live="polite">
+        <button
+          className="monthTrigger"
+          title="Monat und Jahr auswählen"
+          aria-haspopup="dialog"
+          aria-expanded={!!anchor}
+          onClick={(e) => {
+            show(year)
+            setAnchor(e.currentTarget)
+          }}
+        >
+          {monthNames[first.getMonth()]} <span>{year}</span>
+          <ChevronDown />
+        </button>
+      </h1>
+      <Popover
+        open={!!anchor}
+        anchorEl={anchor}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{
+          paper: {
+            className: 'monthPicker',
+            role: 'dialog',
+            'aria-label': 'Monat und Jahr auswählen',
+          },
+        }}
+      >
+        <div className="monthYear flex">
+          <button
+            aria-label="Vorheriges Jahr"
+            disabled={shown <= 1000}
+            onClick={() => show(shown - 1)}
+          >
+            <ChevronLeft />
+          </button>
+          <strong aria-live="polite">{shown}</strong>
+          <button
+            aria-label="Nächstes Jahr"
+            disabled={shown >= 9999}
+            onClick={() => show(shown + 1)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+        <div className="monthGrid">
+          {monthNames.map((name, i) => {
+            const selected = shown === year && i === first.getMonth()
+            const summary = counts[i]
+              .flatMap((n, k) => (n ? [kinds[k] + ' · ' + n] : []))
+              .join(', ')
+            return (
+              <button
+                key={name}
+                aria-pressed={selected}
+                aria-description={summary || 'Keine Termine'}
+                title={summary || 'Keine Termine'}
+                onClick={() => {
+                  setMonth(dateKey(new Date(shown, i, 1)))
+                  setAnchor(null)
+                }}
+              >
+                {name}
+                <span aria-hidden="true">
+                  {counts[i].map(
+                    (n, k) =>
+                      n > 0 && (
+                        <i key={k} style={{ background: calendarColors[k] }} />
+                      ),
+                  )}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+        <div className="monthKey flex">
+          {kinds.map((kind, k) => (
+            <span key={kind}>
+              <i style={{ background: calendarColors[k] }} />
+              {kind}
+            </span>
+          ))}
+        </div>
+      </Popover>
+    </>
+  )
+}
+
 export function Calendar({
   a,
   month,
@@ -85,10 +203,7 @@ export function Calendar({
   return (
     <div className="calendar view">
       <div className="viewtitle flex">
-        <h1 aria-live="polite">
-          {first.toLocaleDateString('de-DE', { month: 'long' })}{' '}
-          <span>{year}</span>
-        </h1>
+        <MonthPicker first={first} setMonth={setMonth} />
         <Icon label="Vorheriger Monat" run={() => move(-1)}>
           <ChevronLeft />
         </Icon>
@@ -453,6 +568,21 @@ const artistOrders = {
 type ArtistOrder = keyof typeof artistOrders
 const names = new Intl.Collator('de', { numeric: true, sensitivity: 'base' })
 
+function ArtistActivity({ group }: { group: number }) {
+  const state = useServer((s) => s.activity?.artists?.[group]?.state)
+  if (!state) return null
+  const label =
+    state === 'running'
+      ? 'KI prüft …'
+      : state === 'done'
+        ? 'KI-Prüfung fertig'
+        : 'Prüfung fehlgeschlagen'
+  return (
+    <small className="artistActivity" data-state={state} role="status">
+      {label}
+    </small>
+  )
+}
 export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
   const { artists, events } = useDB()
   const [q, set] = useState('')
@@ -703,7 +833,10 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
                 <span className="thumb">
                   <Photo id={b.id} />
                 </span>
-                <strong>{b.name}</strong>
+                <strong>
+                  {b.name}
+                  <ArtistActivity group={b.group} />
+                </strong>
                 <span>{b.city}</span>
                 <span>{b.bandTags.join(' · ')}</span>
               </button>
@@ -723,6 +856,7 @@ export function Directory({ a, bookings }: { a: Actions; bookings: boolean }) {
               <div className="coverWrap">
                 <button className="portrait" onClick={() => a.profile(b.id)}>
                   <Photo id={b.id} />
+                  <ArtistActivity group={b.group} />
                   <span className="expand">
                     <ArrowUpRight />
                   </span>

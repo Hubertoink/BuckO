@@ -6,6 +6,7 @@ const licenses = [
   '@fontsource-variable/inter',
   '@fontsource/jetbrains-mono',
   'lucide-react',
+  'fflate',
   'react',
   'react-dom',
   'zustand',

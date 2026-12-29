@@ -94,8 +94,8 @@ function ResearchChoice({
         Im Web recherchieren
       </label>
       <small>
-        Bei exakt passender Website kann Bucko leere Felder für Stadt und Genres
-        ergänzen.
+        Bucko prüft zuerst die Bewerbung. Fehlt Pressematerial, sucht es im
+        Web und kann Ort und Genres aus der offiziellen Website ergänzen.
       </small>
     </div>
   ) : null

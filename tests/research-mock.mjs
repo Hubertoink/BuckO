@@ -42,7 +42,7 @@ globalThis.fetch = async (url, opts) => {
         : {
             type: 'reply',
             band: '',
-            city: '',
+            city: '',cityProof:'',
             genres: [],
             dates: [],
             evidence: '',

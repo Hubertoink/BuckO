@@ -221,6 +221,7 @@ export type Band = Omit<
 > & {
   city: string
   cityEdited?: boolean
+  genresEdited?:boolean
   originalEmail?: string
   contactName?: string
   deleted?: boolean
@@ -230,9 +231,12 @@ export type Band = Omit<
   subject: string
   time: string
   website?: string
+  profileLinks?: string[]
   webResearch?: boolean
   researchApplied?: boolean
   researchDecisions?: ResearchDecision[]
+  press?: { text: string; source: string; summary?: string; mail?: number }
+  approvedCover?: string
   manual?: boolean
   sourceThread?: number
   receivedId?: number
@@ -312,7 +316,8 @@ export const useDB = create<DB>()(
       artists: live ? [] : bands,
       events: live ? [] : slots,
       drafts: [],
-      patch: (id, v, reason) =>
+      patch: (id, v, reason) => {
+        if(v.bandTags!==undefined)v={...v,genresEdited:true}
         set((s) => ({
           artists: s.artists.map((b) =>
             b.id === id
@@ -338,11 +343,14 @@ export const useDB = create<DB>()(
                           'note',
                           'name',
                           'website',
+                          'profileLinks',
                           'researchDecisions',
+                          'press',
+                          'approvedCover',
                           'email',
                           'contactName',
                           'city',
-                          'cityEdited',
+                          'cityEdited','genresEdited',
                           'deleted',
                         ].includes(k),
                       ),
@@ -350,7 +358,7 @@ export const useDB = create<DB>()(
                   }
                 : b,
           ),
-        })),
+        }))},
       saveSlot: (event, remove) =>
         set((s) => {
           const events = s.events.filter((e) => e.id !== event.id)

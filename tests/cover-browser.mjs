@@ -26,8 +26,11 @@ try {
     await p.waitForTimeout(800)
   }
   await act.locator('.portrait').click()
+  await click('Quellen & Zuordnung')
   const search = p.locator('.webCover button').filter({ hasText: /suchen/ })
   if (await search.count()) await search.click()
+  await p.locator('.coverReview summary').click()
+  await click('Als Bandbild verwenden')
   const img = p.locator('.profile img[src*="/web?"]').first()
   await img.waitFor()
   await p.waitForFunction(
@@ -41,6 +44,7 @@ try {
   await p.locator('.profile .livePhoto').waitFor()
   await click('Webcover wieder anzeigen')
   await img.waitFor()
+  await p.locator('.artistSources .windowClose').first().click()
   await p
     .locator('.profile .coverPicker input')
     .setInputFiles('src-tauri/icons/icon.png')

@@ -9,6 +9,14 @@ CREATE TABLE IF NOT EXISTS inbound (
  validity text, uid bigint, received_at timestamptz not null default now(), decision text not null default 'review', booking_index int);
 CREATE INDEX IF NOT EXISTS inbound_review ON inbound(decision,id);
 
+
+-- Never overwrite a curated band profile with text derived from incoming mail.
+CREATE TABLE IF NOT EXISTS artist_bios (
+ band integer PRIMARY KEY,
+ input_key text NOT NULL,
+ status text NOT NULL,
+ summary text
+);
 ALTER TABLE inbound ADD COLUMN IF NOT EXISTS unread boolean NOT NULL DEFAULT true;
 ALTER TABLE inbound ADD COLUMN IF NOT EXISTS starred boolean NOT NULL DEFAULT false;
 ALTER TABLE bucko_settings ADD COLUMN IF NOT EXISTS sent_state jsonb;
@@ -113,6 +121,37 @@ CREATE TABLE IF NOT EXISTS marketing_suggestions (
 
 -- NULL for old letters, JSON false for a checked mail without layout.
 ALTER TABLE letters ADD COLUMN IF NOT EXISTS layout jsonb;
+
+CREATE TABLE IF NOT EXISTS artist_checks (
+ band integer NOT NULL,
+ scope text NOT NULL,
+ input_key text NOT NULL,
+ result jsonb,
+ failed boolean NOT NULL DEFAULT false,
+ updated timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY (band,scope)
+);
+
+ALTER TABLE artist_checks ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 0;
+ALTER TABLE artist_checks ADD COLUMN IF NOT EXISTS cover_checked timestamptz;
+CREATE TABLE IF NOT EXISTS band_materials (
+ id uuid PRIMARY KEY,
+ band integer NOT NULL,
+ name text NOT NULL,
+ hash text NOT NULL,
+ category text NOT NULL,
+ method text NOT NULL,
+ mime text NOT NULL,
+ content bytea NOT NULL,
+ excerpt text NOT NULL DEFAULT '',
+ created timestamptz NOT NULL DEFAULT now(),
+ UNIQUE (band,hash)
+);
+
+ALTER TABLE band_materials ADD COLUMN IF NOT EXISTS links jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE band_materials ADD COLUMN IF NOT EXISTS summary text;
+ALTER TABLE band_materials ADD COLUMN IF NOT EXISTS source text;
+ALTER TABLE covers ADD COLUMN IF NOT EXISTS material_id uuid REFERENCES band_materials(id) ON DELETE CASCADE;
 
 CREATE TABLE IF NOT EXISTS draft_images (
  id uuid PRIMARY KEY,

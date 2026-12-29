@@ -128,10 +128,17 @@ export function readText(html, plain = '') {
 // Expose the author's links separately. Keep the complete message for the reader.
 export function authoredText(runs) {
   const text = runs.map((r) => r.text).join('')
+  // Sender-first reply headers can contain both a sent date and the
+  // original invitation. Neither belongs to the new author's statement.
+  const senderFirst = text.search(
+    /(?:^|\n)[^\n]{0,200}\S\s+(?:schrieb am|wrote on)\s+(?=[^\n]{0,100}\d)[^\n]{1,160}(?:\r?\n[^\n]{1,100})?:[ \t]*\r?(?=\n|$)/i,
+  )
   const end = text.search(
     /(?:^|\n)[ \t]*(?:On\s[^\n]{1,420}(?:\n[^\n]{1,160})?\s+wrote\s*:|Am\s[^\n]{1,420}(?:\n[^\n]{1,160})?\s+schrieb[^\n]{0,180}:|(?:Von|From|Gesendet|Sent)\s*:|_{6,}|-{3,}\s*(?:Original|Weitergeleitet|Forwarded)|>|Begin forwarded message:)/i,
   )
-  return text.slice(0, end < 0 ? text.length : end)
+  const boundary =
+    senderFirst >= 0 && (end < 0 || senderFirst < end) ? senderFirst : end
+  return text.slice(0, boundary < 0 ? text.length : boundary)
 }
 export function splitHistory(runs) {
   const text = runs.map((r) => r.text).join('')
@@ -139,6 +146,51 @@ export function splitHistory(runs) {
   const authored = authoredText(boundary < 0 ? runs : runs.slice(0, boundary))
   return { authored, history: text.slice(authored.length).trim() }
 }
+// Some editors put the entire application inside a blockquote. Only relax
+// the HTML marker for a self-contained original, never a reply or forward.
+export function originalApplication(m, wrapper) {
+  if (
+    !wrapper?.length ||
+    m.sent ||
+    /^(re|aw|wg|fw|fwd)\s*:/i.test(m.subject?.trim())
+  )
+    return m.runs
+  const [first, ...rest] = wrapper
+  if (first.tag !== 'blockquote') return m.runs
+  function nested(node, tags) {
+    return (
+      tags.includes(node.tag) ||
+      node.children?.some((child) => nested(child, tags))
+    )
+  }
+  // Only a single quoted section may contain links, without nested replies.
+  if (
+    first.children?.some((node) => nested(node, ['blockquote'])) ||
+    rest.some((node) => nested(node, ['a']))
+  )
+    return m.runs
+  const domain = m.email?.split('@')[1]?.toLowerCase()
+  if (
+    m.refs?.length &&
+    !m.runs.some(
+      (r) => r.url && new URL(r.url).hostname.replace(/^www\./, '') === domain,
+    )
+  )
+    return m.runs
+  const text = m.runs.map((r) => r.text).join('')
+  if (
+    !/^\s*(hallo|hey|liebe[rs]?|hi|moin|servus|guten|hello|dear|sehr geehrte)\b/i.test(
+      text,
+    ) ||
+    authoredText(m.runs).length !== text.length ||
+    /(?:^|\n)\s*(?:>|[-_]{2,}\s*(?:original|forward|weiter)|(?:von|from|an|to|betreff|subject)\s*:|.*(?:schrieb|wrote).*:\s*$)/im.test(
+      text,
+    )
+  )
+    return m.runs
+  return m.runs.map(({ quoted, ...run }) => run)
+}
+
 export function authoredLinks(runs) {
   const limit = authoredText(runs).length
   let pos = 0
@@ -149,6 +201,60 @@ export function authoredLinks(runs) {
       return r.url && !r.quoted && start < limit
     })
     .slice(0, 60)
+}
+// A horizontal rule alone is not proof of a reply. Only include a footer
+// that identifies the sender, and still stop at actual quotation markers.
+export function artistRuns(runs, sender) {
+  if (!sender) return runs
+  const text = runs.map((r) => r.text).join('')
+  const split = authoredText(runs).length
+  const footer = text.slice(split).replace(/^\s*_{6,}[ \t]*\r?\n/, '')
+  if (footer === text.slice(split)) return runs
+  const own = authoredText([{ text: footer }])
+  if (!own.toLowerCase().includes(sender.toLowerCase())) return runs
+  // Keep offsets intact so link ownership can be checked against the HTML.
+  let at = 0
+  const start = text.indexOf('_', split)
+  const end = start + text.slice(start).match(/^_+/)[0].length
+  return runs.map((r) => {
+    const offset = at
+    at += r.text.length
+    if (offset >= end || at <= start) return r
+    return {
+      ...r,
+      text: r.text.replace(/_/g, (c, i) =>
+        offset + i >= start && offset + i < end ? ' ' : c,
+      ),
+    }
+  })
+}
+
+export function otherArtist(context) {
+  // Narrow pre-filter for explicit recommendations. Applying as support
+  // or introducing one's own live band is not a referral.
+  const recommendation =
+    /\b(?:vorschlag\w*|schlage?n? .{0,80}\bvor|empfehl\w*|recommend\w*|suggest\w*|vorgeschlagen)\b/i
+  const another =
+    /\b(?:(?:zweite\w*|weiter[e]\w*|andere\w*|2\.|second|another|other)\s+(?:act|band|support|artist)|(?:als|as)\s+(?:support(?:act)?|vorband|opening act))\b/i
+  return recommendation.test(context) && another.test(context)
+}
+
+export function linkContext(runs, url) {
+  const index = runs.findIndex((r) => r.url === url)
+  if (index < 0) return ''
+  let before = ''
+  for (
+    let i = index - 1;
+    i >= 0 && !runs[i].url && !runs[i].quoted && before.length < 320;
+    i--
+  )
+    before = runs[i].text + before
+  return before
+    .trim()
+    .split(/\n\s*\n/)
+    .at(-1)
+    .slice(-320)
+    .trim()
 }
 export function artistLinkFilter(messages, account) {
   const domains = new Set()
@@ -171,14 +277,42 @@ export function artistLinkFilter(messages, account) {
       own(m.email)
       for (const r of authoredLinks(m.runs)) sentLinks.add(target(r.url))
     }
-  return (runs) =>
-    authoredLinks(runs).filter(({ url }) => {
+  return (runs, sender, act, includeReferrals = false) => {
+    runs = artistRuns(runs, sender)
+    const links = authoredLinks(runs)
+    if (sender) {
+      const text = authoredText(
+        runs.map((r) => (r.quoted ? { text: '\n> ' } : r)),
+      )
+      for (const match of text.matchAll(
+        /\b(?:instagram|insta|ig)\s*[:·–-]?\s*@([a-z0-9_][a-z0-9_.]{0,29})\b/gi,
+      )) {
+        const handle = match[1]
+        const root = sender.split('@')[1]?.split('.')[0]?.toLowerCase()
+        const key = (s) => s?.toLowerCase().replace(/[^a-z0-9]/g, '')
+        const identity = key(handle).replace(/(official|musik|music|band)$/, '')
+        if (
+          !includeReferrals && ![root, act, sender.split('@')[0]].some(
+            (s) =>
+              key(s)?.length >= 4 && [key(handle), identity].includes(key(s)),
+          )
+        )
+          continue
+        links.push({
+          text: '@' + handle,
+          url: 'https://www.instagram.com/' + handle + '/',
+        })
+      }
+    }
+    return links.filter(({ url }) => {
       const host = new URL(url).hostname
       return (
-        !sentLinks.has(target(url)) &&
+        (includeReferrals || !otherArtist(linkContext(runs, url))) &&
+        (includeReferrals || !sentLinks.has(target(url))) &&
         ![...domains].some((d) => host === d || host.endsWith('.' + d))
       )
     })
+  }
 }
 export function imageInfo(bytes) {
   try {
@@ -255,13 +389,19 @@ export function extract(parser, m) {
   }
   collectContinuations(parser.root)
   const runs = readText(m.html, m.text)
-  const addresses = (entries = []) =>
+  const ccNames = new Map()
+  const addresses = (entries = [], names) =>
     entries
       .flatMap((a) => a.group || [a])
-      .map((a) => safe(a.address, 256).toLowerCase())
-      .filter(Boolean)
+      .flatMap((a) => {
+        const email = safe(a.address, 256).toLowerCase()
+        if (!email) return []
+        const name = safe(a.name, 120)
+        if (name && name.toLowerCase() !== email) names?.set(email, name)
+        return [email]
+      })
   const toList = addresses(m.to)
-  const ccList = addresses(m.cc)
+  const ccList = addresses(m.cc, ccNames)
   const messageId = ids(m.messageId)[0] || safe(m.messageId).toLowerCase()
   return {
     runs,
@@ -271,6 +411,7 @@ export function extract(parser, m) {
     refs: [...new Set([...ids(m.inReplyTo), ...ids(m.references)])],
     toList,
     ccList,
+    ccNames: ccNames.size ? Object.fromEntries(ccNames) : undefined,
     recipients: [...toList, ...ccList],
     recipientName: safe(m.to?.[0]?.name, 120),
   }

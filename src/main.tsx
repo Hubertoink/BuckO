@@ -23,6 +23,8 @@ import './flow.css'
 import { GrainFlow, Logowave, type Palette } from './GrainFlow'
 import { useAI } from './assistant'
 import { BandForm } from './Bands'
+import { ArtistProfile } from './ArtistProfile'
+import './artistProfile.css'
 import { ProfileFrame } from './ProfileFrame'
 import {
   WriteMail,
@@ -612,7 +614,11 @@ function App() {
 
         {profile && (
           <ProfileFrame key={profile.id + (profile.deleted ? '-bin' : '')}>
-            <Inspector b={profile} a={a} profile dismiss={close} />
+            {live && !profile.deleted ? (
+              <ArtistProfile b={profile} a={a} dismiss={close} />
+            ) : (
+              <Inspector b={profile} a={a} profile />
+            )}
           </ProfileFrame>
         )}
         {modal?.type === 'search' && (
@@ -647,7 +653,7 @@ function App() {
           </div>
         )}
       </Dialog>
-      {msg && !modal && (
+      {msg && (!modal || modal.type === 'artist') && (
         <div className="toast" role="status">
           {msg}
         </div>

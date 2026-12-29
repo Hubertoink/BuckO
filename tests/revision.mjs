@@ -63,6 +63,12 @@ try {
       .evaluate((el) => getComputedStyle(el).opacity),
     '1',
   )
+  await click('Seitenleiste ausblenden')
+  await click('Nächste Nachricht')
+  assert(await p.locator('.inbox > .inspector').isHidden())
+  await click('Vorherige Nachricht')
+  await click('Seitenleiste einblenden')
+  assert(await p.locator('.inbox > .inspector').isVisible())
   await click('E-Mail-Genres bearbeiten')
   await shot('genres')
   await p.locator('.hintTag').click()

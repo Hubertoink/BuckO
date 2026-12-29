@@ -12,9 +12,8 @@ import {
 import { DiscardDraft } from './MailDecision'
 import { ThreadLink } from './ThreadLink'
 import { BandCheck } from './BandCheck'
-import { BandContact, BandName } from './BandContact'
-import { Research } from './Research'
-import { RemoveBand, RestoreBand } from './BandRemoval'
+import { BandName } from './BandContact'
+import { RestoreBand } from './BandRemoval'
 import { Genres } from './Genres'
 import { live } from './mode'
 import {
@@ -25,7 +24,6 @@ import {
   CalendarCheck,
   CalendarClock,
   CalendarRange,
-  CheckCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -37,6 +35,8 @@ import {
   MailOpen,
   MapPin,
   Paperclip,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
   MessageSquareReply,
   SlidersHorizontal,
@@ -80,17 +80,41 @@ import {
   loadLetters,
   type Thread,
   BandLinks,
-  BandPhotos,
   BandRuleTags,
   uniqueTags,
   CoverPicker,
-  WebCover,
   useLetters,
   useUnread,
   statusOf,
   fileURL,
 } from './Correspondence'
 import { Photo, Player } from './Player'
+import { visibleCc } from './mailCc'
+
+function MailCc({
+  message,
+  thread,
+  own,
+  primary,
+}: {
+  message: Thread['messages'][number]
+  thread: Thread
+  own?: string
+  primary?: string
+}) {
+  if (!message.ccList?.length) return null
+  const people = visibleCc(message, thread, own, primary)
+  if (!people.length) return null
+  const title = people
+    .map(({ email, name }) => (name === email ? email : `${name} <${email}>`))
+    .join(', ')
+  return (
+    <div className="mailCc" title={title}>
+      <span>Cc</span>
+      <bdi>{people.map((p) => p.name).join(', ')}</bdi>
+    </div>
+  )
+}
 
 function MailDate({ thread: t }: { thread?: Thread }) {
   const { artists, events } = useDB()
@@ -162,29 +186,18 @@ export function Inspector({
   b,
   a,
   profile = false,
-  dismiss,
 }: {
   b: Band
   a: Actions
   profile?: boolean
-  dismiss?: () => void
 }) {
   const { events, patch, artists } = useDB()
   const [history, show] = useState(false)
   const catalog = useLetters()
   const thread = catalog.inbox.get(b.receivedId || 0)
-  const fresh = b.manual || (b.originalEmail && b.originalEmail !== b.email)
-  const target =
-    live && profile && !fresh
-      ? replyTarget(catalog, b.email, b.receivedId, b)
-      : undefined
-  const conversation = catalog.inbox.get(target?.inbound || 0)
-  const answer = conversation?.messages.find(
-    (m) => m.sent && m.id === target?.answeredBy,
-  )
   if (b.deleted)
     return (
-      <aside className="inspector">
+      <aside className="inspector" id={profile ? undefined : 'mail-inspector'}>
         <div className="inside">
           <h3>{b.name}</h3>
           <p className="muted">Bandprofil im Papierkorb</p>
@@ -196,7 +209,7 @@ export function Inspector({
     .filter((s) => artists[s.band]?.group === b.group)
     .sort((a, b) => a.date.localeCompare(b.date))
   return (
-    <aside className="inspector">
+    <aside className="inspector" id={profile ? undefined : 'mail-inspector'}>
       <div className="coverWrap">
         <button
           className="portrait"
@@ -223,46 +236,19 @@ export function Inspector({
             <BandName key={'name' + b.id} band={b} />
             <City key={b.id} band={b} />
             <CoverPicker b={b} />
-            {profile && <BandPhotos key={'photos' + b.id} b={b} />}
           </>
         )}
       </div>
       {profile && (
         <div className="kit">
-          {live && <WebCover key={b.group} b={b} />}
-          {live ? (
-            <BandContact
-              key={b.id}
-              band={b}
-              compose={() => a.compose('contact', b.id)}
-            />
-          ) : (
-            <>
-              <h3>Electronic Press Kit</h3>
-              <p>
-                {b.name}
-                {b.city ? ' aus ' + b.city : ''}
-                <br />
-                {b.sender} · {b.email}
-              </p>
-            </>
-          )}
-          {live ? <BandLinks b={b} /> : <Player band={b} />}
-          {answer && conversation && (
-            <div className="answeredNote flex">
-              <CheckCheck />
-              <span>
-                Von dir beantwortet ·{' '}
-                <time dateTime={answer.stamp}>
-                  {new Date(answer.stamp).toLocaleString('de-DE', {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  })}
-                </time>
-              </span>
-              <SourceMail thread={conversation} source={answer.id} history />
-            </div>
-          )}
+          <h3>Electronic Press Kit</h3>
+          <p>
+            {b.name}
+            {b.city ? ' aus ' + b.city : ''}
+            <br />
+            {b.sender} · {b.email}
+          </p>
+          <Player band={b} />
           <div className="flex pair">
             {!b.manual && (
               <button className="btn" onClick={() => a.select(b.id)}>
@@ -275,11 +261,7 @@ export function Inspector({
               disabled={!b.email}
               onClick={() => a.compose('reply', b.id)}
             >
-              {fresh
-                ? 'Nachricht schreiben'
-                : answer
-                  ? 'Weiterschreiben'
-                  : 'Antworten'}
+              {b.manual ? 'Nachricht schreiben' : 'Antworten'}
             </button>
           </div>
         </div>
@@ -301,7 +283,7 @@ export function Inspector({
             <BandLinks b={b} />
           </>
         )}
-        {live && profile && <Research key={b.group} band={b} />}
+
         {live && <BandRuleTags band={b} />}
         <Genres b={b} />
         <div className="flex between">
@@ -400,7 +382,6 @@ export function Inspector({
             onChange={(e) => patch(b.id, { note: e.target.value })}
           />
         </section>
-        {profile && live && <RemoveBand band={b} dismiss={dismiss} />}
       </div>
     </aside>
   )
@@ -585,6 +566,8 @@ function localPreview(text: string) {
   ).replace(/\s+/g, ' ')
 }
 
+const inspectorKey = 'bucko.inbox.inspectorClosed'
+
 export function Inbox({
   inboxPage,
   incoming,
@@ -615,6 +598,34 @@ export function Inbox({
   back: () => void
 }) {
   const { artists, patch, drafts } = useDB()
+  const [inspectorClosed, setInspectorClosed] = useState(() => {
+    try {
+      return localStorage.getItem(inspectorKey) === 'true'
+    } catch {
+      return false
+    }
+  })
+  const toggleLabel = inspectorClosed ? 'Seitenleiste einblenden' : 'Seitenleiste ausblenden'
+  const inspectorToggle = (
+    <button
+      type="button"
+      className="icon inspectorToggle"
+      aria-label={toggleLabel}
+      title={toggleLabel}
+      aria-expanded={!inspectorClosed}
+      aria-controls="mail-inspector"
+      onClick={() => {
+        setInspectorClosed(!inspectorClosed)
+        try {
+          localStorage.setItem(inspectorKey, String(!inspectorClosed))
+        } catch {
+          // The view still works when local storage is unavailable.
+        }
+      }}
+    >
+      {inspectorClosed ? <PanelRightOpen /> : <PanelRightClose />}
+    </button>
+  )
   const [tab, setTab] = useState(0),
     [reverse, sort] = useState(false),
     [filter, setFilter] = useState(-1)
@@ -1173,6 +1184,7 @@ export function Inbox({
     <div
       className={
         'inbox ' +
+        (inspectorClosed ? 'inspectorClosed ' : '') +
         (open && (sentFolder ? sent.length : selected) ? 'reading' : '')
       }
     >
@@ -1499,6 +1511,7 @@ export function Inbox({
                           })}
                         </small>
                       </div>
+                      <MailCc message={m} thread={t} own={config?.user} />
                       <p>{m.subject}</p>
                       <MailPreview text={m.preview ?? ''} />
                       <div className="flex between">
@@ -1605,6 +1618,14 @@ export function Inbox({
                                 : x.time}
                             </small>
                           </div>
+                          {t && latest && (
+                            <MailCc
+                              message={latest}
+                              thread={t}
+                              own={config?.user}
+                              primary={m?.email}
+                            />
+                          )}
                           <p>
                             {latest?.sent ? 'Du · ' : ''}
                             {latest?.subject || x.subject}
@@ -1742,6 +1763,7 @@ export function Inbox({
         </div>
       ) : entry ? (
         <Incoming
+          inspectorToggle={inspectorToggle}
           match={match}
           key={entry.id + '-' + match}
           entry={entry}
@@ -1865,6 +1887,7 @@ export function Inbox({
               >
                 <ChevronRight />
               </button>
+              {inspectorToggle}
             </div>
             <div className="letterScroll" key={id}>
               <Letter b={b} a={a} match={match} />
@@ -1878,6 +1901,7 @@ export function Inbox({
 }
 
 function Incoming({
+  inspectorToggle,
   draftLinks,
   unread,
   toggleRead,
@@ -1894,6 +1918,7 @@ function Incoming({
   flags,
 }: {
   match?: number
+  inspectorToggle: React.ReactNode
   draftLinks: React.ReactNode
   unread: boolean
   toggleRead: () => void
@@ -1998,6 +2023,7 @@ function Incoming({
           >
             <ChevronRight />
           </button>
+          {inspectorToggle}
         </div>
         <div className="letterScroll">
           <div className="letter enter inbound">
@@ -2052,7 +2078,7 @@ function Incoming({
           </div>
         </div>
       </main>
-      <aside className="inspector">
+      <aside className="inspector" id="mail-inspector">
         <div className="inside assistantSummary">
           <div className="flex">
             <Sparkles /> {reason}
