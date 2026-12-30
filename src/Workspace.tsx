@@ -32,7 +32,7 @@ export type Activity = {
 }
 const defaultAssistance={ sites:true, search:true, pdf:false, calendar:true }
 type Config = {
-  senderRules?: Record<string, boolean>
+  senderRules?: import('../server/mail-filter').MailFilter[]
   pendingTrash?: number
   assistance?: typeof defaultAssistance
   epk?: { drive: boolean; mail: boolean; sort: boolean; summary: boolean; cover?: boolean }

@@ -53,6 +53,7 @@ export function useDestinations() {
 }
 
 export type FolderEdit = {
+  forRule?: boolean
   item?: CustomFolder
   parent: number
   after?: (id: number) => void
@@ -191,6 +192,8 @@ export function FolderEditor({
               ? 'Ordner löschen'
               : item
                 ? 'Speichern'
+                : edit.forRule
+                  ? 'Erstellen und auswählen'
                 : after
                   ? 'Erstellen und verschieben'
                   : 'Erstellen'}

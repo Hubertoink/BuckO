@@ -1,5 +1,20 @@
 import { address } from './contacts.mjs'
 import { decode, digest } from './organize.mjs'
+import { randomUUID } from 'node:crypto'
+import { matchesFilter, validFilter } from './mail-filter.ts'
+
+// Original installations stored exact sender -> IMAP booleans. Keep them
+// intact until the first edit and assign a stable identifier on read.
+export function readFilters(raw = {}) {
+  if (Array.isArray(raw)) return raw
+  return Object.entries(raw).map(([email, imap]) => ({
+    id: digest(email),
+    mode: 'all',
+    folder: 4,
+    imap,
+    conditions: [{ field: 'email', op: 'equals', value: email }],
+  }))
+}
 
 export const mailboxId = (mail) =>
   mail ? digest(mail.host.toLowerCase() + '\n' + mail.user) : ''
@@ -43,7 +58,19 @@ export function senderProposal(question, threads, thread, rules = {}) {
     }
   }
   const senders = [...matches].sort()
-  const active = thread == null ? Object.keys(rules).filter(mentioned) : []
+  const active =
+    thread == null
+      ? readFilters(rules)
+          .filter(
+            (r) =>
+              r.folder === 4 &&
+              r.conditions.length === 1 &&
+              r.conditions[0].field === 'email' &&
+              r.conditions[0].op === 'equals',
+          )
+          .map((r) => address(r.conditions[0].value))
+          .filter(mentioned)
+      : []
   if (!senders.length && active.length)
     return {
       text:
@@ -54,29 +81,29 @@ export function senderProposal(question, threads, thread, rules = {}) {
     }
   return {
     text: senders.length
-      ? 'Wähle die genaue Absenderadresse. Du kannst vorhandene Eingänge einmalig verschieben oder auch eine Regel für neue Mails anlegen. Noch wurde nichts verschoben.'
+      ? 'Wähle eine Adresse als Ausgangspunkt. Du kannst die Bedingungen und das Ziel vor dem Verschieben ändern.'
       : 'Ich finde dazu keine eingehenden Mails. Nenne die genaue Absenderadresse oder wähle per Rechtsklick auf die Mail „Absenderregel erstellen“.',
     senders,
     genres: [],
   }
 }
 
-export async function trashFrom(cx, email, ids, account) {
+export async function trashFrom(cx, ids, account) {
   const { rows } = await cx.query(
     `WITH selected AS (
        SELECT l.id, i.id AS inbound, i.decision, i.uid FROM letters l
        JOIN inbound i ON i.id=l.inbound_id
        WHERE l.id=ANY($1::int[]) AND NOT l.sent AND l.trash_origin IS NULL
-         AND i.decision <> 'trash' AND lower(trim(i.message->>'email'))=$2
+         AND i.decision <> 'trash'
        ORDER BY l.id FOR UPDATE OF l,i
      ), moved AS (
        UPDATE inbound i SET decision='trash',queued=false FROM selected s
        WHERE i.id=s.inbound RETURNING i.id
      )
      UPDATE letters l SET trash_origin=s.decision,
-       pending_trash=CASE WHEN s.uid IS NOT NULL THEN nullif($3,'') END
+       pending_trash=CASE WHEN s.uid IS NOT NULL THEN nullif($2,'') END
      FROM selected s WHERE l.id=s.id RETURNING l.pending_trash`,
-    [ids, email, account],
+    [ids, account],
   )
   return {
     moved: rows.length,
@@ -84,49 +111,131 @@ export async function trashFrom(cx, email, ids, account) {
   }
 }
 
-export async function saveSenderRule(db, check, c, body) {
-  const email = address(body.email)
-  check(email && email !== address(c.mail?.user))
-  const { ids, imap, action } = body
-  check(['once', 'always', 'remove'].includes(action))
+export async function saveSenderRule(db, check, c, body, letters) {
+  const { action, ids } = body
+  check(['once', 'always', 'remove', 'edit'].includes(action))
   check(
-    Array.isArray(ids) && ids.every((id) => Number.isSafeInteger(id) && id > 0),
+    Array.isArray(ids) &&
+      ids.every(
+        (id) => Number.isSafeInteger(id) && id > 0 && id <= 2147483647,
+      ) &&
+      new Set(ids).size === ids.length,
   )
-  check(typeof imap === 'boolean' && (!imap || c.mail))
   check(action === 'remove' ? !ids.length : action !== 'once' || ids.length)
+  // Older, already-open clients can still submit a single exact sender.
+  const legacy = !body.rule && address(body.email)
+  const rule = legacy ? readFilters({ [legacy]: body.imap })[0] : body.rule
+  const editing = action === 'edit' || action === 'remove'
+  if (action !== 'remove') {
+    check(validFilter(rule) && (!rule.imap || c.mail))
+    check(
+      !rule.conditions.some(
+        (x) =>
+          x.field === 'email' &&
+          x.op === 'equals' &&
+          address(x.value) === address(c.mail?.user),
+      ),
+    )
+  }
+  const key = mailboxId(c.mail) || 'local'
+  const owners = new Set()
+  if (ids.length) {
+    const expected = new Set(ids)
+    const { threads } = await letters.catalogue()
+    for (const t of threads) {
+      if (body.thread != null && t.id !== body.thread) continue
+      for (const m of t.group) {
+        if (!expected.has(m.id)) continue
+        check(m.inbound && t.owner && matchesFilter(rule, m, c.mail?.user), 409)
+        owners.add(t.owner)
+        expected.delete(m.id)
+      }
+    }
+    check(!expected.size, 409)
+  }
   const cx = await db.connect()
   try {
     await cx.query('BEGIN')
-    const key = mailboxId(c.mail) || 'local'
+    if (action !== 'remove' && rule.folder >= 6) {
+      await cx.query('LOCK TABLE mail_folders IN SHARE MODE')
+      check(
+        (
+          await cx.query('SELECT 1 FROM mail_folders WHERE id=$1', [
+            rule.folder,
+          ])
+        ).rowCount,
+        409,
+      )
+    }
     const {
       rows: [settings],
     } = await cx.query(
-      'SELECT sender_rules, vault FROM bucko_settings WHERE id=1 FOR UPDATE',
+      'SELECT sender_rules,vault FROM bucko_settings WHERE id=1 FOR UPDATE',
     )
     check(digest(settings.vault) === c.settingsVersion, 409)
-    const rules = settings.sender_rules[key] || {}
-    if (action === 'always') {
-      const found = await cx.query(
-        "SELECT 1 FROM inbound WHERE lower(trim(message->>'email'))=$1 LIMIT 1",
-        [email],
+    const rules = readFilters(settings.sender_rules[key])
+    if (action !== 'once') {
+      const index = rules.findIndex(
+        (r) => r.id === (legacy ? rule.id : body.id),
       )
-      check(found.rowCount && !Object.hasOwn(rules, email), 409)
-      rules[email] = imap
-    } else if (action === 'remove') {
-      delete rules[email]
-    }
-    if (action !== 'once')
+      if (editing) {
+        check(index >= 0, 409)
+        if (!legacy)
+          check(
+            JSON.stringify(rules[index]) === JSON.stringify(body.previous),
+            409,
+          )
+      }
+      if (action === 'remove') rules.splice(index, 1)
+      else {
+        const { folder, imap, mode } = rule
+        const conditions = rule.conditions.map(({ field, op, value }) => ({
+          field,
+          op,
+          value: value.trim(),
+        }))
+        const next = {
+          id: editing ? rules[index].id : legacy ? rule.id : randomUUID(),
+          folder,
+          imap,
+          mode,
+          conditions,
+        }
+        const signature = (r) =>
+          JSON.stringify([
+            r.mode,
+            r.conditions
+              .map((x) => [x.field, x.op, x.value.toLowerCase()])
+              .sort(),
+          ])
+        check(
+          !rules.some(
+            (r, i) => i !== index && signature(r) === signature(next),
+          ),
+          409,
+        )
+        if (editing) rules[index] = next
+        else rules.unshift(next)
+      }
       await cx.query(
         'UPDATE bucko_settings SET sender_rules=sender_rules || $1::jsonb WHERE id=1',
         [{ [key]: rules }],
       )
-    const result = await trashFrom(
-      cx,
-      email,
-      ids,
-      imap ? mailboxId(c.mail) : '',
-    )
-    check(result.moved === ids.length, 409)
+    }
+    let result = { moved: 0, pending: 0 }
+    if (ids.length) {
+      if (rule.folder === 4) {
+        result = await trashFrom(cx, ids, rule.imap ? mailboxId(c.mail) : '')
+        check(result.moved === ids.length, 409)
+      } else {
+        const changed = await cx.query(
+          'UPDATE letters SET manual_folder=$1 WHERE id=ANY($2::int[]) AND trash_origin IS NULL',
+          [rule.folder, [...owners]],
+        )
+        check(changed.rowCount === owners.size, 409)
+        result.moved = changed.rowCount
+      }
+    }
     await cx.query('COMMIT')
     return result
   } catch (e) {

@@ -555,7 +555,9 @@ export function library({ db, config, changed, runInteractive, check, artistChec
       if (body.remove === true) {
         check(byId.has(id) && !all.some((f) => f.parent === id), 409)
         const used = await cx.query(
-          'select 1 from letters where manual_folder=$1 union all select 1 from bucko_settings where exists(select from jsonb_each_text(mail_rules) r where r.value=$2)',
+          `select 1 from letters where manual_folder=$1 union all select 1 from bucko_settings
+           where exists(select from jsonb_each_text(mail_rules) r where r.value=$2)
+              or jsonb_path_exists(sender_rules, '$.*[*].folder ? (@ == $target)',jsonb_build_object('target',$2::text::int))`,
           [id, String(id)],
         )
         check(!used.rowCount, 409)

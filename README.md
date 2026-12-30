@@ -188,6 +188,10 @@ Bei der Suche nach Auftrittsinteresse zeigt Bucko nur Treffer mit einem wörtlic
 
 ### Absenderregeln
 
-Rechtsklick auf eine eingehende Mail → **Absenderregel erstellen**. Auch eine Bitte im Chat, Mails eines Absenders in den Papierkorb zu verschieben, öffnet nach Auswahl der Adresse eine Vorschau. Prüfe Adresse, Anzahl und Betreffzeilen. Du kannst vorhandene Eingänge einmalig verschieben und neue Mails dieser Adresse automatisch aussortieren. Unter **Posteingang → Mailregeln** lässt sich die Regel für neue Mails wieder entfernen. Frei formulierte KI-Regeln bleiben Hinweise zur Einordnung.
+Rechtsklick auf eine eingehende Mail → **Absenderregel erstellen**. Du kannst die vorgeschlagene Adresse ändern und bis zu acht Bedingungen für E-Mail-Adresse, Domain, Absendername und Betreff kombinieren. Wähle, ob alle Bedingungen oder mindestens eine zutreffen muss. Die Vorschau zeigt Treffer und Absender. Klappe sie auf, um die Betreffzeilen zu prüfen. Auch der Chat öffnet für Papierkorb-Anfragen diese Vorschau.
+
+Mit **Domain ist agentur.de** und **Betreff enthält Booking** lassen sich beispielsweise Anfragen mehrerer Kontakte in einen neuen Ordner „Konzertanfragen“ verschieben. Wähle dafür **alle Bedingungen**. Der Domainvergleich erfasst genau diese Domain. Groß- und Kleinschreibung spielen keine Rolle. Im Dialog kannst du den Zielordner direkt erstellen. Du entscheidest, ob du vorhandene Treffer jetzt verschiebst und ob die Regel künftig gelten soll.
+
+Unter **Posteingang → Mailregeln** öffnest du eine Regel zum Bearbeiten. Für neue Eingänge gilt die erste passende Regel von oben. Neue Regeln stehen oben. Ein regulärer Ordner gilt für den ganzen Verlauf, der Papierkorb nur für passende Eingänge. Das Entfernen einer Regel lässt bereits verschobene Mails an ihrem Platz. Frei formulierte KI-Regeln bleiben Hinweise zur Einordnung.
 
 Standardmäßig betrifft die Aktion nur Bucko. Mit **Auch Originale im IMAP-Postfach verschieben** verschiebt Bucko beim Abruf passende Originale aus dem IMAP-Eingang in den Papierkorb des Anbieters. Dessen Löschfristen gelten. Wiederherstellen in Bucko holt nur die lokale Kopie zurück. Ausstehende Verschiebungen stehen unter **Einstellungen → E-Mail**.

@@ -38,7 +38,8 @@ import {
   probe,
 } from './organize.mjs'
 import { address, collectSent } from './contacts.mjs'
-import { mailboxId, saveSenderRule, trashFrom, flushTrash, senderProposal } from './sender-rules.mjs'
+import { mailboxId, readFilters, saveSenderRule, trashFrom, flushTrash, senderProposal } from './sender-rules.mjs'
+import { matchesFilter } from './mail-filter.ts'
 
 const {
   BUCKO_ORIGIN: origin,
@@ -98,7 +99,7 @@ async function config() {
     ...settings,
     settingsVersion: digest(row.vault),
     rules: row.mail_rules,
-    senderRules: row.sender_rules[mailboxId(settings.mail) || 'local'] || {},
+    senderRules: readFilters(row.sender_rules[mailboxId(settings.mail) || 'local']),
     marketingScan: row.marketing_scan,
     sent: row.sent_state,
     outbox: row.outbox_state,
@@ -304,12 +305,8 @@ async function ingest(m, c, validity = null, uid = null, backfill = false) {
     ? new Date(m.received)
     : new Date()
   const { detail, ...stored } = m
-  const email = address(m.email)
-  const blocked =
-    !backfill &&
-    email &&
-    email !== address(c.mail?.user) &&
-    Object.hasOwn(c.senderRules, email)
+  const rule = backfill ? undefined : c.senderRules.find(r => matchesFilter(r,m,c.mail?.user))
+  const blocked = rule?.folder === 4
   const queued =
     !blocked &&
     !!(c.key && c.autoAI && (!backfill || eligible || c.fullHistory))
@@ -337,13 +334,10 @@ async function ingest(m, c, validity = null, uid = null, backfill = false) {
     )
     if (rowCount) {
       const id = await letters.save(m, added.id, cx)
-      if (blocked && id)
-        await trashFrom(
-          cx,
-          email,
-          [id],
-          c.senderRules[email] ? mailboxId(c.mail) : '',
-        )
+      if (id && rule) {
+        if (blocked) await trashFrom(cx, [id], rule.imap ? mailboxId(c.mail) : '')
+        else await cx.query('UPDATE letters SET manual_folder=$1 WHERE id=$2', [rule.folder,id])
+      }
     }
     await cx.query('COMMIT')
     if (rowCount) {
@@ -686,7 +680,7 @@ const app = createServer(async (req, res) => {
       return reply(200, {})
     }
     if (path === '/api/sender-rule' && !get) {
-      const result = await saveSenderRule(db, check, await config(), body)
+      const result = await saveSenderRule(db, check, await config(), body, letters)
       automationEpoch++
       letters.invalidate()
       if (result.pending) void sync()

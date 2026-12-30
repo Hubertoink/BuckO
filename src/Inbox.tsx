@@ -631,7 +631,7 @@ export function Inbox({
     [filter, setFilter] = useState(-1)
   const config = useServer((s) => s.config)
   const [rulesOpen, editRules] = useState(false)
-  const [ruleEmail, chooseSender] = useState('')
+  const [ruleMail, chooseSender] = useState<Thread['messages'][number]>()
   const [folderEdit, editFolder] = useState<FolderEdit>()
   const [joining, connect] = useState<Thread>()
   const [actions, menu] = useState<RowActions>()
@@ -1058,7 +1058,7 @@ export function Inbox({
       ? {
           ...actions,
           senderRule: contextMessage.email && !contextMessage.sent
-            ? () => chooseSender(contextMessage.email.trim().toLowerCase())
+            ? () => chooseSender(contextMessage)
             : undefined,
           connect: () => connect(contextThread),
           linked: !!contextThread.connections?.length,
@@ -1354,7 +1354,9 @@ export function Inbox({
           />
         )}
         {rulesOpen && <MailRules close={() => editRules(false)} />}
-        {ruleEmail && <SenderRule email={ruleEmail} close={() => chooseSender('')} />}
+        {ruleMail && (
+          <SenderRule email={ruleMail.email} sample={ruleMail} close={() => chooseSender(undefined)} />
+        )}
         {!mail && (
           <div className="tabs flex">
             {['Alle', 'Ungelesen', 'Markiert'].map((t, i) => (

@@ -1,9 +1,53 @@
 import assert from 'node:assert/strict'
 import { workspaceChat } from '../server/workspace-chat.mjs'
-import { senderProposal, moveOriginals } from '../server/sender-rules.mjs'
+import {
+  senderProposal,
+  moveOriginals,
+  readFilters,
+} from '../server/sender-rules.mjs'
+import { matchesFilter, validFilter } from '../server/mail-filter.ts'
 import { decode } from '../server/organize.mjs'
 
 const email = 'reminders@facebookmail.com'
+const [migrated] = readFilters({ [email]: true })
+assert(validFilter(migrated))
+assert.equal(migrated.folder, 4)
+assert(migrated.imap && matchesFilter(migrated, { email }))
+assert(!matchesFilter(migrated, { email: 'registration@facebookmail.com' }))
+assert(!matchesFilter(migrated, { email, sent: true }))
+assert(!matchesFilter(migrated, { email }, email))
+const combined = {
+  ...migrated,
+  folder: 3,
+  imap: false,
+  conditions: [
+    { field: 'domain', op: 'equals', value: '@agentur.de' },
+    { field: 'subject', op: 'contains', value: 'Booking' },
+  ],
+}
+const mail = { email: 'team@agentur.de', subject: 'New BOOKING application' }
+assert(validFilter(combined) && matchesFilter(combined, mail))
+assert(!matchesFilter(combined, { ...mail, email: 'team@otheragentur.de' }))
+assert(
+  matchesFilter(
+    { ...combined, mode: 'any' },
+    { ...mail, email: 'team@otheragentur.de' },
+  ),
+)
+assert(!validFilter({ ...combined, imap: true }))
+assert(!validFilter({ ...combined, conditions: [] }))
+assert(
+  !validFilter({
+    ...combined,
+    conditions: [{ field: 'subject', op: 'excludes', value: 'info' }],
+  }),
+)
+assert(
+  !validFilter({
+    ...combined,
+    conditions: [{ field: 'subject', op: 'contains', value: '  ' }],
+  }),
+)
 const threads = [
   {
     id: 1,
