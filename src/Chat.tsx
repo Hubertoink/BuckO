@@ -23,6 +23,7 @@ import { useLetters, SourceMail } from './Correspondence'
 import { useServer, api, refresh } from './Workspace'
 import { LinkSuggestions } from './Marketing'
 import { live } from './mode'
+import { SenderRule } from './MailOrganization'
 
 // Only animate the verified result. An unverified model answer may be
 // replaced entirely during evidence checks on the server.
@@ -175,6 +176,7 @@ export function Chat({
   const pendingCount = useServer((s) => s.config?.pending || 0)
   const { online, demo } = useAI()
   const [open, toggle] = useState(false)
+  const [sender, chooseSender] = useState('')
   const { artists, patch } = useDB()
   const b = band === undefined ? undefined : artists[band]
   const incoming = useServer((s) => s.incoming)
@@ -192,7 +194,7 @@ export function Chat({
   const finish = useCallback(() => reveal(undefined), [])
   useEffect(finish, [id, hidden, open, finish])
   const list = useRef<HTMLDivElement>(null)
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   const [position, move] = useState<{ left: number; top: number }>()
   const drag = useRef<{ x: number; y: number } | null>(null)
   useEffect(() => {
@@ -202,6 +204,17 @@ export function Chat({
   }, [])
   const turns = chats[id] ?? []
   const value = inputs[id] ?? ''
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field) return
+    const resize = () => {
+      field.style.height = 'auto'
+      field.style.height = field.scrollHeight + 'px'
+    }
+    resize()
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [value, open, hidden, id, online, demo])
   useEffect(() => {
     const el = list.current
     if (!el) return
@@ -243,7 +256,7 @@ export function Chat({
       set((prev) => ({ ...prev, [id]: [...turns, { question, answer }] }))
     } catch {
       fail(id)
-      edit((prev) => ({ ...prev, [id]: question }))
+      edit((prev) => ({ ...prev, [id]: prev[id] || question }))
     } finally {
       busy(null)
       input.current?.focus()
@@ -259,6 +272,7 @@ export function Chat({
       }
       onKeyDown={(e) => {
         if (
+          !sender &&
           e.key === 'Escape' &&
           !(e.target as HTMLElement).closest('.mailModal')
         ) {
@@ -267,6 +281,14 @@ export function Chat({
         }
       }}
     >
+      {sender && (
+        <SenderRule
+          email={sender}
+          thread={local?.id}
+          once
+          close={() => chooseSender('')}
+        />
+      )}
       {open ? (
         <div
           className={'chatWindow' + (live ? ' workspaceChat' : '')}
@@ -412,7 +434,7 @@ export function Chat({
                 <p className="privacy">
                   {online
                     ? live
-                      ? 'Die KI durchsucht Mails, Bands und Kalender. Du kannst Textvorschläge kopieren oder als bearbeitbaren Entwurf öffnen. Frage, kurzer Chatverlauf, Booking-Wissen, Regeln und passende Auszüge gehen an OpenAI. Es können API-Kosten entstehen.'
+                      ? 'Frag nach Mails, Bands oder Terminen. Du kannst Entwürfe öffnen und Mails nach Absender in den Papierkorb verschieben. Vor dem Verschieben bestätigst du die Auswahl. Für KI-Antworten gehen Frage, kurzer Verlauf, Booking-Wissen, Regeln und passende Auszüge an OpenAI. Es können API-Kosten entstehen.'
                       : 'Beim Senden gehen deine Frage, der Chatverlauf und ' +
                         (b
                           ? 'die angezeigte Mail mit Booking-Daten'
@@ -479,6 +501,17 @@ export function Chat({
                         Jetzt öffentlich suchen und ergänzen
                       </button>
                     )}
+                  {live &&
+                    !typing &&
+                    answer.senders?.map((email) => (
+                      <button
+                        className="prompt"
+                        key={email}
+                        onClick={() => chooseSender(email)}
+                      >
+                        {email} · Auswahl prüfen
+                      </button>
+                    ))}
                   {live && !typing && <EvidenceList answer={answer} />}
                   {!typing &&
                     b &&
@@ -539,8 +572,20 @@ export function Chat({
               send(value)
             }}
           >
-            <input
+            <textarea
               ref={input}
+              rows={1}
+              title="Enter zum Senden · Umschalt + Enter für eine neue Zeile"
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter' &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault()
+                  if (!e.repeat) void send(value)
+                }
+              }}
               value={value}
               onChange={(e) => edit({ ...inputs, [id]: e.target.value })}
               placeholder="Frage stellen …"

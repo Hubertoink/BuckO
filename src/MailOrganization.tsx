@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Dialog } from '@mui/material'
 import { ChevronDown, MapPin, Pencil } from 'lucide-react'
 import { useDB, type Band } from './data'
-import { api, categories, refresh } from './Workspace'
+import { api, categories, refresh, useServer } from './Workspace'
 import {
   useLetters,
   loadLetters,
@@ -130,7 +130,173 @@ export function MailTag({
     </div>
   )
 }
+export function SenderRule({
+  email,
+  once,
+  thread,
+  close,
+}: {
+  email: string
+  once?: boolean
+  thread?: number
+  close: () => void
+}) {
+  const config = useServer((s) => s.config)
+  const active = config?.senderRules?.[email]
+  const [messages] = useState(() =>
+    (useLetters.getState().bySender.get(email) || [])
+      .filter((x) => thread === undefined || x.thread.id === thread)
+      .map((x) => x.message)
+      .filter((m) => m.inbound)
+      .sort((a, b) => b.stamp.localeCompare(a.stamp)),
+  )
+  const [existing, include] = useState(!!messages.length && !!once)
+  const [future, enable] = useState(!once && active === undefined)
+  const [imap, mirror] = useState(active ?? false)
+  const [busy, wait] = useState(false)
+  const [error, fail] = useState('')
+  const [status, finish] = useState('')
+  async function save() {
+    wait(true)
+    fail('')
+    try {
+      const { moved, pending } = await api('sender-rule', {
+        email,
+        imap,
+        action: future ? 'always' : 'once',
+        ids: existing ? messages.map((m) => m.id) : [],
+      })
+      finish(
+        [
+          future && 'Absenderregel aktiviert.',
+          moved > 0 &&
+            moved +
+              (moved === 1 ? ' Mail' : ' Mails') +
+              ' im Bucko-Papierkorb.',
+          pending > 0 &&
+            'Beim nächsten IMAP-Abruf werden die Originale verschoben.',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      )
+      void Promise.all([loadLetters(), refresh()]).catch(() =>
+        fail('Bitte die Ansicht neu laden.'),
+      )
+    } catch {
+      fail(
+        'Änderung fehlgeschlagen. Bitte die Auswahl erneut öffnen und prüfen.',
+      )
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <Dialog
+      className="dialog"
+      open
+      fullWidth
+      maxWidth="xs"
+      onClose={busy ? undefined : close}
+      aria-label="Absenderregel"
+    >
+      <div className="form senderRule">
+        <h2>In den Papierkorb</h2>
+        <strong>{email}</strong>
+        {status ? (
+          <p role="status">{status}</p>
+        ) : (
+          <>
+            <p>
+              Nur Eingänge von genau dieser Adresse. Andere Absender und eigene
+              Antworten bleiben erhalten.
+            </p>
+            {active !== undefined ? (
+              <p>
+                Regel für neue Mails aktiv ·{' '}
+                {active ? 'Bucko und IMAP' : 'nur Bucko'}
+              </p>
+            ) : (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={future}
+                  onChange={(e) => enable(e.target.checked)}
+                />
+                Neue Mails immer verschieben
+              </label>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                disabled={!messages.length}
+                checked={existing}
+                onChange={(e) => include(e.target.checked)}
+              />
+              {messages.length} vorhandene{' '}
+              {messages.length === 1 ? 'Mail' : 'Mails'}{' '}
+              {thread === undefined
+                ? 'aus allen Bucko-Ordnern'
+                : 'aus diesem Verlauf'}{' '}
+              verschieben
+            </label>
+            {!!messages.length && (
+              <details>
+                <summary>Betreffzeilen prüfen</summary>
+                <div>
+                  {messages.map((m) => (
+                    <p key={m.id}>
+                      {new Date(m.stamp).toLocaleDateString('de-DE')} ·{' '}
+                      {m.subject}
+                    </p>
+                  ))}
+                </div>
+              </details>
+            )}
+            {config?.mail && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={imap}
+                  onChange={(e) => mirror(e.target.checked)}
+                />
+                Auch Originale im IMAP-Postfach verschieben
+              </label>
+            )}
+            <p>
+              {imap
+                ? 'Bucko verschiebt Originale aus dem IMAP-Eingang in den Papierkorb des Anbieters. Dort können sie automatisch gelöscht werden. Wiederherstellen in Bucko gilt nur lokal.'
+                : 'Das Original bleibt im Postfach. Du kannst die Mail im Bucko-Papierkorb wiederherstellen.'}
+            </p>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <div className="flex bottom">
+          <button className="btn" disabled={busy} onClick={close}>
+            {status ? 'Schließen' : 'Abbrechen'}
+          </button>
+          <span className="grow" />
+          {!status && (
+            <button
+              className="btn primary"
+              disabled={busy || (!future && !existing)}
+              onClick={save}
+            >
+              {future
+                ? existing
+                  ? 'Aktivieren und verschieben'
+                  : 'Regel aktivieren'
+                : 'Jetzt verschieben'}
+            </button>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
 export function MailRules({ close }: { close: () => void }) {
+  const senders = useServer((s) => s.config?.senderRules)
+  const pending = useServer((s) => s.config?.pendingTrash)
   const targets = useDestinations()
   const [rules, set] = useState({ ...useLetters.getState().rules })
   const [busy, wait] = useState(false)
@@ -146,6 +312,50 @@ export function MailRules({ close }: { close: () => void }) {
     >
       <div className="form mailRules">
         <h2>Mailregeln</h2>
+        <h3>Absender → Papierkorb</h3>
+        <p>
+          Rechtsklick auf eine Mail → Absenderregel erstellen. Entfernen stoppt
+          die Regel für neue Mails.
+        </p>
+        {Object.entries(senders || {}).map(([email, imap]) => (
+          <div className="flex between senderRow" key={email}>
+            <span>
+              {email}
+              <small>{imap ? 'Bucko und IMAP' : 'Nur Bucko'}</small>
+            </span>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              aria-label={'Regel entfernen für ' + email}
+              onClick={async () => {
+                wait(true)
+                try {
+                  await api('sender-rule', {
+                    action: 'remove',
+                    email,
+                    ids: [],
+                    imap: false,
+                  })
+                  await refresh()
+                } catch {
+                  fail(true)
+                } finally {
+                  wait(false)
+                }
+              }}
+            >
+              Entfernen
+            </button>
+          </div>
+        ))}
+        {!!pending && (
+          <p role="status">
+            {pending} ausstehende IMAP-Verschiebungen · siehe Einstellungen →
+            E-Mail
+          </p>
+        )}
+        <h3>Ordner nach Tag</h3>
         <p>
           Wohin gehört ein Gespräch mit diesem Tag? Die Regeln gelten für
           bestehende und neue Verläufe in Bucko. Manuell verschobene Gespräche

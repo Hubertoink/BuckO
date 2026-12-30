@@ -153,7 +153,7 @@ export function library({ db, config, changed, runInteractive, check, artistChec
     cache = undefined
     changed()
   }
-  async function save(m, inbound = null) {
+  async function save(m, inbound = null, transaction) {
     if (!m.detail) return
     const { files, runs, layout = false, ...headers } = m.detail
     const descriptors = files.map(({ bytes, ...f }) => f)
@@ -172,9 +172,9 @@ export function library({ db, config, changed, runInteractive, check, artistChec
       photo: choosePhoto(descriptors),
       dates: local(m).dates,
     }
-    const cx = await db.connect()
+    const cx = transaction || await db.connect()
     try {
-      await cx.query('BEGIN')
+      if (!transaction) await cx.query('BEGIN')
       const {
         rows: [row],
       } = await cx.query(
@@ -194,16 +194,17 @@ export function library({ db, config, changed, runInteractive, check, artistChec
             'insert into mail_files(letter,part,bytes) values($1,$2,$3) on conflict(letter,part) do update set bytes=excluded.bytes',
             [row.id, f.part, f.bytes],
           )
+      if (transaction) return row?.id
       await cx.query('COMMIT')
       if (row) {
         for (const f of files) imageHashes.delete(row.id + ':' + f.part)
         invalidate()
       }
     } catch (e) {
-      await cx.query('ROLLBACK')
+      if (!transaction) await cx.query('ROLLBACK')
       throw e
     } finally {
-      cx.release()
+      if (!transaction) cx.release()
     }
   }
   const recovering = new Map()
@@ -765,7 +766,7 @@ export function library({ db, config, changed, runInteractive, check, artistChec
             [m.inbound_id, body.restore ? m.trash_origin : 'trash'],
           )
         }
-        await cx.query('update letters set trash_origin=$2 where id=$1', [
+        await cx.query('update letters set trash_origin=$2,pending_trash=NULL where id=$1', [
           body.id,
           body.restore ? null : prior,
         ])

@@ -17,7 +17,9 @@ export function PromptEditor({
       <h3>Eigene KI-Regeln</h3>
       <p>
         Schreibe in eigenen Worten, was die KI berücksichtigen soll und welches
-        Tag du bei einem Treffer sehen möchtest.
+        Tag du bei einem Treffer sehen möchtest. KI-Regeln verschieben keine
+        Mails. Für den Papierkorb nutze den Rechtsklick auf eine Mail und
+        „Absenderregel erstellen“.
       </p>
       {rules.map((r, i) => (
         <div className="promptRule" key={i}>

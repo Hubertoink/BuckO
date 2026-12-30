@@ -3,7 +3,7 @@
   "version": "0.4.0",
   "description": "Privater Booking-Workspace für Musikclubs",
   "scripts": {
-    "test": "node tests/booking-ai.mjs && node tests/press.mjs && node tests/band-bios.mjs && node tests/profile-checks.mjs && node tests/materials.mjs && node tests/epk.mjs && node tests/web-kit.mjs && node tests/google-drive.mjs && node tests/smoke.mjs && node tests/revision.mjs && node tests/dock.mjs && node tests/mail-cc.mjs",
+    "test": "node tests/sender-rules.mjs && node tests/booking-ai.mjs && node tests/press.mjs && node tests/band-bios.mjs && node tests/profile-checks.mjs && node tests/materials.mjs && node tests/epk.mjs && node tests/web-kit.mjs && node tests/google-drive.mjs && node tests/smoke.mjs && node tests/revision.mjs && node tests/dock.mjs && node tests/mail-cc.mjs",
     "assistant": "node assistant-server.mjs",
     "build": "tsc && vite build",
     "dev": "vite",

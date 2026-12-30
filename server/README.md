@@ -25,6 +25,8 @@ Starte `docker compose up -d --build` und öffne [den lokalen Dienst](http://127
 
 ## Eigene KI-Regeln
 
+Absenderregeln werden getrennt in `bucko_settings.sender_rules` je Postfach gespeichert. Neue Eingänge mit exakt passender Adresse werden beim Import vor der KI-Warteschlange in den Bucko-Papierkorb gelegt. Der historische Nachimport ist ausgenommen. Die optionale IMAP-Verschiebung bleibt in `letters.pending_trash` bis zum Abgleich vermerkt. Sie setzt einen eindeutigen Trash-Ordner, MOVE, passende UIDVALIDITY, UID, Fingerabdruck und Absender voraus. Der Server leert den Papierkorb nicht. Bei fehlgeschlagenem Abgleich wird die Verschiebung beim nächsten Abruf erneut geprüft. Wiederherstellen in Bucko hebt eine noch ausstehende Verschiebung auf.
+
 Bucko speichert bis zu 20 frei formulierte Regeln mit bis zu 1.600 Zeichen je Regel und insgesamt 12.000 Zeichen im verschlüsselten Einstellungsbereich. Nur aktive Regeln gehen als zusätzlicher Kontext an OpenAI. Die Analyse übernimmt Tags mit überprüfbarem Textausschnitt aus Betreff, Mailtext oder bekanntem Profil. Diese Prüfung garantiert keine inhaltlich korrekte Zuordnung. Das Pausieren, Ändern oder Entfernen einer Regel blendet bisherige Treffer dieser Regel aus. Das Speichern der Regeln startet keine erneute Analyse des gesamten Postfachs.
 
 Die Einzelprüfung über `POST /api/apply-prompts` aktualisiert ausschließlich die zusätzlichen Tags einer eingegangenen Nachricht. Ordnerregeln, manuelle Kategorien und Termine bleiben unverändert. Der Papierkorb für Bands markiert die zusammengehörigen Profile im Workspace als gelöscht. Daten und Cover bleiben zur Wiederherstellung gespeichert.

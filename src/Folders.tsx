@@ -11,6 +11,7 @@ import {
   Pencil,
   Trash2,
   FolderInput,
+  ListFilter,
   Link2,
   Mail,
   MailOpen,
@@ -354,6 +355,7 @@ export type RowActions = {
   connect?: () => void
   linked?: boolean
   move?: (id: number) => void
+  senderRule?: () => void
   remove?: () => void
   restore?: () => void
   open?: () => void
@@ -464,6 +466,12 @@ export function RowMenu({
               >
                 {a.current === 3 ? <Undo2 /> : <Archive />}
                 {a.current === 3 ? 'Zurück in den Posteingang' : 'Archivieren'}
+              </MenuItem>
+            ),
+            a.senderRule && (
+              <MenuItem key="senderRule" onClick={() => run(a.senderRule!)}>
+                <ListFilter />
+                Absenderregel erstellen
               </MenuItem>
             ),
             a.restore && (

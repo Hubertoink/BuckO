@@ -1074,6 +1074,47 @@
     opacity: 0.65;
   }
 }
+.senderRule, .senderRow, .chatList .prompt {
+  overflow-wrap: anywhere;
+}
+.senderRule.form > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  cursor: pointer;
+}
+.senderRule.form > label:not(.lookup) input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.senderRule details {
+  font-size: 13px;
+  color: var(--mute);
+}
+.senderRule summary {
+  cursor: pointer;
+}
+.senderRule details > div {
+  max-height: 22vh;
+  overflow-y: auto;
+}
+.senderRow {
+  padding: 8px 0;
+  gap: 12px;
+  font-size: 13px;
+}
+.senderRow small {
+  display: block;
+  color: var(--mute);
+}
+.mailRules h3 {
+  margin-top: 20px;
+  font-size: 15px;
+}
 .mailRules.form label.flex {
   display: flex;
   align-items: center;

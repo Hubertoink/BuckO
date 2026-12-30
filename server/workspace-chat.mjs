@@ -43,7 +43,7 @@ const norm = (s) =>
     .replace(/[^\p{L}0-9]/gu, '')
 const iso = (s) => (/^\d{4}-\d\d-\d\d$/.test(s) ? s : '')
 const refusal =
-  'Ich kann dein Booking recherchieren und Fragen beantworten. Ich kann dir einen Text zum Kopieren vorschlagen. Ich versende keine E-Mails und ändere keine Daten.'
+  'Ich kann dein Booking recherchieren, Entwürfe schreiben und Mails für den Papierkorb vorschlagen. Verschieben kannst du sie nach Prüfung der Absenderadresse. Ich versende keine E-Mails.'
 const kinds = ['Anfrage', 'Option', 'Bestätigt']
 const states = [
   'Neu',
@@ -197,6 +197,110 @@ function messageText(authored) {
     24000,
   )
 }
+// A slot has no event-name field. Resolve a named concert via the mail
+// attached to the booking, then include the other slots on that night.
+function linkedNights(events, threads, terms) {
+  const nights = new Map()
+  if (!terms.length) return nights
+  const byMail = new Map()
+  const byThread = new Map()
+  for (const t of threads) {
+    byThread.set(t.id, t.group)
+    for (const m of t.group) byMail.set(m.id, m)
+  }
+  const tests = terms.map((term) => [term, matcher(term)])
+  for (const e of events) {
+    const source = byMail.get(e.sourceMail)
+    const messages = source ? [source] : byThread.get(e.sourceThread) || []
+    for (const m of messages) {
+      const text = [m.subject, ...m.runs.map((r) => r.text)].join(' ')
+      const hit = tests.find(([, match]) => match(text))
+      if (hit) {
+        nights.set(e.date, { term: hit[0], message: m.id })
+        break
+      }
+    }
+  }
+  return nights
+}
+
+// Answer simple lineup questions directly, without a model result limit or
+// an accidental filter on the date the application was sent.
+export function monthlyLineup(question, state, threads) {
+  const months =
+    'januar februar märz april mai juni juli august september oktober november dezember'.split(
+      ' ',
+    )
+  const when = question.match(/\b([a-zä]+)\s+(20\d\d)\b/i)
+  if (!when) return
+  const month = months.indexOf(when[1].toLowerCase()) + 1
+  if (!month) return
+  const rest = question
+    .replace(when[0], '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[?.!]+$/, '')
+    .trim()
+  const match = rest.match(
+    /^(?:wer|welche (?:bands?|acts?|künstler|gruppen)) (?:spielen|spielt|treten|tritt|sind)(?: (?:im|auf|bestätigt|gebucht|dabei|bei uns))*(?: (?:bei|beim|auf dem|im) ([\p{L}\d-]+))?(?: (?:im|auf|bestätigt|gebucht|dabei))*$/iu,
+  )
+  if (!match) return
+  const event = match[1]
+  const prefix = when[2] + '-' + String(month).padStart(2, '0') + '-'
+  const slots = state.events.filter(
+    (e) =>
+      e.date.startsWith(prefix) &&
+      state.artists[e.band]?.name &&
+      !state.artists[e.band].deleted,
+  )
+  const terms = event ? [event] : []
+  if (/^wism$/i.test(event)) terms.push('WIZM')
+  const nights = linkedNights(slots, threads, terms)
+  const selected = slots.filter((e) => !event || nights.has(e.date))
+  if (event && !selected.length) return
+  selected.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      (a.time || '').localeCompare(b.time || ''),
+  )
+  const confirmedOnly = /bestätigt|gebucht/i.test(question)
+  const visible = selected.filter((e) => !confirmedOnly || e.kind === 2)
+  const sources = visible.map((e) => ({
+    type: 'calendar',
+    date: e.date,
+    label: state.artists[e.band].name,
+    quote: [state.artists[e.band].name, e.date, e.time, e.role, kinds[e.kind]]
+      .filter(Boolean)
+      .join(' · '),
+    message: nights.get(e.date)?.message,
+  }))
+  const title = [event && nights.values().next().value.term, when[0]]
+    .filter(Boolean)
+    .join(' · ')
+  const lines = sources.map((s, i) => {
+    const slot = visible[i]
+    return [
+      s.date.split('-').reverse().join('.'),
+      s.label,
+      slot.role,
+      kinds[slot.kind],
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  })
+  return {
+    text:
+      title +
+      '\n' +
+      (lines.join('\n') ||
+        (confirmedOnly
+          ? 'Keine bestätigten Auftritte im Kalender.'
+          : 'Keine Auftritte im Kalender.')),
+    sources,
+    genres: [],
+  }
+}
+
 function candidates({ threads, state, plan, scope, terms, folders }) {
   const topics = terms.map(matcher)
   const match = (s) => topics.some((test) => test(s))
@@ -244,7 +348,6 @@ function candidates({ threads, state, plan, scope, terms, folders }) {
           states[b.status],
           b.rating ? b.rating + ' Sterne' : '',
           b.bandInfo ? 'Bandinfo · ' + clean(b.bandInfo, 600) : '',
-
         ]
           .filter(Boolean)
           .join(' · ')
@@ -255,15 +358,27 @@ function candidates({ threads, state, plan, scope, terms, folders }) {
             rows: [{ type: 'artist', band: b.name, text }],
           })
       }
-    if (plan.calendar)
+    if (plan.calendar) {
+      const nights = linkedNights(state.events, threads, terms)
       for (const e of dates) {
-        if (inRange(e.date) && (!topics.length || match(e.text)))
+        const linked = nights.get(e.date)
+        if (inRange(e.date) && (!topics.length || match(e.text) || linked))
           groups.push({
             score: 8,
             date: e.date,
-            rows: [{ type: 'calendar', band: e.band, text: e.text }],
+            rows: [
+              {
+                type: 'calendar',
+                band: e.band,
+                text: e.text,
+                date: e.date,
+                linkedMailTerm: linked?.term,
+                message: linked?.message,
+              },
+            ],
           })
       }
+    }
   }
   if (plan.mail || interest || scope)
     for (const t of threads) {
@@ -697,6 +812,10 @@ export async function workspaceChat({
     )
   )
     return result(refusal)
+  if (thread == null) {
+    const lineup = monthlyLineup(question, state, threads)
+    if (lineup) return lineup
+  }
   const previous = (Array.isArray(history) ? history : [])
     .slice(-3)
     .map((t) => ({

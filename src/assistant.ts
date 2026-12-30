@@ -10,6 +10,7 @@ export type Evidence = {
   message?: number
 }
 export type Answer = {
+  senders?: string[]
   checked?: boolean
   suggestionDate?: string
   publications?: { label: string; url: string }[]

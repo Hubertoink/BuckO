@@ -293,7 +293,7 @@ nav button:after,
   border-color: var(--accent);
 }
 .tagEditor input,
-.chatWindow input {
+.chatWindow textarea {
   outline: none;
   flex: 1;
   min-width: 0;
@@ -506,6 +506,21 @@ nav button:after,
 }
 .chatWindow form {
   margin: 14px;
+  flex-shrink: 0;
+  align-items: flex-end;
+}
+.chatWindow form textarea {
+  box-sizing: border-box;
+  min-height: 34px;
+  max-height: min(174px, 30dvh);
+  padding: 7px 0;
+  line-height: 20px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 .chatWindow form .icon {
   color: #12121a;

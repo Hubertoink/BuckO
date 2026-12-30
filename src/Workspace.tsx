@@ -32,6 +32,8 @@ export type Activity = {
 }
 const defaultAssistance={ sites:true, search:true, pdf:false, calendar:true }
 type Config = {
+  senderRules?: Record<string, boolean>
+  pendingTrash?: number
   assistance?: typeof defaultAssistance
   epk?: { drive: boolean; mail: boolean; sort: boolean; summary: boolean; cover?: boolean }
   marketing?: Promotions
@@ -720,6 +722,12 @@ export function Preferences({ children }: { children: ReactNode }) {
             </section>
             <section>
               <h3>Synchronisierung</h3>
+              {!!c.pendingTrash && (
+                <p role="status">
+                  {c.pendingTrash} noch im IMAP-Papierkorb abzulegen.
+                  {c.error && ' Bitte Papierkorb und IMAP-MOVE-Unterstützung prüfen.'}
+                </p>
+              )}
               {c.mail && (
                 <>
                   <p>

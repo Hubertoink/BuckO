@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Dialog } from '@mui/material'
-import { City, MailTag, tagName, organize, MailRules } from './MailOrganization'
+import { City, MailTag, tagName, organize, MailRules, SenderRule } from './MailOrganization'
 import {
   FolderMenu,
   FolderEditor,
@@ -631,6 +631,7 @@ export function Inbox({
     [filter, setFilter] = useState(-1)
   const config = useServer((s) => s.config)
   const [rulesOpen, editRules] = useState(false)
+  const [ruleEmail, chooseSender] = useState('')
   const [folderEdit, editFolder] = useState<FolderEdit>()
   const [joining, connect] = useState<Thread>()
   const [actions, menu] = useState<RowActions>()
@@ -1048,13 +1049,17 @@ export function Inbox({
   }
   // Mail rows can appear before the full conversation index is loaded.
   const contextThread = catalog.inbox.get(actions?.inbound || 0)
-  const contextId = contextThread?.messages.find(
+  const contextMessage = contextThread?.messages.find(
     (m) => m.inbound === actions?.inbound,
-  )?.id
+  )
+  const contextId = contextMessage?.id
   const resolved: RowActions | undefined =
     actions && contextThread && contextId
       ? {
           ...actions,
+          senderRule: contextMessage.email && !contextMessage.sent
+            ? () => chooseSender(contextMessage.email.trim().toLowerCase())
+            : undefined,
           connect: () => connect(contextThread),
           linked: !!contextThread.connections?.length,
           move: contextThread.owner
@@ -1349,6 +1354,7 @@ export function Inbox({
           />
         )}
         {rulesOpen && <MailRules close={() => editRules(false)} />}
+        {ruleEmail && <SenderRule email={ruleEmail} close={() => chooseSender('')} />}
         {!mail && (
           <div className="tabs flex">
             {['Alle', 'Ungelesen', 'Markiert'].map((t, i) => (

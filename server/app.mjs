@@ -38,6 +38,7 @@ import {
   probe,
 } from './organize.mjs'
 import { address, collectSent } from './contacts.mjs'
+import { mailboxId, saveSenderRule, trashFrom, flushTrash, senderProposal } from './sender-rules.mjs'
 
 const {
   BUCKO_ORIGIN: origin,
@@ -90,11 +91,14 @@ async function config() {
   const {
     rows: [row],
   } = await query('SELECT * FROM bucko_settings WHERE id=1')
+  const settings = unseal(row.vault)
   return {
     model: defaultModel,
     assistance:{sites:true,search:true,pdf:false,calendar:true},
-    ...unseal(row.vault),
+    ...settings,
+    settingsVersion: digest(row.vault),
     rules: row.mail_rules,
+    senderRules: row.sender_rules[mailboxId(settings.mail) || 'local'] || {},
     marketingScan: row.marketing_scan,
     sent: row.sent_state,
     outbox: row.outbox_state,
@@ -153,6 +157,8 @@ async function publicConfig(knownVersion) {
     marketingSources: c.marketingSources,
     memory: c.memory || '',
     promptRules: c.promptRules || [],
+    senderRules: c.senderRules,
+    pendingTrash: (await query('select count(*)::int as n from letters where pending_trash=$1', [mailboxId(c.mail)])).rows[0].n,
     username: user,
     configured: !!c.key,
     assistance:c.assistance,
@@ -298,33 +304,60 @@ async function ingest(m, c, validity = null, uid = null, backfill = false) {
     ? new Date(m.received)
     : new Date()
   const { detail, ...stored } = m
-  const {
-    rowCount,
-    rows: [added],
-  } = await query(
-    'INSERT INTO inbound(fingerprint,message,analysis,validity,uid,queued,received_at,unread,starred,historical,eligible,dated) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true) ON CONFLICT DO NOTHING RETURNING id',
-    [
-      m.key,
-      stored,
-      a,
-      validity,
-      uid,
-      !!(c.key && c.autoAI && (!backfill || eligible || c.fullHistory)),
-      when,
-      !m.seen,
-      !!m.flagged,
-      history,
-      eligible,
-    ],
-  )
-  if (rowCount) {
-    await letters.save(m, added.id)
-    if (!validity) void letters.processThreads()
-    version++
-    if (c.key && c.autoAI && (!backfill || eligible || c.fullHistory))
-      void work()
+  const email = address(m.email)
+  const blocked =
+    !backfill &&
+    email &&
+    email !== address(c.mail?.user) &&
+    Object.hasOwn(c.senderRules, email)
+  const queued =
+    !blocked &&
+    !!(c.key && c.autoAI && (!backfill || eligible || c.fullHistory))
+  const cx = await db.connect()
+  try {
+    await cx.query('BEGIN')
+    const {
+      rowCount,
+      rows: [added],
+    } = await cx.query(
+      'INSERT INTO inbound(fingerprint,message,analysis,validity,uid,queued,received_at,unread,starred,historical,eligible,dated) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true) ON CONFLICT DO NOTHING RETURNING id',
+      [
+        m.key,
+        stored,
+        a,
+        validity,
+        uid,
+        queued,
+        when,
+        !m.seen,
+        !!m.flagged,
+        history,
+        eligible,
+      ],
+    )
+    if (rowCount) {
+      const id = await letters.save(m, added.id, cx)
+      if (blocked && id)
+        await trashFrom(
+          cx,
+          email,
+          [id],
+          c.senderRules[email] ? mailboxId(c.mail) : '',
+        )
+    }
+    await cx.query('COMMIT')
+    if (rowCount) {
+      letters.invalidate()
+      if (!validity) void letters.processThreads()
+      if (queued) void work()
+    }
+    return !!rowCount
+  } catch (e) {
+    await cx.query('ROLLBACK')
+    throw e
+  } finally {
+    cx.release()
   }
-  return !!rowCount
 }
 let busy = false,
   working = false,
@@ -523,7 +556,10 @@ async function sync() {
       },
       (s) => query('UPDATE bucko_settings SET cursor_state=$1 WHERE id=1', [s]),
       (client) => syncContacts(client, c),
-      (client) => letters.repair(client),
+      async (client) => {
+        await letters.repair(client)
+        if (await flushTrash(db, client, c.mail)) version++
+      },
     )
     void letters.processThreads()
     await query(
@@ -648,6 +684,13 @@ const app = createServer(async (req, res) => {
       ])
       setCookie('', 0)
       return reply(200, {})
+    }
+    if (path === '/api/sender-rule' && !get) {
+      const result = await saveSenderRule(db, check, await config(), body)
+      automationEpoch++
+      letters.invalidate()
+      if (result.pending) void sync()
+      return reply(200, result)
     }
     const webCover = path.match(/^\/api\/web-covers\/(\d+)$/)
     if (webCover && !get)
@@ -985,6 +1028,8 @@ const app = createServer(async (req, res) => {
         rows: [{ state }],
       } = await query('select state from bucko_workspace where id=1')
       const { rows: folders } = await query('select id,name from mail_folders')
+      const proposal = senderProposal(question, threads, thread, c.senderRules)
+      if (proposal) return reply(200, proposal)
       const lookup = thread == null && marketingIntent(question, state)
       if (lookup)
         return reply(
